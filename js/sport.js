@@ -1,0 +1,167 @@
+/* V3 — Sport : séance type, variantes, surcharge progressive.
+ * Matériel : poids du corps + haltères de 12 kg.
+ * Interdits : relevés de jambes au sol, exercices qui épaississent la taille
+ * (Russian twists lourds, flexions latérales lestées).
+ */
+
+const SPORT_RULES = [
+  'Aucun relevé de jambes au sol : ça te tire et te cambre le bas du dos.',
+  'Aucun exercice qui épaissit la taille : pas de Russian twists lourds, pas de flexion latérale lestée.',
+  'Marche rapide uniquement un jour de repos, jamais le même jour que la muscu, et jamais à la place d\'une séance.',
+  'Muscu 1 jour sur 2 ou 3, soit 3 séances par semaine de 45 à 55 min, pour 16 à 20 séries effectives.'
+];
+
+/* kind : 'reps' (poids du corps), 'kg' (haltères : reps + charge), 'circuit' (gainage chronométré) */
+const SPORT_DEFAULT = [
+  {
+    id: 'push', name: 'Dips ou pompes déclinées', kind: 'reps', sets: 4, min: 10, max: 15, rest: 105, bodyweight: true,
+    variants: ['Pompes classiques', 'Pompes déclinées (pieds sur une chaise)', 'Dips entre deux chaises', 'Dips lestés (sac à dos)'], variant: 1,
+    cue: 'Omoplates serrées et basses, côtes rentrées, corps gainé. Descends contrôlé : c\'est ce qui épaissit les pecs.'
+  },
+  {
+    id: 'pull', name: 'Tirage dos', kind: 'reps', sets: 4, min: 8, max: 12, rest: 105, bodyweight: true,
+    variants: ['Rowing inversé sous une table', 'Rowing buste penché, haltères 12 kg', 'Rowing unilatéral haltère 12 kg (appui sur le lit)', 'Tractions (si tu as une barre)'], variant: 0,
+    kgVariants: [1, 2],
+    cue: 'Tire les coudes vers les hanches, serre les omoplates 1 s en haut, poitrine ouverte. C\'est l\'exercice clé pour la posture et la cage thoracique.'
+  },
+  {
+    id: 'close', name: 'Pompes diamant / serrées', kind: 'reps', sets: 3, min: 10, max: 15, rest: 90, bodyweight: true,
+    variants: ['Pompes inclinées serrées (mains sur le lit)', 'Pompes serrées', 'Pompes diamant', 'Pompes diamant pieds surélevés'], variant: 1,
+    cue: 'Coudes le long du corps, bassin aligné, pas de creux dans le bas du dos.'
+  },
+  {
+    id: 'curl', name: 'Curls biceps alternés', kind: 'kg', sets: 3, min: 10, max: 12, rest: 75, kg: 12, perSide: true,
+    variants: ['Curls alternés 12 kg', 'Curls marteau alternés 12 kg', 'Curls concentrés 12 kg', 'Curls alternés 12 kg, tempo 3-0-3'], variant: 0,
+    cue: 'Coudes collés au buste, sans élan, descente lente. Reps comptées par bras.'
+  },
+  {
+    id: 'core', name: 'Circuit abdos / rib flare', kind: 'circuit', sets: 3, rest: 50,
+    stations: [
+      { key: 'plank', name: 'Planche', min: 45, max: 60, variants: ['Planche sur les avant-bras', 'Planche RKC (contraction maximale)', 'Planche pieds surélevés'], variant: 0 },
+      { key: 'hollow', name: 'Hollow body / Dead bug', min: 30, max: 45, variants: ['Dead bug lent', 'Hollow body hold, genoux fléchis', 'Hollow body hold'], variant: 0 },
+      { key: 'side', name: 'Planche latérale (par côté)', min: 30, max: 45, variants: ['Planche latérale sur les genoux', 'Planche latérale', 'Planche latérale, jambe du dessus levée'], variant: 1 }
+    ],
+    cue: 'Bas du dos plaqué, côtes rentrées vers le bassin. Expire à fond avant de tenir, puis respire en continu sans te crisper.'
+  }
+];
+
+const VACUUM = { name: 'Stomach vacuum (à jeun)', sets: 5, min: 15, max: 20, cue: 'Debout ou à 4 pattes : expire tout l\'air, rentre le nombril vers la colonne et tiens, sans respirer, entre 15 et 20 s. Récupère entre les séries.' };
+
+function sportDefaults() { return JSON.parse(JSON.stringify(SPORT_DEFAULT)); }
+
+function exerciseLabel(ex) {
+  if (ex.kind === 'circuit') return ex.name;
+  return (ex.variants && ex.variants[ex.variant]) || ex.name;
+}
+function exerciseUsesKg(ex) {
+  if (ex.kind === 'kg') return true;
+  return !!(ex.kgVariants && ex.kgVariants.indexOf(ex.variant) >= 0);
+}
+/* Seuil de progression : 15 reps propres au poids du corps (règle du programme),
+ * le haut de la fourchette pour les exercices à charge fixe (haltères 12 kg). */
+function progressionThreshold(ex) {
+  if (ex.kind === 'circuit') return null;
+  return exerciseUsesKg(ex) ? ex.max : Math.max(15, ex.max);
+}
+function targetText(ex) {
+  if (ex.kind === 'circuit') return ex.sets + ' tours · ' + ex.stations.map(s => s.name + ' ' + s.min + '–' + s.max + ' s').join(' · ');
+  return ex.sets + ' × ' + ex.min + '–' + ex.max + ' reps' + (ex.perSide ? ' / bras' : '') + (exerciseUsesKg(ex) ? ' · ' + (ex.kg || 12) + ' kg' : '') + (ex.tempo ? ' · tempo 3 s' : '');
+}
+function restText(sec) { const m = Math.floor(sec / 60), s = sec % 60; return m ? m + ' min' + (s ? ' ' + String(s).padStart(2, '0') : '') : s + ' s'; }
+
+function estimatedMinutes(plan) {
+  let sec = 300; // échauffement
+  plan.filter(e => e.enabled !== false).forEach(ex => {
+    if (ex.kind === 'circuit') { const work = ex.stations.reduce((s, st) => s + st.max * (st.key === 'side' ? 2 : 1) + 15, 0); sec += ex.sets * (work + ex.rest); }
+    else sec += ex.sets * (45 + ex.rest);
+  });
+  return Math.round(sec / 60);
+}
+function effectiveSets(plan) {
+  return plan.filter(e => e.enabled !== false).reduce((s, ex) => s + (ex.kind === 'circuit' ? ex.sets * ex.stations.length / 2 : ex.sets), 0);
+}
+
+/* Construit une séance vierge à partir du programme */
+function newSession(plan, dateISO) {
+  return {
+    id: 's' + Date.now(), date: dateISO, start: Date.now(), idx: 0,
+    items: plan.filter(e => e.enabled !== false).map(ex => ({
+      exId: ex.id, name: ex.name, label: exerciseLabel(ex), kind: ex.kind, rest: ex.rest, tempo: !!ex.tempo,
+      usesKg: exerciseUsesKg(ex), kg: ex.kg || 12, perSide: !!ex.perSide, min: ex.min, max: ex.max, variant: ex.variant,
+      stations: ex.kind === 'circuit' ? ex.stations.map(s => ({ key: s.key, name: s.name, label: s.variants[s.variant], min: s.min, max: s.max, variant: s.variant })) : null,
+      sets: Array.from({ length: ex.sets }, () => (ex.kind === 'circuit' ? { vals: {}, done: false } : { reps: null, kg: ex.kind === 'kg' || exerciseUsesKg(ex) ? (ex.kg || 12) : null, done: false }))
+    }))
+  };
+}
+
+/* Performance précédente pour un exercice (dernière séance contenant cet exercice) */
+function previousPerf(history, exId) {
+  for (let i = history.length - 1; i >= 0; i--) {
+    const it = history[i].items.find(x => x.exId === exId);
+    if (it && it.sets.some(s => s.done)) return { date: history[i].date, item: it };
+  }
+  return null;
+}
+function perfText(item) {
+  if (!item) return '';
+  if (item.kind === 'circuit') {
+    return item.sets.filter(s => s.done).map(s => item.stations.map(st => (s.vals[st.key] || 0) + 's').join('/')).join(' · ');
+  }
+  return item.sets.filter(s => s.done).map(s => s.reps + (s.kg && item.usesKg ? '×' + s.kg + 'kg' : '')).join(' · ');
+}
+
+/* Surcharge progressive : analyse d'une séance terminée → propositions */
+function progressionSuggestions(session, plan) {
+  const out = [];
+  session.items.forEach(it => {
+    const ex = plan.find(e => e.id === it.exId); if (!ex) return;
+    const done = it.sets.filter(s => s.done);
+    if (done.length < ex.sets) return; // toutes les séries doivent être faites
+    if (ex.kind === 'circuit') {
+      ex.stations.forEach(st => {
+        if (done.every(s => (s.vals[st.key] || 0) >= st.max) && st.variant < st.variants.length - 1) {
+          out.push({ exId: ex.id, station: st.key, kind: 'variant', text: st.name + ' : ' + st.max + ' s tenues sur tous les tours. Passe à « ' + st.variants[st.variant + 1] + ' » (retour à ' + st.min + ' s).' });
+        }
+      });
+      return;
+    }
+    const th = progressionThreshold(ex);
+    if (!done.every(s => (s.reps || 0) >= th)) return;
+    const next = ex.variant < ex.variants.length - 1 ? ex.variants[ex.variant + 1] : null;
+    out.push({
+      exId: ex.id, kind: ex.tempo ? 'variant' : 'choice', next,
+      text: exerciseLabel(ex) + ' : ' + th + ' reps propres sur toutes tes séries' + (ex.tempo ? ' en tempo lent' : '') + '. ' +
+        (ex.tempo ? (next ? 'Passe à la variante supérieure : « ' + next + ' ».' : 'Tu es au sommet de la progression : garde le tempo lent et ajoute une série.')
+          : 'Passe au tempo lent (3 s de descente)' + (next ? ' ou à la variante supérieure : « ' + next + ' ».' : '.'))
+    });
+  });
+  return out;
+}
+function applySuggestion(plan, sug, choice) {
+  const ex = plan.find(e => e.id === sug.exId); if (!ex) return;
+  if (sug.station) {
+    const st = ex.stations.find(s => s.key === sug.station);
+    if (st && st.variant < st.variants.length - 1) st.variant++;
+    return;
+  }
+  if (choice === 'tempo') { ex.tempo = true; return; }
+  if (choice === 'variant') {
+    if (ex.variant < ex.variants.length - 1) { ex.variant++; ex.tempo = false; }
+    else { ex.sets = Math.min(ex.sets + 1, 5); }
+  }
+}
+
+/* Conflits de planning sport */
+function planWarnings(dayTypes) {
+  const order = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
+  const t = order.map(k => dayTypes[k] || 'repos');
+  const w = [];
+  const n = t.filter(x => x === 'muscu').length;
+  if (n !== 3) w.push(n + ' séance' + (n > 1 ? 's' : '') + ' de muscu prévue' + (n > 1 ? 's' : '') + ' : ton programme en vise 3 par semaine.');
+  for (let i = 0; i < 7; i++) if (t[i] === 'muscu' && t[(i + 1) % 7] === 'muscu') w.push('Muscu deux jours de suite (' + order[i] + ' et ' + order[(i + 1) % 7] + ') : vise 1 jour sur 2 ou 3.');
+  const m = t.filter(x => x === 'marche').length;
+  if (m > 1) w.push(m + ' grosses marches : le programme en prévoit une seule (une 2e marche modérée de 8 à 10 km n\'est proposée qu\'en cas de stagnation).');
+  return w;
+}
+
+if (typeof module !== 'undefined') module.exports = { SPORT_DEFAULT, sportDefaults, newSession, progressionSuggestions, applySuggestion, progressionThreshold, planWarnings, previousPerf, perfText, estimatedMinutes, effectiveSets };

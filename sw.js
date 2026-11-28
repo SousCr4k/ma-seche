@@ -1,20 +1,32 @@
-/* Service worker : l'app marche hors connexion (utile en magasin).
- * Stratégie : réponse immédiate depuis le cache, mise à jour en arrière-plan. */
-const VERSION = 'ma-seche-v1.1.0';
+/* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
+const VERSION = 'ma-seche-v2.0.0';
+const IMG_CACHE = 'ma-seche-img';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/catalogue.js', './js/recipes.js', './js/engine.js', './js/app.js',
+  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/scanner.js', './js/device.js', './js/app.js',
+  './assets/keepawake.mp4',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== IMG_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // Open Food Facts : réseau direct
+  if (e.request.method !== 'GET') return;
+  // Photos Open Food Facts : cache d'abord (affichage hors ligne en magasin)
+  if (/openfoodfacts\.(org|net)$/.test(url.hostname) && (e.request.destination === 'image' || /\.(jpg|jpeg|png|webp)$/i.test(url.pathname))) {
+    e.respondWith(caches.open(IMG_CACHE).then(async cache => {
+      const hit = await cache.match(e.request.url);
+      if (hit) return hit;
+      try { const res = await fetch(e.request.url, { mode: 'no-cors' }); cache.put(e.request.url, res.clone()); return res; }
+      catch (err) { return new Response('', { status: 504 }); }
+    }));
+    return;
+  }
+  if (url.origin !== location.origin) return; // API Open Food Facts : réseau direct
   e.respondWith(caches.open(VERSION).then(async cache => {
     const cached = await cache.match(e.request, { ignoreSearch: true });
     const network = fetch(e.request).then(res => { if (res && res.ok) cache.put(e.request, res.clone()); return res; }).catch(() => null);
