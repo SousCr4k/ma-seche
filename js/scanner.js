@@ -72,6 +72,50 @@ function decodeRuns(runs) {
   return null;
 }
 
+function ean8ChecksumOk(code) {
+  if (!/^\d{8}$/.test(code)) return false;
+  let s = 0;
+  for (let i = 0; i < 7; i++) s += (+code[i]) * (i % 2 ? 1 : 3);
+  return (10 - (s % 10)) % 10 === +code[7];
+}
+/* EAN-8 : garde (3) + 4 chiffres L + garde centrale (5) + 4 chiffres R + garde (3) = 43 largeurs, 67 modules */
+function decodeRuns8(runs) {
+  for (let i = 1; i + 42 < runs.length; i++) {
+    if (runs[i].c !== 1) continue;
+    const g0 = runs[i].w, g1 = runs[i + 1].w, g2 = runs[i + 2].w;
+    const m = (g0 + g1 + g2) / 3;
+    if (Math.max(g0, g1, g2) > 2.6 * Math.min(g0, g1, g2)) continue;
+    let total = 0; for (let k = 0; k < 43; k++) total += runs[i + k].w;
+    const mod = total / 67;
+    if (m < 0.5 * mod || m > 1.8 * mod) continue;
+    // EAN-8 : vraies marges blanches des deux côtés (sinon on risque de « voir » un EAN-8 dans un EAN-13)
+    if (i - 1 !== 0 && runs[i - 1].w < 5 * mod) continue;
+    if (i + 43 < runs.length - 1 && runs[i + 43].w < 5 * mod) continue;
+    const mid = [19, 20, 21, 22, 23].map(k => runs[i + k].w);
+    if (mid.some(w => w < 0.25 * mod || w > 2.3 * mod)) continue;
+    let digits = [], ok = true, prevW = null;
+    // EAN-8 plus strict : chaque chiffre fait ~7 modules et ressemble à son voisin (pas de « faux » EAN-8)
+    const digitOk = (w) => { const sw = w[0] + w[1] + w[2] + w[3]; if (sw < 7 * mod * 0.65 || sw > 7 * mod * 1.45) return false; if (prevW && (sw / prevW > 1.35 || sw / prevW < 0.74)) return false; prevW = sw; return true; };
+    for (let k = 0; k < 4; k++) {
+      const w = [runs[i + 3 + 4 * k].w, runs[i + 4 + 4 * k].w, runs[i + 5 + 4 * k].w, runs[i + 6 + 4 * k].w];
+      const l = matchDigit(w, EAN_L, SIG_L, [1, 3]);
+      if (l.err > 1.25 || !digitOk(w)) { ok = false; break; }
+      digits.push(l.d);
+    }
+    if (!ok) continue;
+    for (let k = 0; k < 4; k++) {
+      const w = [runs[i + 24 + 4 * k].w, runs[i + 25 + 4 * k].w, runs[i + 26 + 4 * k].w, runs[i + 27 + 4 * k].w];
+      const r = matchDigit(w, EAN_L, SIG_L, [0, 2]);
+      if (r.err > 1.25 || !digitOk(w)) { ok = false; break; }
+      digits.push(r.d);
+    }
+    if (!ok) continue;
+    const code = digits.join('');
+    if (ean8ChecksumOk(code)) return code;
+  }
+  return null;
+}
+
 /* lum : luminances (0–255) d'une ligne. Bords mesurés au 1/10 de pixel (interpolation linéaire). */
 function decodeRow(lum) {
   const n = lum.length; if (n < 120) return null;
@@ -107,113 +151,191 @@ function decodeRow(lum) {
           state = ns;
         } else state = ns;
       }
-      if (edges.length < 60) continue;
+      if (edges.length < 42) continue;
       const runs = [{ c: 0, w: edges[0] }];
       for (let k = 1; k < edges.length; k++) runs.push({ c: k % 2 === 1 ? 1 : 0, w: edges[k] - edges[k - 1] });
       runs.push({ c: edges.length % 2 === 1 ? 1 : 0, w: n - edges[edges.length - 1] });
-      let code = decodeRuns(runs);
-      if (code) return code;
-      code = decodeRuns(runs.slice().reverse());
+      const rev = runs.slice().reverse();
+      const code = decodeRuns(runs) || decodeRuns(rev) || decodeRuns8(runs) || decodeRuns8(rev);
       if (code) return code;
     }
   }
   return null;
 }
 
-/* Analyse d'une image (ImageData) : plusieurs lignes dans la bande centrale */
-function decodeImageData(img, band) {
-  band = band || [0.3, 0.7];
+/* Analyse d'une image (ImageData) : lignes horizontales (moyennées sur 5 px) puis lignes inclinées (±3°, ±7°).
+ * Un code n'est rendu que s'il est lu sur au moins 2 lignes (aucune lecture « au hasard »). */
+function sampleLine(img, y0, angle) {
   const { width, height, data } = img;
-  const hits = {};
-  const rows = 18;
-  for (let r = 0; r < rows; r++) {
-    const y = Math.floor(height * (band[0] + (band[1] - band[0]) * r / (rows - 1)));
-    // moyenne de 5 lignes voisines : divise le bruit du capteur par ~2
-    const lum = new Float32Array(width);
-    let cnt = 0;
-    for (let yy = Math.max(0, y - 2); yy <= Math.min(height - 1, y + 2); yy++) {
-      let o = yy * width * 4; cnt++;
-      for (let x = 0; x < width; x++, o += 4) lum[x] += 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+  const lum = new Float32Array(width);
+  const t = Math.tan(angle);
+  for (let x = 0; x < width; x++) {
+    let acc = 0, cnt = 0;
+    for (let dy = -2; dy <= 2; dy++) {
+      const y = y0 + (x - width / 2) * t + dy;
+      const yi = Math.floor(y); if (yi < 0 || yi >= height - 1) continue;
+      const f = y - yi, o1 = (yi * width + x) * 4, o2 = o1 + width * 4;
+      const a = 0.299 * data[o1] + 0.587 * data[o1 + 1] + 0.114 * data[o1 + 2];
+      const b = 0.299 * data[o2] + 0.587 * data[o2 + 1] + 0.114 * data[o2 + 2];
+      acc += a * (1 - f) + b * f; cnt++;
     }
-    for (let x = 0; x < width; x++) lum[x] /= cnt;
-    const code = decodeRow(lum);
-    if (code) { hits[code] = (hits[code] || 0) + 1; if (hits[code] >= 2) return code; }
+    lum[x] = cnt ? acc / cnt : 255;
   }
+  return lum;
+}
+function decodeImageData(img, band, opts) {
+  band = band || [0.3, 0.7]; opts = opts || {};
+  const { height } = img;
+  const hits = {};
+  const need = opts.need || 2;
+  const tryLine = (y, ang) => {
+    const code = decodeRow(sampleLine(img, y, ang));
+    if (code) { hits[code] = (hits[code] || 0) + 1; if (hits[code] >= need + (code.length === 8 ? 1 : 0)) return code; }
+    return null;
+  };
+  const rows = opts.rows || 24;
+  // ordre « du centre vers les bords » : le code est en général au milieu du cadre
+  const order = [];
+  for (let r = 0; r < rows; r++) { const k = r % 2 ? (rows / 2 + (r + 1) / 2) : (rows / 2 - r / 2); order.push(Math.max(0, Math.min(rows - 1, Math.round(k)))); }
+  for (const r of order) {
+    const y = Math.floor(height * (band[0] + (band[1] - band[0]) * r / (rows - 1)));
+    const c = tryLine(y, 0); if (c) return c;
+  }
+  for (const ang of [0.052, -0.052, 0.122, -0.122]) {
+    for (let r = 2; r < rows - 2; r += 3) {
+      const y = Math.floor(height * (band[0] + (band[1] - band[0]) * r / (rows - 1)));
+      const c = tryLine(y, ang); if (c) return c;
+    }
+  }
+  // une seule lecture valide (clé de contrôle OK) : on la renvoie comme « candidate » pour confirmation sur l'image suivante
+  if (opts.candidates) { const k = Object.keys(hits); if (k.length === 1) return { candidate: k[0] }; }
   return null;
 }
 
-/* ---------- Caméra (navigateur uniquement) ---------- */
+/* ---------- Caméra (navigateur uniquement) ----------
+ * - n'analyse QUE la zone du cadre de visée (recalée sur l'affichage « cover » de la vidéo)
+ * - calcul dans un Web Worker : l'écran reste fluide
+ * - EAN-13/EAN-8 ; confirmation sur 2 lignes de la même image OU sur 2 images de suite
+ * - BarcodeDetector natif utilisé en plus s'il existe
+ * - lampe torche et zoom si l'iPhone les expose
+ */
 const Scanner = {
-  stream: null, raf: null, detector: null, lastHits: {},
-  async start(video, onCode, onError) {
-    this.lastHits = {};
+  stream: null, track: null, running: false, worker: null, busy: false, detector: null, lastCand: null, torchOn: false, zoomed: false,
+  caps() { try { return this.track && this.track.getCapabilities ? this.track.getCapabilities() : {}; } catch (e) { return {}; } },
+  async start(video, frameEl, onCode, onError, onReady) {
+    this.stop();
+    this.running = true; this.lastCand = null;
     try {
       if ('BarcodeDetector' in window) {
-        try {
-          const formats = await window.BarcodeDetector.getSupportedFormats();
-          if (formats.indexOf('ean_13') >= 0) this.detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] });
-        } catch (e) { this.detector = null; }
+        try { const f = await window.BarcodeDetector.getSupportedFormats(); if (f.indexOf('ean_13') >= 0) this.detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a'] }); } catch (e) { this.detector = null; }
       }
-      this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } } });
+      this.track = this.stream.getVideoTracks()[0];
+      const c = this.caps();
+      try { if (c.focusMode && c.focusMode.indexOf('continuous') >= 0) await this.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
       video.srcObject = this.stream; video.setAttribute('playsinline', ''); video.muted = true;
       await video.play();
+      if (onReady) onReady({ torch: !!c.torch, zoom: !!(c.zoom && c.zoom.max >= 1.8) });
+      try { this.worker = new Worker('js/scan-worker.js'); } catch (e) { this.worker = null; }
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      let last = 0;
-      const tick = async (ts) => {
-        if (!this.stream) return;
-        if (ts - last > 160 && video.videoWidth) {
-          last = ts;
-          let code = null;
-          if (this.detector) {
-            try { const r = await this.detector.detect(video); if (r && r[0]) code = r[0].rawValue; } catch (e) { /* on bascule sur le décodeur maison */ }
-          }
-          if (!code) {
-            const w = video.videoWidth, h = video.videoHeight;
-            canvas.width = w; canvas.height = h;
-            ctx.drawImage(video, 0, 0, w, h);
-            code = decodeImageData(ctx.getImageData(0, 0, w, h), [0.35, 0.65]);
-            if (!code) { this.lastHits = {}; }
-          }
-          if (code) {
-            if (code.length === 12) code = '0' + code; // UPC-A → EAN-13
-            this.lastHits[code] = (this.lastHits[code] || 0) + 1;
-            if (this.detector || this.lastHits[code] >= 1) { this.stop(); onCode(code); return; }
-          }
-        }
-        this.raf = requestAnimationFrame(tick);
+      const found = (code) => {
+        if (!this.running) return;
+        if (code.length === 12) code = '0' + code;
+        this.running = false; this.stop(); onCode(code);
       };
-      this.raf = requestAnimationFrame(tick);
+      if (this.worker) {
+        this.worker.onmessage = (ev) => {
+          this.busy = false;
+          const r = ev.data;
+          if (!r) { this.lastCand = null; return; }
+          if (r.code) { found(r.code); return; }
+          if (r.candidate) { if (this.lastCand === r.candidate) found(r.candidate); else this.lastCand = r.candidate; }
+        };
+      }
+      const grab = () => {
+        // zone du cadre → coordonnées dans la vidéo (object-fit: cover)
+        const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return null;
+        const vr = video.getBoundingClientRect(), fr = frameEl.getBoundingClientRect();
+        const scale = Math.max(vr.width / vw, vr.height / vh);
+        const offX = (vr.width - vw * scale) / 2, offY = (vr.height - vh * scale) / 2;
+        // horizontalement : TOUTE la largeur visible (un code tenu trop près dépasse du cadre) ;
+        // verticalement : la bande du cadre + 20 % de marge
+        let sx = (0 - offX) / scale, sw = vr.width / scale;
+        let sy = (fr.top - vr.top - offY) / scale, sh = fr.height / scale;
+        sy -= sh * 0.2; sh *= 1.4;
+        sx = Math.max(0, sx); sy = Math.max(0, sy); sw = Math.min(vw - sx, sw); sh = Math.min(vh - sy, sh);
+        const outW = Math.min(1100, Math.round(sw)); const outH = Math.max(60, Math.round(sh * outW / sw));
+        canvas.width = outW; canvas.height = outH;
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, outW, outH);
+        return ctx.getImageData(0, 0, outW, outH);
+      };
+      const loop = async () => {
+        if (!this.running) return;
+        try {
+          if (this.detector) {
+            const r = await this.detector.detect(video);
+            if (r && r[0] && r[0].rawValue) { found(r[0].rawValue); return; }
+          }
+          if (!this.busy) {
+            const img = grab();
+            if (img) {
+              if (this.worker) { this.busy = true; this.worker.postMessage({ w: img.width, h: img.height, buf: img.data.buffer }, [img.data.buffer]); }
+              else {
+                const r = decodeImageData(img, [0.08, 0.92], { rows: 22, candidates: true });
+                if (r && typeof r === 'string') { found(r); return; }
+                if (r && r.candidate) { if (this.lastCand === r.candidate) { found(r.candidate); return; } this.lastCand = r.candidate; } else this.lastCand = null;
+              }
+            }
+          }
+        } catch (e) { /* image suivante */ }
+        if (!this.running) return;
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
+      };
+      loop();
     } catch (e) {
       this.stop();
       onError(e);
     }
   },
-  stop() {
-    if (this.raf) cancelAnimationFrame(this.raf);
-    this.raf = null;
-    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
-    this.stream = null;
+  async torch() {
+    const c = this.caps(); if (!c.torch) return false;
+    this.torchOn = !this.torchOn;
+    try { await this.track.applyConstraints({ advanced: [{ torch: this.torchOn }] }); } catch (e) { this.torchOn = false; }
+    return this.torchOn;
   },
-  /* Repli : décodage d'une photo du code-barres */
+  async zoom() {
+    const c = this.caps(); if (!c.zoom) return false;
+    this.zoomed = !this.zoomed;
+    try { await this.track.applyConstraints({ advanced: [{ zoom: this.zoomed ? Math.min(2, c.zoom.max) : Math.max(1, c.zoom.min) }] }); } catch (e) { this.zoomed = false; }
+    return this.zoomed;
+  },
+  stop() {
+    this.running = false;
+    if (this.worker) { this.worker.terminate(); this.worker = null; }
+    this.busy = false;
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null; this.track = null; this.torchOn = false; this.zoomed = false;
+  },
+  /* Repli : décodage d'une photo du code-barres (plusieurs tailles et 2 orientations) */
   async decodeFile(file) {
     const url = URL.createObjectURL(file);
     try {
       const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
       const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      for (const rot of [0, 90]) {
-        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
-        canvas.width = rot ? h : w; canvas.height = rot ? w : h;
-        ctx.save();
-        if (rot) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
-        ctx.drawImage(img, 0, 0, w, h); ctx.restore();
-        const code = decodeImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), [0.15, 0.85]);
-        if (code) return code;
+      for (const size of [1400, 900, 2000]) {
+        for (const rot of [0, 90]) {
+          const scale = Math.min(1, size / Math.max(img.width, img.height));
+          const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+          canvas.width = rot ? h : w; canvas.height = rot ? w : h;
+          ctx.save(); if (rot) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); } ctx.drawImage(img, 0, 0, w, h); ctx.restore();
+          const code = decodeImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), [0.1, 0.9], { rows: 40 });
+          if (code && typeof code === 'string') return code;
+        }
       }
       return null;
     } finally { URL.revokeObjectURL(url); }
   }
 };
 
-if (typeof module !== 'undefined') module.exports = { decodeRow, decodeImageData, eanChecksumOk };
+if (typeof module !== 'undefined') module.exports = { decodeRow, decodeImageData, eanChecksumOk, ean8ChecksumOk };

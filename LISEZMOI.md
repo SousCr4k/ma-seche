@@ -1,6 +1,6 @@
-# Ma sèche — V2.0
+# Ma sèche — V3.0
 
-V2.0 : refonte de l'interface (5 onglets : Aujourd'hui, Repas, Courses, Sport, Réglages ; thème clair, sombre ou automatique), fiches produit détaillées (photo, scan du code-barres à la caméra, valeurs nutritionnelles pour 100 g et pour ta portion), journée heure par heure recalée sur ton réveil, suivi de l'eau, programme sport complet avec mode séance (chrono de repos, gainage chronométré, progression), mode cuisine (minuteurs). Tes données des versions précédentes sont reprises automatiquement.
+**V3.0 (version finale)** : scanner réécrit (EAN-13 et EAN-8, plus rapide, résiste aux reflets et aux emballages courbes, lampe et zoom si l'iPhone les propose, bip et cadre vert à la lecture) ; suivi du jour en 10 secondes (poids à jeun, énergie, sommeil, digestion) ; courbe de poids avec moyenne sur 7 jours, rythme hebdomadaire et ajustements automatiques (Phase 2, 2e marche, +100 kcal, pause maintien, sortie de sèche) ; fiches exercices illustrées (muscles face/dos, mouvement, placement, focus rib flare et pectus, vidéo) ; échauffement guidé ; produits ★ recommandés ; semaine sport optimale par défaut ; stock réel déduit à chaque repas coché ; échange de dîner en 1 geste ; « Finir mes restes » ; extras hors plan ; repères du week-end souple ; compteur de panier en magasin. Rien n'a été retiré et tes données V2.0 sont reprises automatiquement.
 
 App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de courses Delhaize (mode magasin et ruptures), le catalogue et la sauvegarde.
 
@@ -14,9 +14,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer de V1.1 à V2.0)
+## Mettre à jour l'app (passer de V2.0 à V3.0)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (y compris les nouveaux dossiers `assets/` et les nouveaux fichiers de `js/`), puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier les 3 nouveaux fichiers de `js/` : `progress.js`, `exercises.js` et `scan-worker.js`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V3.0** ; au premier lancement, une bannière « Mise à jour V3.0 installée » s'affiche.
 
 ## Sauvegarde
 

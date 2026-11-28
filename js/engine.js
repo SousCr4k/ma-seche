@@ -79,6 +79,7 @@ const PHASE_KCAL = {
 };
 const MAINTIEN_KCAL = 2050;  // pause maintien de 4 à 5 jours : seuls les glucides montent
 const KCAL_FLOOR = 1500;     // plancher absolu (métabolisme de base)
+const MAINT_DELTA = { repos: 0, muscu: 100, marche: 300 }; // maintien estimé selon le type de jour
 
 function weekNumber(state) {
   const start = state.profile.programStart || state.week.start;
@@ -90,13 +91,24 @@ function dayTargets(state, dayType) {
   const phase = pf.phase === 2 ? 2 : 1;
   const type = PHASE_KCAL[phase][dayType] ? dayType : 'repos';
   const maintien = pf.mode === 'maintien';
-  const base = maintien ? MAINTIEN_KCAL : PHASE_KCAL[phase][type];
-  const adj = maintien ? 0 : (pf.kcalAdjust || 0);
+  const reverse = pf.mode === 'reverse';
+  let base = maintien ? MAINTIEN_KCAL : PHASE_KCAL[phase][type];
+  let adj = maintien ? 0 : (pf.kcalAdjust || 0);
+  let revWeek = 0, revDone = false;
+  if (reverse) {
+    // Sortie de sèche : +100 kcal par semaine (glucides) jusqu'au maintien
+    const start = pf.reverseStart || state.week.start;
+    revWeek = Math.max(1, Math.floor(daysBetween(start, state.week.start) / 7) + 1);
+    const maint = (pf.maintenanceKcal || 2100) + MAINT_DELTA[type];
+    const from = base + adj;
+    base = Math.min(maint, from + 100 * revWeek); adj = 0;
+    revDone = base >= maint;
+  }
   const kcal = Math.max(KCAL_FLOOR, base + adj);
   const p = Math.round(pf.protG || 128);
   const f = Math.round(pf.fatG || 48);
   const c = Math.max(60, Math.round((kcal - 4 * p - 9 * f) / 4)); // ajustements = glucides uniquement
-  return { kcal, p, c, f, phase, maintien, base, adj, floored: base + adj < KCAL_FLOOR, week: weekNumber(state) };
+  return { kcal, p, c, f, phase, maintien, reverse, revWeek, revDone, base, adj, floored: base + adj < KCAL_FLOOR, week: weekNumber(state) };
 }
 
 /* ---------- Résolution des portions ---------- */
@@ -151,8 +163,19 @@ function roundStep(pr, g, role) {
 
 function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
 
-function solveMeal(tpl, target, state) {
-  const items = applySubs(tpl.items, state).map(it => Object.assign(it, { pr: getProduct(it.id, state) }));
+function solveMeal(tpl, target, state, forced) {
+  let items = applySubs(tpl.items, state).map(it => Object.assign(it, { pr: getProduct(it.id, state) }));
+  // « Finir mes restes » : un reste du même groupe remplace l'ingrédient prévu, à la quantité imposée
+  if (forced) {
+    Object.keys(forced).forEach(fid => {
+      const fp = getProduct(fid, state); if (!fp) return;
+      let it = items.find(i => i.id === fid && i.role !== 'S');
+      if (!it) it = items.find(i => i.role !== 'S' && i.pr.g === fp.g);
+      if (!it) return;
+      if (it.id !== fid) { it.replaced = it.replaced || it.id; it.id = fid; it.pr = fp; }
+      it.g = forced[fid]; it.forced = true;
+    });
+  }
   const fs = target.fatScale || 1; // ajustement des matières grasses (huile, beurre de cacahuète…) pour viser les lipides du jour
   items.forEach(it => { if (it.role === 'F') it.g = it.g * fs; });
   const P = items.find(i => i.role === 'P');
@@ -162,7 +185,13 @@ function solveMeal(tpl, target, state) {
   const Pt = target.p - fixed.p;
   const Ct = target.c - fixed.c;
   let pg = P ? P.g : 0, cg = C ? C.g : 0;
-  if (P && C) {
+  if (P && P.forced && C && !C.forced) {
+    cg = C.pr.m[2] > 0 ? roundStep(C.pr, clamp((Ct - P.pr.m[2] / 100 * pg) / (C.pr.m[2] / 100), C.min || 0, C.max || 1e9), 'C') : C.g;
+  } else if (C && C.forced && P && !P.forced) {
+    pg = roundStep(P.pr, clamp((Pt - C.pr.m[1] / 100 * cg) / (P.pr.m[1] / 100), P.min || 0, P.max || 1e9), 'P');
+  } else if ((P && P.forced) || (C && C.forced)) {
+    /* tout est imposé */
+  } else if (P && C) {
     const pp = P.pr.m[1] / 100, pc = P.pr.m[2] / 100, cp = C.pr.m[1] / 100, cc = C.pr.m[2] / 100;
     const det = pp * cc - cp * pc;
     if (Math.abs(det) > 1e-6) { pg = (Pt * cc - cp * Ct) / det; }
@@ -181,7 +210,7 @@ function solveMeal(tpl, target, state) {
   let tot = ZERO;
   items.forEach(it => {
     if (it.role === 'S') return;
-    it.g = it.role === 'P' || it.role === 'C' ? it.g : roundFixed(it.pr, it.g);
+    it.g = it.role === 'P' || it.role === 'C' || it.forced ? it.g : roundFixed(it.pr, it.g);
     it.mac = macrosOf(it.pr, it.g);
     tot = addM(tot, it.mac);
   });
@@ -260,6 +289,8 @@ function templateFor(state, key, slot, dinners, wk) {
   return null;
 }
 
+function scaleForce(f, k) { const o = {}; Object.keys(f).forEach(id => { o[id] = Math.round(f[id] * k / 5) * 5; }); return o; }
+
 function buildDay(state, key, dinners) {
   const idx = DAY_KEYS.indexOf(key);
   const date = addDays(state.week.start, idx);
@@ -269,9 +300,27 @@ function buildDay(state, key, dinners) {
   const wk = tg.week;
   const slots = slotsFor(key);
   const shareSum = slots.reduce((s, sl) => s + split[sl], 0);
-  const kcalGoal = tg.kcal * shareSum;
+  const kcalGoal0 = tg.kcal * shareSum;
   let cTarget = tg.c;
   let fatScale = 1;
+  // Restes à finir (dîner du jour + déjeuner du lendemain) et extras hors plan (on retire des glucides aux repas pas encore mangés)
+  const force = (state.week && state.week.force) || {};
+  const prevKey = DAY_KEYS[idx - 1];
+  const forcedFor = slot => {
+    if (slot === 'din' && force[key]) return scaleForce(force[key], 0.48);
+    if (slot === 'dej' && prevKey && force[prevKey]) return scaleForce(force[prevKey], 0.52);
+    return null;
+  };
+  const rec = (state.days && state.days[date]) || {};
+  const eaten = rec.eaten || {};
+  const trim = Math.max(0, rec.trim || 0);
+  const cTrim = {};
+  if (trim) {
+    const open = slots.filter(sl => !eaten[sl]);
+    const w = open.reduce((s, sl) => s + split[sl], 0) || 1;
+    open.forEach(sl => { cTrim[sl] = -(trim / 4) * split[sl] / w; });
+  }
+  const kcalGoal = kcalGoal0 - trim;
   const fatGoal = tg.f * shareSum;
   const pTarget = {}; slots.forEach(sl => { pTarget[sl] = tg.p * split[sl]; });
   const pGoal = tg.p * shareSum;
@@ -283,7 +332,7 @@ function buildDay(state, key, dinners) {
     meals = slots.map(slot => {
       const tpl = templateFor(state, key, slot, dinners, wk);
       const share = split[slot];
-      const res = solveMeal(tpl, { p: pTarget[slot], c: cTarget * share, fatScale }, state);
+      const res = solveMeal(tpl, { p: pTarget[slot], c: cTarget * share + (cTrim[slot] || 0), fatScale }, state, forcedFor(slot));
       return Object.assign(res, { slot, share });
     });
     const pNow = meals.reduce((s, m) => s + m.mac.p, 0);
@@ -333,7 +382,7 @@ function computeAutoSubs(need, state) {
     if (userTargets.has(id)) return; // déjà choisi par l'utilisateur
     const base = getProduct(id, state);
     const g = need[id]; if (g <= 0) return;
-    const costOf = pr => Math.max(1, Math.ceil(g / pr.pk - 0.03)) * pr.pr * (1 - superPlusRate(pr, state));
+    const costOf = pr => Math.max(1, Math.ceil(g / pr.pk - 0.03)) * pr.pr * (1 - superPlusRate(pr, state)) * qualityPenalty(pr);
     let best = null; let bestCost = costOf(base) * 0.97;
     CATALOGUE.forEach(c => {
       if (c.id === id) return;
@@ -384,6 +433,8 @@ function shoppingList(state, plan) {
   const need = {}; const usedIn = {}; const firstDay = {};
   plan.days.forEach(d => d.meals.forEach(m => m.items.forEach(it => {
     if (it.role === 'S' && it.opt) return;
+    const dr = state.days && state.days[d.date];
+    if (dr && dr.eaten && dr.eaten[m.slot]) return; // repas déjà mangé : déjà déduit du stock
     const pr = it.pr;
     if (!need[it.id]) { need[it.id] = 0; usedIn[it.id] = new Set(); firstDay[it.id] = d.idx; }
     if (it.role !== 'S') need[it.id] += (it.g || 0) / (pr.ed || 1);
@@ -392,18 +443,22 @@ function shoppingList(state, plan) {
     const cookIdx = m.slot === 'dej' ? d.idx - 1 : d.idx;
     if (cookIdx > (firstDay[it.id + '_last'] || -1)) firstDay[it.id + '_last'] = cookIdx;
   })));
+  const inv = state.inventory || {};
   const lines = Object.keys(need).map(id => {
     const pr = getProduct(id, state);
-    const g = need[id];
-    const packs = g <= 0 ? 1 : Math.max(1, Math.ceil(g / pr.pk - 0.03));
+    const gAll = need[id];
+    const invG = inv[id] ? Math.max(0, inv[id].g) : 0;
+    const g = Math.max(0, gAll - invG);   // ce qui manque vraiment
+    const covered = gAll > 0 && g <= pr.pk * 0.03;
+    const packs = covered ? 0 : (g <= 0 ? 1 : Math.max(1, Math.ceil(g / pr.pk - 0.03)));
     const cost = packs * pr.pr;
     const rate = superPlusRate(pr, state);
     const lastCook = firstDay[id + '_last'];
     return {
-      id, pr, needG: Math.round(g), packs, cost, rate, discount: cost * rate,
+      id, pr, needG: Math.round(g), needAll: Math.round(gAll), invG: Math.round(invG), covered, packs, cost, rate, discount: cost * rate,
       leftG: g > 0 ? Math.round(packs * pr.pk - g) : null,
       auto: plan.autoSubs && Object.keys(plan.autoSubs).find(k => plan.autoSubs[k].id === id) || null,
-      consumed: g > 0 ? (g / pr.pk) * pr.pr * (1 - rate) : 0,
+      consumed: gAll > 0 ? (gAll / pr.pk) * pr.pr * (1 - rate) : 0,
       stock: !!pr.stock, rayon: pr.r, uses: Array.from(usedIn[id]),
       freezeTip: pr.cold && lastCook >= 2,
       lastCookDay: DAY_KEYS[lastCook]
@@ -411,7 +466,7 @@ function shoppingList(state, plan) {
   });
   const st = state.stockHave || state.week.stockHave || {};
   const checked = state.week.checked || {};
-  lines.forEach(l => { l.have = l.stock && !!st[l.id]; l.checked = !!checked[l.id]; });
+  lines.forEach(l => { l.have = (l.stock && !!st[l.id]) || l.covered; l.checked = !!checked[l.id]; });
   const buy = lines.filter(l => !l.have);
   const sum = arr => arr.reduce((s, l) => s + l.cost - l.discount, 0);
   const totals = {
@@ -422,7 +477,9 @@ function shoppingList(state, plan) {
     fresh: sum(buy.filter(l => !l.stock)),
     stock: sum(buy.filter(l => l.stock)),
     consumed: lines.reduce((s, l) => s + l.consumed, 0),
-    estimatedCount: buy.filter(l => l.pr.st === 'e').length
+    estimatedCount: buy.filter(l => l.pr.st === 'e').length,
+    items: buy.length, checkedItems: buy.filter(l => l.checked).length,
+    cart: buy.filter(l => l.checked).reduce((s, l) => s + l.cost - l.discount, 0)
   };
   return { lines, totals };
 }
@@ -495,6 +552,44 @@ function fillSteps(steps, totals, portion, state) {
 }
 function euro(v) { return v.toFixed(2).replace('.', ',') + ' €'; }
 
+
+/* ---------- Produits recommandés (prix utile + qualité + SuperPlus) ---------- */
+function qualityPenalty(pr) {
+  const ex = (typeof EXTRA !== 'undefined' && EXTRA[pr.id]) || {};
+  let k = 1;
+  if (ex.nova === 4) k *= 1.35; else if (ex.nova === 3) k *= 1.08;
+  if (pr.ns === 'D' || pr.ns === 'E') k *= 1.2;
+  if (pr.st === 'e') k *= 1.04;
+  return k;
+}
+function usefulCost(pr, state) {
+  const eff = pr.pr * (1 - superPlusRate(pr, state));
+  if (pr.key === 'p' && pr.m[1] > 0) return { v: eff / (pr.pk / 100 * pr.m[1]) * 10, unit: '€ / 10 g de protéines', kind: 'p' };
+  if (pr.key === 'c' && pr.m[2] > 0) return { v: eff / (pr.pk / 100 * pr.m[2]) * 10, unit: '€ / 10 g de glucides', kind: 'c' };
+  return { v: eff / pr.pk * 1000, unit: '€ / kg', kind: 'w' };
+}
+const RECO_SKIP = { epice: 1, condiment: 1 };
+function recommendations(state) {
+  const groups = {};
+  CATALOGUE.forEach(c => { if (!RECO_SKIP[c.g]) (groups[c.g] = groups[c.g] || []).push(c.id); });
+  const out = {};
+  Object.keys(groups).forEach(g => {
+    const scored = groups[g].map(id => { const pr = getProduct(id, state); const u = usefulCost(pr, state); return { id, pr, u, score: u.v * qualityPenalty(pr) }; });
+    scored.sort((a, b) => a.score - b.score);
+    const best = scored[0]; if (!best) return;
+    const cheapest = scored.slice().sort((a, b) => a.u.v - b.u.v)[0];
+    const ex = (typeof EXTRA !== 'undefined' && EXTRA[best.id]) || {};
+    const why = [];
+    if (cheapest.id === best.id) why.push(best.u.kind === 'p' ? 'Meilleur prix / protéines' : best.u.kind === 'c' ? 'Meilleur prix / glucides' : 'Meilleur prix au kilo');
+    else why.push('Meilleur rapport qualité / prix');
+    if (ex.nova === 1) why.push('Brut, sans additifs');
+    if (superPlusRate(best.pr, state)) why.push('−10 % SuperPlus');
+    if (best.pr.ns === 'A') why.push('Nutri-Score A');
+    out[best.id] = { group: g, why: why.slice(0, 2).join(' · '), cost: best.u };
+  });
+  return out;
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }
