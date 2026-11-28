@@ -1,0 +1,500 @@
+/* Moteur V1 : besoins, portions, semaine, liste de courses, ruptures.
+ * Aucune dépendance. Fonctionne dans le navigateur et dans Node (tests).
+ */
+
+const DAY_KEYS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven'];
+const DAY_NAMES = { dim: 'Dimanche', lun: 'Lundi', mar: 'Mardi', mer: 'Mercredi', jeu: 'Jeudi', ven: 'Vendredi' };
+const DAY_SHORT = { dim: 'Dim', lun: 'Lun', mar: 'Mar', mer: 'Mer', jeu: 'Jeu', ven: 'Ven' };
+const SLOT_NAMES = { pdj: 'Petit-déjeuner', dej: 'Déjeuner', col: 'Collation', din: 'Dîner' };
+
+/* Répartition de la journée par type de jour */
+const SPLITS = {
+  repos: { pdj: 0.25, dej: 0.32, col: 0.13, din: 0.30 },
+  muscu: { pdj: 0.25, dej: 0.32, col: 0.13, din: 0.30 },
+  marche: { pdj: 0.25, dej: 0.32, col: 0.13, din: 0.30 }
+};
+
+const SPOON = { 'huile-ev': 4.5, 'huile-cul': 4.5, 'huile-tourn': 4.5, pb: 5 };
+
+/* ---------- Dates (chaînes AAAA-MM-JJ, heure locale) ---------- */
+function parseDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); }
+function fmtISO(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function addDays(s, n) { const d = parseDate(s); d.setDate(d.getDate() + n); return fmtISO(d); }
+function daysBetween(a, b) { return Math.round((parseDate(b) - parseDate(a)) / 86400000); }
+function upcomingSunday(today) {
+  const d = parseDate(today); const dow = d.getDay(); // 0 = dimanche
+  if (dow === 0) return today;
+  // du lundi au vendredi midi : semaine en cours (dimanche précédent) ; samedi : dimanche qui vient
+  if (dow === 6) return addDays(today, 1);
+  return addDays(today, -dow);
+}
+function fmtDayDate(s) {
+  const d = parseDate(s);
+  return d.getDate() + ' ' + ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][d.getMonth()];
+}
+
+/* ---------- Aléatoire déterministe ---------- */
+function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- Produits (avec corrections de l'utilisateur) ---------- */
+const CAT_INDEX = {};
+CATALOGUE.forEach(pr => { CAT_INDEX[pr.id] = pr; });
+
+function getProduct(id, state) {
+  const base = CAT_INDEX[id];
+  if (!base) return null;
+  const out = Object.assign({}, base);
+  const po = state && state.priceOverrides && state.priceOverrides[id];
+  if (po) { out.pr = po.price; out.st = 'u'; out.stDate = po.date; }
+  else { out.stDate = CATALOGUE_DATE; }
+  const mo = state && state.macroOverrides && state.macroOverrides[id];
+  if (mo) { out.m = mo.m.slice(); out.ms = mo.src; out.msDate = mo.date; out.msCode = mo.code; }
+  else { out.ms = 'e'; }
+  return out;
+}
+
+function priceStatusLabel(pr) {
+  if (pr.st === 'v') return { cls: 'ok', txt: 'Prix vu sur delhaize.be le ' + fmtDayDate(pr.stDate) };
+  if (pr.st === 'u') return { cls: 'user', txt: 'Prix corrigé par toi le ' + fmtDayDate(pr.stDate) };
+  return { cls: 'est', txt: 'Prix estimé' + (pr.sn ? ' — ' + pr.sn : '') };
+}
+function macroStatusLabel(pr) {
+  if (pr.ms === 'off') return { cls: 'ok', txt: 'Macros Open Food Facts (code ' + pr.msCode + ')' };
+  if (pr.ms === 'label') return { cls: 'user', txt: 'Macros recopiées de l\'emballage' };
+  return { cls: 'est', txt: 'Macros estimées (valeurs moyennes pour ce type d\'aliment)' };
+}
+
+/* ---------- Besoins (programme de sèche de l'utilisateur) ---------- */
+const PHASE_KCAL = {
+  1: { repos: 1650, muscu: 1750, marche: 1950 },   // mois 1 (semaines 1 à 4)
+  2: { repos: 1550, muscu: 1650, marche: 1850 }    // mois 2 à 3, si la perte passe sous 300 g/semaine
+};
+const MAINTIEN_KCAL = 2050;  // pause maintien de 4 à 5 jours : seuls les glucides montent
+const KCAL_FLOOR = 1500;     // plancher absolu (métabolisme de base)
+
+function weekNumber(state) {
+  const start = state.profile.programStart || state.week.start;
+  return Math.max(1, Math.floor(daysBetween(start, state.week.start) / 7) + 1);
+}
+
+function dayTargets(state, dayType) {
+  const pf = state.profile;
+  const phase = pf.phase === 2 ? 2 : 1;
+  const type = PHASE_KCAL[phase][dayType] ? dayType : 'repos';
+  const maintien = pf.mode === 'maintien';
+  const base = maintien ? MAINTIEN_KCAL : PHASE_KCAL[phase][type];
+  const adj = maintien ? 0 : (pf.kcalAdjust || 0);
+  const kcal = Math.max(KCAL_FLOOR, base + adj);
+  const p = Math.round(pf.protG || 128);
+  const f = Math.round(pf.fatG || 48);
+  const c = Math.max(60, Math.round((kcal - 4 * p - 9 * f) / 4)); // ajustements = glucides uniquement
+  return { kcal, p, c, f, phase, maintien, base, adj, floored: base + adj < KCAL_FLOOR, week: weekNumber(state) };
+}
+
+/* ---------- Résolution des portions ---------- */
+function macrosOf(pr, g) {
+  const k = g / 100;
+  return { kcal: pr.m[0] * k, p: pr.m[1] * k, c: pr.m[2] * k, f: pr.m[3] * k };
+}
+function addM(a, b) { return { kcal: a.kcal + b.kcal, p: a.p + b.p, c: a.c + b.c, f: a.f + b.f }; }
+const ZERO = { kcal: 0, p: 0, c: 0, f: 0 };
+
+function substitutionFactor(orig, alt) {
+  const idx = orig.key === 'p' ? 1 : orig.key === 'c' ? 2 : -1;
+  if (idx < 0) return 1;
+  if (!alt.m[idx]) return 1;
+  return orig.m[idx] / alt.m[idx];
+}
+
+/* Applique les remplacements (ruptures) de la semaine à une liste d'ingrédients */
+let EFF_SUBS = null; // remplacements effectifs (auto + utilisateur), calculés par buildWeek
+function effSubs(state) { return EFF_SUBS || (state.week && state.week.subs) || {}; }
+
+function applySubs(items, state) {
+  const subs = effSubs(state);
+  const out = [];
+  items.forEach(it => {
+    const s = subs[it.id];
+    if (!s) { out.push(Object.assign({}, it)); return; }
+    if (s.id === null) {
+      if (it.role === 'P' || it.role === 'C') out.push(Object.assign({}, it));
+      return; // ingrédient retiré
+    }
+    const orig = getProduct(it.id, state); const alt = getProduct(s.id, state);
+    if (!alt) { out.push(Object.assign({}, it)); return; }
+    const f = substitutionFactor(orig, alt);
+    const n = Object.assign({}, it, { id: s.id, replaced: it.id });
+    if (n.g != null) n.g = it.g * f;
+    if (n.min != null) n.min = it.min * f;
+    if (n.max != null) n.max = it.max * f;
+    out.push(n);
+  });
+  return out;
+}
+
+function roundStep(pr, g, role) {
+  if (pr.unit && (role === 'P' || role === 'C')) {
+    const step = pr.g === 'fruit' ? pr.unit / 2 : pr.unit; // fruits : par demi-fruit
+    return Math.max(1, Math.round(g / step)) * step;
+  }
+  if (g < 20) return Math.max(0, Math.round(g));
+  return Math.round(g / 5) * 5;
+}
+
+function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+
+function solveMeal(tpl, target, state) {
+  const items = applySubs(tpl.items, state).map(it => Object.assign(it, { pr: getProduct(it.id, state) }));
+  const fs = target.fatScale || 1; // ajustement des matières grasses (huile, beurre de cacahuète…) pour viser les lipides du jour
+  items.forEach(it => { if (it.role === 'F') it.g = it.g * fs; });
+  const P = items.find(i => i.role === 'P');
+  const C = items.find(i => i.role === 'C');
+  let fixed = ZERO;
+  items.forEach(it => { if (it.role !== 'P' && it.role !== 'C' && it.role !== 'S') { fixed = addM(fixed, macrosOf(it.pr, it.g)); } });
+  const Pt = target.p - fixed.p;
+  const Ct = target.c - fixed.c;
+  let pg = P ? P.g : 0, cg = C ? C.g : 0;
+  if (P && C) {
+    const pp = P.pr.m[1] / 100, pc = P.pr.m[2] / 100, cp = C.pr.m[1] / 100, cc = C.pr.m[2] / 100;
+    const det = pp * cc - cp * pc;
+    if (Math.abs(det) > 1e-6) { pg = (Pt * cc - cp * Ct) / det; }
+    else { pg = Pt / pp; }
+    pg = roundStep(P.pr, clamp(pg, P.min, P.max), 'P');
+    cg = cc > 0 ? (Ct - pc * pg) / cc : C.g;
+    cg = roundStep(C.pr, clamp(cg, C.min, C.max), 'C');
+    if (C.min === 0 && cg < 15) cg = 0; // féculent facultatif : on ne garde pas 5 g
+  } else if (P) {
+    pg = roundStep(P.pr, clamp(Pt / (P.pr.m[1] / 100), P.min, P.max), 'P');
+  } else if (C) {
+    cg = roundStep(C.pr, clamp(Ct / (C.pr.m[2] / 100), C.min, C.max), 'C');
+  }
+  if (P) P.g = pg;
+  if (C) C.g = cg;
+  let tot = ZERO;
+  items.forEach(it => {
+    if (it.role === 'S') return;
+    it.g = it.role === 'P' || it.role === 'C' ? it.g : roundFixed(it.pr, it.g);
+    it.mac = macrosOf(it.pr, it.g);
+    tot = addM(tot, it.mac);
+  });
+  const kept = items.filter(it => it.role === 'S' || it.g > 0); // ex. couscous facultatif à 0 g
+  const estimated = kept.some(it => it.role !== 'S' && it.pr.ms === 'e');
+  return { tpl, items: kept, mac: tot, estimated };
+}
+function roundFixed(pr, g) { return g < 20 ? Math.round(g) : Math.round(g / 5) * 5; }
+
+/* ---------- Choix des dîners de la semaine ---------- */
+function freshProtein(tpl) {
+  const P = tpl.items.find(i => i.role === 'P');
+  const X = tpl.items.filter(i => i.role === 'X');
+  const ids = [P && P.id].concat(X.map(x => x.id)).filter(Boolean);
+  return ids.some(id => CAT_INDEX[id] && CAT_INDEX[id].cold);
+}
+
+function dinnersValid(seq) {
+  const tpls = seq.map(id => DINNERS.find(d => d.id === id));
+  if (tpls.some(t => !t)) return false;
+  const count = f => tpls.filter(f).length;
+  if (count(t => t.rice) > 1) return false;                       // riz ≤ 2 repas / semaine (dîner + reste)
+  if (count(t => t.prot === 'poisson-gras') < 1) return false;     // petit poisson gras / saumon
+  if (count(t => t.prot === 'poisson-blanc') < 1) return false;    // poisson blanc maigre
+  if (count(t => t.prot === 'legumineuse' || t.prot === 'tofu') < 1) return false;
+  if (count(t => t.prot === 'volaille') > 2) return false;
+  if (count(t => t.prot === 'poisson-gras') > 2) return false;    // maquereau + sardines possibles
+  for (const cat of ['poisson-blanc', 'legumineuse', 'tofu', 'oeufs']) {
+    if (count(t => t.prot === cat) > 1) return false;            // varier les sources de protéines
+  }
+  if (count(t => t.carb === 'pdt') > 2) return false;
+  if (count(t => t.carb === 'pates') > 2) return false;
+  for (let i = 1; i < tpls.length; i++) {
+    if (tpls[i].prot === tpls[i - 1].prot) return false;
+    if (tpls[i].carb === tpls[i - 1].carb) return false;
+  }
+  // mercredi (index 3) et jeudi (index 4) : pas de viande/poisson frais (conservation)
+  if (freshProtein(tpls[3]) || freshProtein(tpls[4])) return false;
+  return true;
+}
+
+function generateDinners(seed) {
+  const r = rng(seed);
+  const ids = DINNERS.map(d => d.id);
+  for (let attempt = 0; attempt < 5000; attempt++) {
+    const pool = ids.slice();
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const seq = pool.slice(0, 5);
+    if (dinnersValid(seq)) return seq;
+  }
+  return ['sardines-pdt', 'curry-poulet', 'pates-poulet', 'dahl', 'colin-tomate'];
+}
+
+/* ---------- Construction de la semaine ---------- */
+function dayConfig(state, key) {
+  const t = (state.week.dayTypes && state.week.dayTypes[key]) || 'repos';
+  const km = (state.week.walkKm && state.week.walkKm[key]) || 17;
+  return { type: t, km };
+}
+
+function slotsFor(key) {
+  if (key === 'dim') return ['din'];
+  if (key === 'ven') return ['pdj', 'dej'];
+  return ['pdj', 'dej', 'col', 'din'];
+}
+
+function templateFor(state, key, slot, dinners, wk) {
+  const idx = DAY_KEYS.indexOf(key);
+  if (slot === 'din') return DINNERS.find(d => d.id === dinners[idx]);
+  if (slot === 'dej') return DINNERS.find(d => d.id === dinners[idx - 1]);
+  if (slot === 'pdj') { const rot = BREAKFASTS; return rot[(idx - 1 + wk) % rot.length]; }
+  if (slot === 'col') {
+    const cfg = dayConfig(state, key);
+    return SNACKS.find(s => s.id === (cfg.type === 'repos' ? 'ff-pomme' : 'ff-banane'));
+  }
+  return null;
+}
+
+function buildDay(state, key, dinners) {
+  const idx = DAY_KEYS.indexOf(key);
+  const date = addDays(state.week.start, idx);
+  const cfg = dayConfig(state, key);
+  const tg = dayTargets(state, cfg.type);
+  const split = SPLITS[cfg.type] || SPLITS.repos;
+  const wk = tg.week;
+  const slots = slotsFor(key);
+  const shareSum = slots.reduce((s, sl) => s + split[sl], 0);
+  const kcalGoal = tg.kcal * shareSum;
+  let cTarget = tg.c;
+  let fatScale = 1;
+  const fatGoal = tg.f * shareSum;
+  const pTarget = {}; slots.forEach(sl => { pTarget[sl] = tg.p * split[sl]; });
+  const pGoal = tg.p * shareSum;
+  let meals = [];
+  // Protéines visées repas par repas ; si un repas plafonne (ex. œufs limités pour la digestion),
+  // le manque est reporté sur les autres repas. Les glucides sont recalés sur les calories RÉELLES
+  // (les kcal des étiquettes ne suivent pas exactement 4/4/9 à cause des fibres).
+  for (let pass = 0; pass < 7; pass++) {
+    meals = slots.map(slot => {
+      const tpl = templateFor(state, key, slot, dinners, wk);
+      const share = split[slot];
+      const res = solveMeal(tpl, { p: pTarget[slot], c: cTarget * share, fatScale }, state);
+      return Object.assign(res, { slot, share });
+    });
+    const pNow = meals.reduce((s, m) => s + m.mac.p, 0);
+    const pGap = pGoal - pNow;
+    if (Math.abs(pGap) > 3) {
+      const open = meals.filter(m => { const P = m.items.find(i => i.role === 'P'); return P && (pGap > 0 ? P.g < P.max - 1 : P.g > P.min + 1); });
+      const w = open.reduce((s, m) => s + m.share, 0);
+      open.forEach(m => { pTarget[m.slot] += pGap * m.share / w; });
+    }
+    const fatNow = meals.reduce((s, m) => s + m.mac.f, 0);
+    const fFat = meals.reduce((s, m) => s + m.items.filter(i => i.role === 'F').reduce((a, i) => a + i.mac.f, 0), 0);
+    let fatOk = true;
+    if ((fatNow < fatGoal - 3 || fatNow > fatGoal + 6) && fFat > 0) {
+      const wanted = Math.max(0, fFat + (fatGoal - fatNow));
+      const ns = Math.min(2.5, Math.max(0.5, fatScale * wanted / fFat));
+      if (Math.abs(ns - fatScale) > 0.03) { fatScale = ns; fatOk = false; }
+    }
+    const kcalNow = meals.reduce((s, m) => s + m.mac.kcal, 0);
+    const gap = kcalGoal - kcalNow;
+    if (Math.abs(gap) < 25 && Math.abs(pGap) <= 3 && fatOk) break;
+    cTarget = Math.max(60, cTarget + gap / (4 * shareSum));
+  }
+  let tot = ZERO; meals.forEach(m => { tot = addM(tot, m.mac); });
+  const scaled = { kcal: tg.kcal * shareSum, p: tg.p * shareSum, c: tg.c * shareSum, f: tg.f * shareSum };
+  return { key, idx, date, type: cfg.type, km: cfg.km, targets: tg, slotTargets: scaled, partial: shareSum < 0.99, meals, mac: tot };
+}
+
+/* Choix automatique du format / de la marque la moins chère à valeurs nutritionnelles équivalentes */
+function sameNutrition(a, b) {
+  // même produit de base (autre format ou autre marque) ET valeurs nutritionnelles quasi identiques
+  return !!a.b && a.b === b.b && Math.abs(a.m[0] - b.m[0]) <= 15 && Math.abs(a.m[1] - b.m[1]) <= 1 && Math.abs(a.m[2] - b.m[2]) <= 3 && Math.abs(a.m[3] - b.m[3]) <= 1.5;
+}
+function aggregateNeeds(days) {
+  const need = {};
+  days.forEach(d => d.meals.forEach(m => m.items.forEach(it => {
+    if (it.role === 'S') return;
+    need[it.id] = (need[it.id] || 0) + (it.g || 0) / (it.pr.ed || 1);
+  })));
+  return need;
+}
+function computeAutoSubs(need, state) {
+  const user = (state.week && state.week.subs) || {};
+  const auto = {};
+  if (state.profile.autoCheapest === false) return auto;
+  const userTargets = new Set(Object.values(user).map(s => s && s.id).filter(Boolean));
+  Object.keys(need).forEach(id => {
+    if (userTargets.has(id)) return; // déjà choisi par l'utilisateur
+    const base = getProduct(id, state);
+    const g = need[id]; if (g <= 0) return;
+    const costOf = pr => Math.max(1, Math.ceil(g / pr.pk - 0.03)) * pr.pr * (1 - superPlusRate(pr, state));
+    let best = null; let bestCost = costOf(base) * 0.97;
+    CATALOGUE.forEach(c => {
+      if (c.id === id) return;
+      const alt = getProduct(c.id, state);
+      if (alt.st === 'e' || !sameNutrition(base, alt)) return;
+      const cost = costOf(alt);
+      if (cost < bestCost) { best = c.id; bestCost = cost; }
+    });
+    if (best) auto[id] = { id: best, auto: true };
+  });
+  return auto;
+}
+
+function buildWeek(state) {
+  const dinners = state.week.dinners;
+  EFF_SUBS = Object.assign({}, (state.week && state.week.subs) || {});
+  let days = DAY_KEYS.map(k => buildDay(state, k, dinners));
+  const auto = computeAutoSubs(aggregateNeeds(days), state);
+  if (Object.keys(auto).length) {
+    EFF_SUBS = Object.assign({}, auto, (state.week && state.week.subs) || {});
+    days = DAY_KEYS.map(k => buildDay(state, k, dinners));
+  }
+  // quantités à cuisiner le soir = portion du soir + portion du lendemain midi
+  days.forEach((d, i) => {
+    const din = d.meals.find(m => m.slot === 'din');
+    if (!din) return;
+    const next = days[i + 1] && days[i + 1].meals.find(m => m.slot === 'dej');
+    din.cookTotals = {};
+    din.items.forEach(it => { din.cookTotals[it.id] = it.g || 0; });
+    if (next) next.items.forEach(it => { din.cookTotals[it.id] = (din.cookTotals[it.id] || 0) + (it.g || 0); });
+    din.nextLunch = next ? { day: days[i + 1].key, items: next.items } : null;
+  });
+  return { days, dinners, week: weekNumber(state), autoSubs: auto };
+}
+
+/* ---------- SuperPlus ---------- */
+function superPlusRate(pr, state) {
+  const f = state.profile.superplus;
+  const ab = pr.ns === 'A' || pr.ns === 'B';
+  if (f === 'gratuite') return ((pr.sp === 'fl' && ab) || pr.sp === 'pb') ? 0.10 : 0;
+  if (f === 'familles') return (ab || pr.sp === 'pb') ? 0.10 : 0;
+  return 0;
+}
+
+/* ---------- Liste de courses ---------- */
+function shoppingList(state, plan) {
+  plan = plan || buildWeek(state);
+  const need = {}; const usedIn = {}; const firstDay = {};
+  plan.days.forEach(d => d.meals.forEach(m => m.items.forEach(it => {
+    if (it.role === 'S' && it.opt) return;
+    const pr = it.pr;
+    if (!need[it.id]) { need[it.id] = 0; usedIn[it.id] = new Set(); firstDay[it.id] = d.idx; }
+    if (it.role !== 'S') need[it.id] += (it.g || 0) / (pr.ed || 1);
+    usedIn[it.id].add(m.tpl.n);
+    // jour de cuisson réel : un déjeuner = reste du dîner de la veille
+    const cookIdx = m.slot === 'dej' ? d.idx - 1 : d.idx;
+    if (cookIdx > (firstDay[it.id + '_last'] || -1)) firstDay[it.id + '_last'] = cookIdx;
+  })));
+  const lines = Object.keys(need).map(id => {
+    const pr = getProduct(id, state);
+    const g = need[id];
+    const packs = g <= 0 ? 1 : Math.max(1, Math.ceil(g / pr.pk - 0.03));
+    const cost = packs * pr.pr;
+    const rate = superPlusRate(pr, state);
+    const lastCook = firstDay[id + '_last'];
+    return {
+      id, pr, needG: Math.round(g), packs, cost, rate, discount: cost * rate,
+      leftG: g > 0 ? Math.round(packs * pr.pk - g) : null,
+      auto: plan.autoSubs && Object.keys(plan.autoSubs).find(k => plan.autoSubs[k].id === id) || null,
+      consumed: g > 0 ? (g / pr.pk) * pr.pr * (1 - rate) : 0,
+      stock: !!pr.stock, rayon: pr.r, uses: Array.from(usedIn[id]),
+      freezeTip: pr.cold && lastCook >= 2,
+      lastCookDay: DAY_KEYS[lastCook]
+    };
+  });
+  const st = state.stockHave || state.week.stockHave || {};
+  const checked = state.week.checked || {};
+  lines.forEach(l => { l.have = l.stock && !!st[l.id]; l.checked = !!checked[l.id]; });
+  const buy = lines.filter(l => !l.have);
+  const sum = arr => arr.reduce((s, l) => s + l.cost - l.discount, 0);
+  const totals = {
+    gross: buy.reduce((s, l) => s + l.cost, 0),
+    discount: buy.reduce((s, l) => s + l.discount, 0),
+    net: sum(buy),
+    remaining: sum(buy.filter(l => !l.checked)),
+    fresh: sum(buy.filter(l => !l.stock)),
+    stock: sum(buy.filter(l => l.stock)),
+    consumed: lines.reduce((s, l) => s + l.consumed, 0),
+    estimatedCount: buy.filter(l => l.pr.st === 'e').length
+  };
+  return { lines, totals };
+}
+
+/* ---------- Rupture : alternatives ---------- */
+function alternativesFor(id, needG, state) {
+  const orig = getProduct(id, state);
+  const groups = GROUP_ALTS[orig.g] || [orig.g];
+  const used = new Set(Object.keys((state.week && state.week.subs) || {}));
+  const cands = CATALOGUE.filter(c => c.id !== id && groups.indexOf(c.g) >= 0 && !used.has(c.id)).map(c => {
+    const alt = getProduct(c.id, state);
+    const f = substitutionFactor(orig, alt);
+    const g = needG * f * (orig.ed || 1) / (alt.ed || 1);
+    const packs = Math.max(1, Math.ceil(g / alt.pk - 0.03));
+    const rate = superPlusRate(alt, state);
+    const cost = packs * alt.pr * (1 - rate);
+    return { id: c.id, pr: alt, g: Math.round(g), packs, cost, sameGroup: alt.g === orig.g, factor: f };
+  });
+  cands.sort((a, b) => (b.sameGroup - a.sameGroup) || (a.cost - b.cost));
+  return cands.slice(0, 5);
+}
+
+/* ---------- Mise en forme des quantités ---------- */
+function frac(n) {
+  const r = Math.round(n * 2) / 2;
+  const i = Math.floor(r); const h = r - i > 0;
+  if (i === 0 && h) return '½';
+  return (i ? String(i) : '') + (h ? '½' : '');
+}
+function stateLabel(pr) {
+  if (['volaille', 'poisson-blanc', 'poisson-gras'].indexOf(pr.g) >= 0) return 'cru';
+  if (pr.g === 'pdt') return 'cru, épluché';
+  if (pr.cf && pr.key !== 'p') return 'sec';
+  if (pr.g === 'lentilles') return 'sec';
+  if (pr.r === 'surgeles' && pr.key === 'w') return 'surgelé';
+  return '';
+}
+function fmtQty(pr, g, opts) {
+  opts = opts || {};
+  g = Math.round(g);
+  if (pr.g === 'oeufs') { const n = Math.max(1, Math.round(g / pr.unit)); return n + ' œuf' + (n > 1 ? 's' : ''); }
+  if (pr.g === 'lait') return g + ' ml';
+  if (pr.id === 'soja') return opts.inline ? '≈ ' + frac(g / 5) + ' c. à café' : g + ' ml (≈ ' + frac(g / 5) + ' c. à café)';
+  if (SPOON[pr.id]) return opts.inline ? '≈ ' + frac(g / SPOON[pr.id]) + ' c. à café, ' + g + ' g' : g + ' g (≈ ' + frac(g / SPOON[pr.id]) + ' c. à café)';
+  if (pr.unit && pr.unitLabel) {
+    const n = g / pr.unit; const lab = pr.unitLabel;
+    const word = frac(n) + ' ' + lab + (n > 1.25 ? 's' : '');
+    const peel = pr.ed && pr.ed < 0.95 ? ' sans peau' : '';
+    return opts.inline ? word + ', ' + g + ' g' + peel : word + ' (' + g + ' g' + peel + ')';
+  }
+  let s = g + ' g';
+  const lab = opts.noState ? '' : stateLabel(pr);
+  if (lab) s += ' ' + lab;
+  if (pr.cf && !opts.noCooked) s += ' → ≈ ' + Math.round(g * pr.cf / 5) * 5 + ' g cuit';
+  return s;
+}
+function fillSteps(steps, totals, portion, state) {
+  return steps.map(st => st.replace(/\{([a-z0-9-]+)(\.p|\*[0-9.]+)?\}/g, (m, id, mod) => {
+    const sb = effSubs(state)[id];
+    const resolved = (sb && sb.id) || id;
+    const pr = getProduct(resolved, state);
+    if (!pr) return m;
+    if (mod && mod[0] === '*') {
+      const ml = Math.round(((totals[resolved] || 0) * parseFloat(mod.slice(1))) / 10) * 10;
+      return ml >= 1000 ? (ml / 1000).toFixed(1).replace('.', ',') + ' L' : ml + ' ml';
+    }
+    const g = mod === '.p' ? (portion[resolved] || 0) : (totals[resolved] || 0);
+    return fmtQty(pr, g, { noCooked: true, inline: true });
+  }));
+}
+function euro(v) { return v.toFixed(2).replace('.', ',') + ' €'; }
+
+if (typeof module !== 'undefined') {
+  module.exports = { PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+}
