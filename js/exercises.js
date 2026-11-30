@@ -1,135 +1,283 @@
-/* Fiches exercices : muscles (schéma face/dos), mouvement (départ → arrivée), placement, posture, erreurs.
- * Tout est dessiné en SVG : net, léger, disponible hors ligne.
+/* Fiches exercices : planche anatomique (face/dos), personnage au trait en volume (départ → arrivée),
+ * placement, posture, erreurs. Tout est dessiné en SVG : net sur l'écran Retina, léger, disponible hors ligne.
  */
 
-/* ---------- Schéma anatomique ---------- */
+/* ---------- Planche anatomique ---------- */
 const MUSCLE_NAMES = {
   pecs: 'Pectoraux', delt_front: 'Deltoïdes avant', delt_rear: 'Deltoïdes arrière', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Avant-bras',
   abs: 'Grand droit (abdos)', obliques: 'Obliques', transverse: 'Transverse (profond)', quads: 'Quadriceps', traps: 'Trapèzes', rhomboids: 'Rhomboïdes (milieu du dos)',
   lats: 'Grand dorsal', lower_back: 'Lombaires', glutes: 'Fessiers', hamstrings: 'Ischio-jambiers', calves: 'Mollets', serratus: 'Dentelé'
 };
-function mirror(d, cx) {
-  // symétrise un chemin (coordonnées absolues « x,y ») autour de x = cx
-  return d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (m, x, y) => (2 * cx - parseFloat(x)) + ',' + y);
-}
-const FRONT = {
-  delt_front: 'M24,41 Q19,47 20,58 L27,57 Q29,47 35,41 Z',
-  pecs: 'M36,40 Q44,38 49,40 L49,59 Q40,63 31,58 Q29,48 36,40 Z',
-  serratus: 'M30,60 L35,62 L34,70 L30,68 Z',
-  biceps: 'M19,60 Q15,71 17,83 L24,83 Q27,71 27,60 Z',
-  forearms: 'M17,86 Q13,99 15,113 L21,113 Q24,99 25,86 Z',
-  abs: 'M43,63 L49,63 L49,101 Q45,101 43,98 Z',
-  obliques: 'M32,64 Q38,67 42,66 L42,97 Q36,95 34,89 Q31,77 32,64 Z',
-  quads: 'M33,114 Q30,140 35,165 L46,165 Q49,140 49,116 Z',
-  calves: 'M35,171 Q33,190 37,210 L44,210 Q46,190 45,171 Z'
-};
-const BACK = {
-  traps: 'M41,33 L50,29 L50,50 L40,45 Z',
-  delt_rear: 'M24,41 Q19,47 20,57 L27,56 Q29,46 35,40 Z',
-  rhomboids: 'M40,46 L50,51 L50,66 L41,63 Z',
-  lats: 'M32,47 Q29,62 36,88 L44,86 L41,64 L39,48 Z',
-  triceps: 'M19,60 Q15,71 17,83 L24,83 Q27,71 27,60 Z',
-  forearms: 'M17,86 Q13,99 15,113 L21,113 Q24,99 25,86 Z',
-  lower_back: 'M44,86 L50,86 L50,104 L44,104 Z',
-  glutes: 'M33,105 Q42,103 50,106 L50,126 Q41,130 33,124 Z',
-  hamstrings: 'M34,128 L48,130 L47,165 L36,165 Z',
-  calves: 'M35,171 Q33,190 37,210 L44,210 Q46,190 45,171 Z'
-};
-function bodyOutline(cx) {
-  return '<g class="mus-n">' +
-    '<ellipse cx="' + cx + '" cy="16" rx="9" ry="11"/>' +
-    '<path d="' + 'M' + (cx - 5) + ',26 L' + (cx + 5) + ',26 L' + (cx + 6) + ',34 L' + (cx - 6) + ',34 Z' + '"/>' +
-    '<path d="M' + (cx - 26) + ',40 Q' + cx + ',30 ' + (cx + 26) + ',40 L' + (cx + 22) + ',72 L' + (cx + 19) + ',104 L' + (cx + 21) + ',128 L' + (cx - 21) + ',128 L' + (cx - 19) + ',104 L' + (cx - 22) + ',72 Z"/>' +
-    '<path d="' + mirrorArm(cx, false) + '"/><path d="' + mirrorArm(cx, true) + '"/>' +
-    '<path d="M' + (cx - 18) + ',112 L' + (cx - 1) + ',114 L' + (cx - 4) + ',212 L' + (cx - 15) + ',212 Z"/>' +
-    '<path d="M' + (cx + 18) + ',112 L' + (cx + 1) + ',114 L' + (cx + 4) + ',212 L' + (cx + 15) + ',212 Z"/>' +
-    '<ellipse cx="' + (cx - 32) + '" cy="119" rx="4" ry="6"/><ellipse cx="' + (cx + 32) + '" cy="119" rx="4" ry="6"/>' +
-    '</g>';
-}
-function mirrorArm(cx, right) {
-  const d = 'M' + (cx - 26) + ',40 Q' + (cx - 33) + ',48 ' + (cx - 34) + ',62 L' + (cx - 36) + ',86 L' + (cx - 36) + ',114 L' + (cx - 28) + ',114 L' + (cx - 26) + ',86 L' + (cx - 23) + ',62 Z';
-  return right ? mirror(d, cx) : d;
-}
-function shift(d, dx) { return d.replace(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g, (m, x, y) => (parseFloat(x) + dx) + ',' + y); }
-function anatomySVG(primary, secondary) {
-  primary = primary || []; secondary = secondary || [];
-  const cls = k => primary.indexOf(k) >= 0 ? 'mus-p' : secondary.indexOf(k) >= 0 ? 'mus-s' : 'mus-o';
-  const draw = (map, dx) => Object.keys(map).map(k => {
-    const d = shift(map[k], dx);
-    return '<path class="' + cls(k) + '" d="' + d + '"/><path class="' + cls(k) + '" d="' + mirror(d, 50 + dx) + '"/>';
-  }).join('');
-  const deep = primary.indexOf('transverse') >= 0 || secondary.indexOf('transverse') >= 0;
-  return '<svg class="anat" viewBox="0 0 210 222" role="img" aria-label="Muscles sollicités, vue de face et de dos">' +
-    '<defs><pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="4" class="hatch"/></pattern></defs>' +
-    bodyOutline(50) + draw(FRONT, 0) +
-    (deep ? '<path d="M34,82 Q50,86 66,82 L66,100 Q50,106 34,100 Z" fill="url(#hatch)" class="' + (primary.indexOf('transverse') >= 0 ? 'deep-p' : 'deep-s') + '"/>' : '') +
-    bodyOutline(155) + draw(BACK, 105) +
-    '<text x="50" y="221" class="anat-t">Face</text><text x="155" y="221" class="anat-t">Dos</text></svg>';
-}
+const ANAT_FRONT = [
+  // [groupe, chemin, fibres?]
+  ['kneebase', 'M31.6,158 C32,164 32.4,168 32.6,173 L42.6,173 C43.6,168 45.6,163 46.6,158 Z'],
+  ['neck', 'M44.5,24 C44,30 45.5,36 48.6,41 L46.2,41.6 C42.6,36.5 41.8,30 42.4,25 Z'],
+  ['neck', 'M44.5,24 L50,25.5 L50,41.5 L48.6,41 C45.5,36 44,30 44.5,24 Z'],
+  ['traps', 'M42.4,28.5 C38.5,35 33,38.6 27,41.2 C29,43.4 31.4,44.6 33.6,45 C38,43 42.4,41.8 46.2,41.6 C43.6,37.5 42.4,33 42.4,28.5 Z', ['M41,33 L32,41.5', 'M43,38 L34.5,43.5']],
+  ['triceps', 'M18.9,59 C16.9,70 16.4,83 17.2,96.5 L19.6,93 C18.7,84 19.2,75 21.6,69.4 Z'],
+  ['biceps', 'M21.6,69.4 C19.2,75 18.6,84 19.6,93 C21.6,96 24.8,96 26.7,92.5 C27.7,85 27.7,77.5 26.9,70.6 C25.1,68.8 23,68.6 21.6,69.4 Z', ['M23.2,72 C22.2,80 22.3,87 23.4,93', 'M25.3,71.5 C24.9,80 25,87 25.6,93']],
+  ['delt_front', 'M27,41.2 C21.4,42.6 18.6,48.6 18.7,55.6 C18.8,61 19.9,66 21.6,69.4 C23.6,65.2 26.2,60 28.4,55.8 C30.2,52 31.6,48.4 33.6,45 C31.4,44.6 29,43.4 27,41.2 Z', ['M22,46 C21,53 21.2,60 22.2,66', 'M25.5,44.5 C24.2,51 24,57 24.6,62.5', 'M29.5,44.5 C27.5,49 26.4,54 26.2,58.5']],
+  ['pecs', 'M33.6,45 C38.6,43.8 44.6,44 49.4,45.2 L49.4,63.6 C46,66.8 40,67.8 34.6,66.2 C31.2,64.8 28.8,61.4 27.9,57.8 C29.2,52.6 31.2,48.4 33.6,45 Z', ['M30,57 C36,52 42,48.5 49,47.5', 'M30.5,59 C37,56 43,54 49,54', 'M31.5,61.5 C38,60.5 44,60.5 49,61', 'M33.5,64.3 C39,65 44,64.6 48.5,63.5']],
+  ['obliques', 'M33.2,67 C36,68.4 39,69 42.1,68 L42.6,77 L43.2,100 C43.4,105 43.8,110 44.4,113.4 C39.6,111.4 35.2,107 32.7,101.2 C31.2,96 30.7,89 31.3,82 C31.7,76 32.3,71 33.2,67 Z', ['M33,74 L41.6,82', 'M32.4,82 L42,91', 'M32.8,90 L42.4,99', 'M34,98 L42.8,106']],
+  ['serratus', 'M28.4,63 C30,64.6 31.8,65.8 33.4,66.6 L32.6,69.8 C30.8,69.2 29.2,68.2 28,67.2 Z'],
+  ['serratus', 'M28.1,69.2 C29.8,70.4 31.4,71.2 32.8,71.8 L32.1,75 C30.6,74.6 29.2,73.8 27.9,73 Z'],
+  ['serratus', 'M28.1,75 C29.6,76 31,76.6 32.4,77 L31.8,80.2 C30.5,79.8 29.2,79.2 28.2,78.6 Z'],
+  ['abs', 'M42.2,67.6 C45.4,66.8 47.8,66.7 49.4,67 L49.4,76.2 L42.8,76.8 C42.2,73.4 42,70.4 42.2,67.6 Z'],
+  ['abs', 'M42.8,78.3 L49.4,77.8 L49.4,88.2 L43.2,88.7 C42.8,85 42.6,81.4 42.8,78.3 Z'],
+  ['abs', 'M43.2,90.2 L49.4,89.8 L49.4,100.6 L43.6,101.1 C43.2,97.4 43.1,93.6 43.2,90.2 Z'],
+  ['abs', 'M43.6,102.6 L49.4,102.2 L49.4,121 C47,118.6 45.4,114 44.4,109.2 C43.9,106.6 43.6,104.4 43.6,102.6 Z'],
+  ['hip', 'M32.7,101.2 C31.1,106.2 30.6,111.4 31,116.4 L35.4,114.4 C34.2,110.4 33.4,106 32.7,101.2 Z'],
+  ['forearms', 'M17.2,96.5 C14.9,104 14.4,113 15.4,124.4 L18.5,126 C18.8,116 19.6,106 21.2,99.2 Z'],
+  ['forearms', 'M21.2,99.2 C19.6,106 18.8,116 18.5,126 L22.5,127 C23.6,118 25.1,108 26.7,98.4 C24.6,96.6 22.6,97 21.2,99.2 Z', ['M23.5,100 C22,108 21.2,116 20.8,125']],
+  ['hand', 'M15.4,124.4 C13.8,131 13.9,139.6 15.9,145.8 C17.4,148.6 20.6,148.6 21.6,145.8 C22.9,139.6 23.1,132.8 22.5,127 C20.2,125.8 17.6,125 15.4,124.4 Z'],
+  ['quads', 'M31,116.4 C28.4,128 28.5,145 31.6,160 C33,163.2 35,164.6 37.1,164.2 L38.6,158 C35.6,142 35.6,128 37.2,116 C35.1,114.6 33,115 31,116.4 Z', ['M33,122 C31.6,135 32,148 34.6,160']],
+  ['quads', 'M37.2,116 C35.6,128 35.6,142 38.6,158 L42.1,158 C43.6,145 43.6,130 41.2,118 C39.8,116.8 38.4,116.2 37.2,116 Z', ['M39.2,121 C38.6,133 39.2,146 40.4,157']],
+  ['adductors', 'M41.2,118 C43.6,130 45.1,135 46.1,138.2 C47.1,132 48,125 48.6,119.4 C46.1,118.2 43.6,117.6 41.2,118 Z'],
+  ['quads', 'M42.1,158 C43.6,150 45.1,143 46.1,138.2 C47.6,145 47.6,153 46.1,159 C45.1,163 43.1,164.6 41.1,164.2 Z'],
+  ['hip', 'M35.4,114.4 C40.2,125.6 44.4,141 47,160.2 L45.6,160.8 C42.4,142 38,127 33.4,115.6 Z'],
+  ['knee', 'M36.4,162.6 C37,160.4 38.8,159.6 40.4,159.8 C42.2,160.2 42.8,162.4 42.4,165 C42,167.6 40.4,168.6 38.6,168.4 C37,168 36.2,165.4 36.4,162.6 Z'],
+  ['calves', 'M32.6,171.6 C29.6,179.6 29.8,190 32,198 C32.6,193 32.7,182 33.9,171.8 Z'],
+  ['shin', 'M33.9,171.8 C32.7,182 32.6,193 32,198 L34.6,208.4 L37.6,208.4 C37.1,194 37.6,181 38.6,171 C37,170.6 35.4,171 33.9,171.8 Z', ['M35.4,175 C34.8,186 34.9,197 35.8,206']],
+  ['calves', 'M42.1,171 C45.6,177 46.6,186 45.1,196 C44.1,201 42.6,204.2 40.6,206.2 C40.1,195 39.6,182 42.1,171 Z'],
+  ['shin', 'M38.6,171 C37.6,181 37.1,194 37.6,208.4 L40.6,206.2 C40.1,195 39.6,182 42.1,171 C40.9,170.5 39.7,170.6 38.6,171 Z'],
+  ['foot', 'M34.4,208.6 C33.1,213 33,216.6 34,219.4 C37,221.6 43,221.8 46.2,220.4 C46.6,217 45.1,213 41.6,209.4 C39.4,208.4 36.6,208.2 34.4,208.6 Z']
+];
+const ANAT_BACK = [
+  ['kneebase', 'M31.4,158 C31.8,164 32.4,168 33,172 L43.8,172 C44.6,168 45.8,164 46.6,158 Z'],
+  ['neck', 'M44,24 C44,30 45,35 46.5,39 L50,38 L50,25.5 Z'],
+  ['lats', 'M31,66.6 C29.4,72.4 29.4,80.4 31.5,88.2 C34,95.2 39,101 46,104.2 L49.4,104.2 L49.4,82 C47,79 46,76.6 44.5,72.2 C42,68 40.2,65.2 39.6,63.6 C36.6,65.2 33.6,66.2 31,66.6 Z', ['M33,70 C36,80 40,90 47,98', 'M36,68 C39,77 43,85 48.5,91', 'M31.5,76 C33.5,86 37,94 43,100.5']],
+  ['traps', 'M50,25.5 C47,29.6 45,33 42.5,36.2 C38.2,39.2 33,41 28,42.6 C31,45.8 36,47.6 40,49.6 C44,56 47,66 50,80.2 Z', ['M48,30 C44,36 38,40 31,42.8', 'M49.5,40 C45,44 40,46 35,46.8', 'M49.5,52 C46,52.6 43,53.4 41,54', 'M49.5,66 C47.5,62 46,58 44.5,55']],
+  ['infra', 'M36,47.6 C33,50.2 30.6,54 29.6,58 C32,61 36,63 39.6,63.6 C41.6,59 42,54 40,49.6 Z', ['M31.5,56 L39.8,52', 'M32.5,59.6 L40.6,57.2']],
+  ['infra', 'M29.6,58 C29,61 29.6,64 31,66.6 C33.6,66.2 36.6,65.2 39.6,63.6 C36,63 32,61 29.6,58 Z'],
+  ['rhomboids', 'M41,50.2 C43,54 45.4,60 47.4,66 L49.4,66.4 L49.4,48.4 C46,49 43.4,49.6 41,50.2 Z', ['M42.4,52.6 L49,51.8', 'M44,57.4 L49,57', 'M45.6,62 L49,61.8']],
+  ['lower_back', 'M45,82.4 C43.8,90 43.8,98 45,106 L49.4,108 L49.4,84.4 Z', ['M46.6,86 L46.6,105']],
+  ['obliques', 'M31.5,88.2 C31,95 31.4,102 33,107 C37,106 41,105 45,105 C39,101 34,95 31.5,88.2 Z'],
+  ['glutes', 'M33,107 C31.5,110 31,113 31.4,117 C35,115 39,112.2 42,110 C39,108.2 36,107.4 33,107 Z'],
+  ['glutes', 'M31.4,117 C30.4,124 32,132 37,136 C41,138.2 46,137.8 49.4,135.2 L49.4,110 C47,109 44.4,109 42,110 C38.4,112 35,114.6 31.4,117 Z', ['M33,121 C38,118 43,115 49,113', 'M33.2,127 C38.6,123.2 44,120 49,119', 'M35,133 C40,129.6 44.6,127 49,126']],
+  ['triceps', 'M19.6,61.6 C17,72 16.8,84 18,95.4 C20.6,97.4 24,97.4 26.6,94.4 C27.6,85 27.6,76 26.6,67 C24.6,64 22,62.8 19.6,61.6 Z', ['M21.6,66 C20.4,76 20.6,86 21.8,95', 'M24.6,67 C24.8,76 25,85 24.6,94']],
+  ['delt_rear', 'M28,42.6 C22,43.6 18.8,49 18.8,56 C19,61 20,66 21.6,69.4 C24,64 27,57.4 31,50.4 C32.8,48.4 34.4,47.2 36,47.6 C33,45.6 30.4,43.6 28,42.6 Z', ['M22.2,47 C21.4,54 21.6,61 22.6,66.4', 'M26.4,45 C25.4,51 25.4,56 26,60.4', 'M31,45.6 C29,48.6 27.6,52 26.8,56']],
+  ['forearms', 'M17.6,97 C15,105 14.4,114 15.4,125 L22.5,127 C23.6,118 25,108 26.6,98 C23.6,99 20.6,98.6 17.6,97 Z', ['M21,100 C19.8,108 19.4,117 19.4,125.6']],
+  ['hand', 'M15.4,125 C13.8,131 13.9,139.6 15.9,145.8 C17.4,148.6 20.6,148.6 21.6,145.8 C22.9,139.6 23.1,132.8 22.5,127 C20.2,126 17.6,125.4 15.4,125 Z'],
+  ['quads', 'M31.4,138 C29,146 29.2,156 31.4,163 L33.6,165 C31,157 30,148 31.4,138 Z'],
+  ['hamstrings', 'M31.4,138 C30,148 31,157 33.6,165 L38.6,166.2 C38,156 37.6,146 38,137.6 C35.8,137.4 33.6,137.6 31.4,138 Z', ['M34.6,140 C34,149 34.6,157 36.2,165']],
+  ['hamstrings', 'M38,137.6 C37.6,146 38,156 38.6,166.2 L44.6,165 C46,156 47,147 47.6,138.6 C44,138.6 41,138.2 38,137.6 Z', ['M42.6,140 C42.2,149 42.2,157 41.6,165']],
+  ['knee', 'M33.6,165 C35.4,167.6 38.6,168.6 41.6,168.4 C43.4,168.2 44.6,167 44.6,165 L38.6,166.2 Z'],
+  ['calves', 'M33,170 C30,177 30,187 32.6,196 C34.6,199 37,199 38.6,197 C38.8,188 38.6,178 38,169 C36,168.6 34.6,169 33,170 Z', ['M34.6,173 C33.4,181 33.6,189 35.4,196']],
+  ['calves', 'M38,169 C38.6,178 38.8,188 38.6,197 C40.6,200 43.6,199.6 45,196 C46.6,187 46,177 43.6,170 C41.6,168.8 39.6,168.6 38,169 Z', ['M42.2,172.6 C43.2,181 43.2,189 41.6,196.4']],
+  ['shin', 'M33.6,197 C34,203 35.6,208 36.6,212 L41.6,212 C42.6,208 44,203 44.6,197 C41,200 37,200 33.6,197 Z'],
+  ['foot', 'M35.6,212 C34.6,216 35,219 37,220.6 L42,220.6 C44,219 44.6,216 43,212 Z']
+];
 
-/* ---------- Figures de mouvement (vue de profil) ---------- */
-const FLOOR = 104;
-function line(a, b, cls) { return a && b ? '<line class="' + cls + '" x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '"/>' : ''; }
-function figure(j) {
-  let s = '';
-  // membres « arrière » plus clairs
-  s += line(j.sh, j.el2, 'limb back') + line(j.el2, j.ha2, 'limb back') + line(j.hip, j.kn2, 'limb back') + line(j.kn2, j.ft2, 'limb back');
-  s += line(j.hip, j.kn, 'limb') + line(j.kn, j.ft, 'limb');
-  s += line(j.sh, j.hip, 'torso');
-  s += line(j.sh, j.el, 'limb') + line(j.el, j.ha, 'limb');
-  if (j.head) s += line(j.sh, [(j.sh[0] * 0.55 + j.head[0] * 0.45), (j.sh[1] * 0.55 + j.head[1] * 0.45)], 'limb') + '<circle class="head" cx="' + j.head[0] + '" cy="' + j.head[1] + '" r="7"/>';
-  if (j.db) s += dumbbell(j.ha);
-  if (j.db2) s += dumbbell(j.ha2);
+const ANAT_SKIN = ['neck', 'hand', 'foot', 'knee', 'shin'];
+const ANAT_COL = {
+  p: { f: '#d9403b', s: '#9e2420', fb: 'rgba(110,10,10,.45)' },
+  s: { f: '#f2a29b', s: '#c97c75', fb: 'rgba(140,50,45,.35)' },
+  o: { f: '#d0d0d4', s: '#a9a9ae', fb: 'rgba(0,0,0,.14)' }
+};
+const NUM_RE = /(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g;
+function mapPts(d, fn) { return d.replace(NUM_RE, (m, x, y) => fn(+x, +y).map(v => Math.round(v * 100) / 100).join(',')); }
+function anatBody(list, cx, P, S, back) {
+  const both = d => [mapPts(d, (x, y) => [x + cx - 50, y]), mapPts(d, (x, y) => [cx + 50 - x, y])];
+  const headEl = '<ellipse cx="' + cx + '" cy="14" rx="9.4" ry="12.4"/><ellipse cx="' + (cx - 9.6) + '" cy="15.5" rx="1.8" ry="3.2"/><ellipse cx="' + (cx + 9.6) + '" cy="15.5" rx="1.8" ry="3.2"/>';
+  const all = list.map(e => both(e[1]).map(d => '<path d="' + d + '"/>').join('')).join('') + headEl;
+  let s = '<g fill="#3a3a3c" stroke="#3a3a3c" stroke-width="2.1" stroke-linejoin="round">' + all + '</g>' +
+    '<g fill="#e4e4e6" stroke="#e4e4e6" stroke-width="1" stroke-linejoin="round">' + all + '</g>';
+  const c = cx;
+  s += '<path fill="#4a4a4e" d="' + (back
+    ? 'M' + (c - 9.4) + ',15 C' + (c - 10) + ',3 ' + (c + 10) + ',3 ' + (c + 9.4) + ',15 C' + (c + 9) + ',21 ' + (c + 7) + ',24 ' + (c + 5) + ',25 C' + (c + 2) + ',24 ' + (c - 2) + ',24 ' + (c - 5) + ',25 C' + (c - 7) + ',24 ' + (c - 9) + ',21 ' + (c - 9.4) + ',15 Z'
+    : 'M' + (c - 9.4) + ',13 C' + (c - 10.5) + ',0 ' + (c + 10.5) + ',0 ' + (c + 9.4) + ',13 C' + (c + 8) + ',8 ' + (c + 5) + ',6.5 ' + c + ',6.5 C' + (c - 5) + ',6.5 ' + (c - 8) + ',8 ' + (c - 9.4) + ',13 Z') + '"/>';
+  list.forEach(e => {
+    const k = e[0]; if (k === 'kneebase') return;
+    const lvl = P.indexOf(k) >= 0 ? 'p' : S.indexOf(k) >= 0 ? 's' : 'o';
+    if (lvl === 'o' && ANAT_SKIN.indexOf(k) >= 0) { both(e[1]).forEach(d => { s += '<path d="' + d + '" fill="#dcdcdf" stroke="#b3b3b8" stroke-width=".35"/>'; }); return; }
+    const C = ANAT_COL[lvl];
+    both(e[1]).forEach(d => { s += '<path d="' + d + '" fill="' + C.f + '" stroke="' + C.s + '" stroke-width=".4" stroke-linejoin="round"/>'; });
+    (e[2] || []).forEach(f => both(f).forEach(d => { s += '<path d="' + d + '" fill="none" stroke="' + C.fb + '" stroke-width=".32" stroke-linecap="round"/>'; }));
+  });
   return s;
 }
-function dumbbell(p) { return p ? '<g class="db"><rect x="' + (p[0] - 7) + '" y="' + (p[1] - 1.5) + '" width="14" height="3" rx="1"/><rect x="' + (p[0] - 9) + '" y="' + (p[1] - 4.5) + '" width="4" height="9" rx="1.5"/><rect x="' + (p[0] + 5) + '" y="' + (p[1] - 4.5) + '" width="4" height="9" rx="1.5"/></g>' : ''; }
+function anatomySVG(primary, secondary) {
+  const P = primary || [], S = secondary || [];
+  const deep = P.indexOf('transverse') >= 0 ? 'p' : S.indexOf('transverse') >= 0 ? 's' : null;
+  let hatch = '';
+  if (deep) {
+    const col = deep === 'p' ? '#b3201c' : '#d0706a';
+    const d = 'M33.4,82 C38,84.4 44,85.4 49.4,85.4 L49.4,113 C44,112 38.4,108.6 33.8,103.4 Z';
+    hatch = '<defs><pattern id="hx' + deep + '" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.3" height="3" fill="' + col + '"/></pattern></defs>' +
+      [mapPts(d, (x, y) => [x + 5, y]), mapPts(d, (x, y) => [105 - x, y])].map(p => '<path d="' + p + '" fill="url(#hx' + deep + ')" opacity=".85"/>').join('');
+  }
+  return '<svg class="anat" viewBox="0 0 220 230" role="img" aria-label="Muscles sollicités, vue de face et de dos">' +
+    '<rect width="220" height="230" rx="10" fill="#f6f6f8"/>' + anatBody(ANAT_FRONT, 55, P, S, false) + hatch + anatBody(ANAT_BACK, 165, P, S, true) +
+    '<text x="55" y="228" text-anchor="middle" font-size="7" fill="#8e8e93">Face</text><text x="165" y="228" text-anchor="middle" font-size="7" fill="#8e8e93">Dos</text></svg>';
+}
+
+/* ---------- Personnage au trait (vue de profil) ---------- */
+const FIG_INK = '#2b2b2e';
+function V(a, b) { return [b[0] - a[0], b[1] - a[1]]; }
+function L(v) { return Math.hypot(v[0], v[1]) || 1; }
+function U(v) { const l = L(v); return [v[0] / l, v[1] / l]; }
+function P(a, v, k) { return [a[0] + v[0] * k, a[1] + v[1] * k]; }
+function f2(p) { return (Math.round(p[0] * 10) / 10) + ',' + (Math.round(p[1] * 10) / 10); }
+/* Membre effilé de a vers b : largeurs wa/wb, renflement « bul » côté normal (sgn) au point t */
+function limb(a, b, wa, wb, bul, sgn, t) {
+  const u = U(V(a, b)), n = [-u[1], u[0]]; const len = L(V(a, b));
+  t = t == null ? 0.4 : t; bul = bul || 0; sgn = sgn || 1;
+  const m = P(a, u, len * t);
+  const wm = wa + (wb - wa) * t;
+  const a1 = P(a, n, wa / 2), a2 = P(a, n, -wa / 2), b1 = P(b, n, wb / 2), b2 = P(b, n, -wb / 2);
+  const c1 = P(m, n, wm / 2 + (sgn > 0 ? bul : 0) + 0.6), c2 = P(m, n, -(wm / 2 + (sgn < 0 ? bul : 0) + 0.6));
+  return ['M' + f2(a1) + ' Q' + f2(c1) + ' ' + f2(b1) + ' L' + f2(b2) + ' Q' + f2(c2) + ' ' + f2(a2) + ' Z', circ(a, wa / 2), circ(b, wb / 2)];
+}
+function circ(c, r) { return 'M' + f2([c[0] - r, c[1]]) + ' a' + r + ',' + r + ' 0 1,0 ' + (2 * r) + ',0 a' + r + ',' + r + ' 0 1,0 ' + (-2 * r) + ',0 Z'; }
+/* Couche : contour (trait épais) puis remplissage → une seule silhouette propre */
+function layer(paths, fill, extra) {
+  const d = [].concat.apply([], paths.map(x => Array.isArray(x) ? x : [x])).filter(Boolean);
+  return '<g stroke="' + FIG_INK + '" stroke-width="2" stroke-linejoin="round" fill="' + FIG_INK + '">' + d.map(x => '<path d="' + x + '"/>').join('') + '</g>' +
+    '<g fill="' + fill + '">' + d.map(x => '<path d="' + x + '"/>').join('') + '</g>' + (extra || '');
+}
+function hem(a, b, t, w) {
+  // trait d'ourlet en travers du segment a→b, au point t
+  const u = U(V(a, b)), n = [-u[1], u[0]], m = P(a, V(a, b), t);
+  return '<path d="M' + f2(P(m, n, w / 2 + 0.4)) + ' L' + f2(P(m, n, -w / 2 - 0.4)) + '" stroke="' + FIG_INK + '" stroke-width="0.9" fill="none" stroke-linecap="round"/>';
+}
+function shoe(ankle, knee, fr, toeDir) {
+  // chaussure : du talon vers les orteils, perpendiculaire au tibia, côté avant du corps
+  const sh = U(V(knee, ankle));
+  let d = toeDir || [-sh[1] * fr, sh[0] * fr];
+  d = U(d);
+  const heel = P(ankle, d, -2.2), toe = P(ankle, d, 8.5);
+  return limb(heel, toe, 5.2, 3.6, 0.6, -1, 0.4);
+}
+function handPath(el, ha) {
+  const u = U(V(el, ha));
+  return limb(P(ha, u, -0.6), P(ha, u, 2.4), 3.8, 3, 0.4, 1, 0.5);
+}
+function head(j, fr) {
+  const neckBase = P(j.sh, V(j.sh, j.head), 0.28);
+  const up = U(V(neckBase, j.head)); const face = [up[1] * fr, -up[0] * fr]; // avant du visage
+  const c = j.head, r = 6.6;
+  let s = '';
+  const neck = limb(neckBase, P(c, up, -2), 5.6, 4.6, 0, 1, 0.5);
+  const skull = circ(P(c, face, -0.4), r);
+  const jaw = limb(P(c, up, 0.5), P(P(c, face, 4.6), up, -3.6), 6.4, 3.2, 0, 1, 0.5);
+  const nose = limb(P(P(c, face, 5.6), up, 0.4), P(P(c, face, 7.4), up, -0.8), 1.6, 1, 0, 1, 0.5);
+  s += layer([neck, skull, jaw, nose], '#ffffff');
+  // cheveux : calotte côté arrière / dessus
+  const back = [-face[0], -face[1]];
+  const h1 = P(P(c, face, 3.4), up, 5.2), h2 = P(P(c, back, 6.2), up, 3.6), h3 = P(P(c, back, 5.8), up, -2.4), h4 = P(c, back, 1.2);
+  s += '<path d="M' + f2(h1) + ' Q' + f2(P(P(c, up, 9.2), back, 3.2)) + ' ' + f2(h2) + ' Q' + f2(P(P(c, back, 7.4), up, 0.6)) + ' ' + f2(h3) + ' Q' + f2(P(P(c, back, 3), up, 0)) + ' ' + f2(h4) + ' Q' + f2(P(P(c, up, 3.6), face, 1)) + ' ' + f2(h1) + ' Z" fill="' + FIG_INK + '"/>';
+  // oreille + œil
+  const ear = P(P(c, back, 1.2), up, -0.6);
+  s += '<path d="' + circ(ear, 1.5) + '" fill="#fff" stroke="' + FIG_INK + '" stroke-width="0.7"/>';
+  s += '<path d="' + circ(P(P(c, face, 3.8), up, 1.2), 0.55) + '" fill="' + FIG_INK + '"/>';
+  return s;
+}
+function torso(j, fr, belly) {
+  const u = U(V(j.sh, j.hip)), len = L(V(j.sh, j.hip)), n = [-u[1] * fr, u[0] * fr]; // n = avant du buste
+  const at = (t, k) => P(P(j.sh, u, len * t), n, k);
+  const waistF = 5.8 + (belly || 0) * 0.45;
+  const d = 'M' + f2(at(-0.06, -1)) + ' Q' + f2(at(0.02, 6.8)) + ' ' + f2(at(0.2, 8.4)) +
+    ' Q' + f2(at(0.42, 8.4)) + ' ' + f2(at(0.62, waistF)) + ' Q' + f2(at(0.86, waistF - 0.4)) + ' ' + f2(at(1.04, 5.2)) +
+    ' Q' + f2(at(1.16, 0.5)) + ' ' + f2(at(1.06, -5.8)) + ' Q' + f2(at(0.95, -8.2)) + ' ' + f2(at(0.8, -5.4)) +
+    ' Q' + f2(at(0.66, -4)) + ' ' + f2(at(0.45, -5.2)) + ' Q' + f2(at(0.18, -7.2)) + ' ' + f2(at(0.02, -5.4)) + ' Q' + f2(at(-0.08, -3.6)) + ' ' + f2(at(-0.06, -1)) + ' Z';
+  return { d, at };
+}
+function figureSVG(j, fr) {
+  fr = fr || 1;
+  const T = torso(j, fr, j.belly);
+  const shoulder = circ(j.sh, 4.2);
+  let s = '';
+  // membres arrière (gris clair)
+  if (j.kn2 && j.ft2) s += layer([limb(j.hip, j.kn2, 10, 7.4, 1.2, fr, 0.35), limb(j.kn2, j.ft2, 7, 4.4, 1.6, -fr, 0.3), shoe(j.ft2, j.kn2, fr, j.toe2)], '#e9e9ec');
+  if (j.el2 && j.ha2) s += layer([limb(j.sh, j.el2, 6.4, 5, 0.8, fr, 0.4), limb(j.el2, j.ha2, 5, 3.8, 0.8, fr, 0.3), handPath(j.el2, j.ha2)], '#e9e9ec') + (j.db2 ? dumbbellSVG(j.ha2) : '');
+  // buste + short + tête
+  const shortsTop = T.at(0.8, 0);
+  s += layer([T.d, shoulder], '#ffffff');
+  s += head(j, fr);
+  // jambe avant (short gris sur le haut de la cuisse)
+  const thigh = limb(j.hip, j.kn, 10.6, 7.6, 1.4, fr, 0.35), calf = limb(j.kn, j.ft, 7.4, 4.6, 1.8, -fr, 0.3);
+  s += layer([thigh, calf, shoe(j.ft, j.kn, fr, j.toe)], '#ffffff');
+  const kneeMid = P(j.hip, V(j.hip, j.kn), 0.5);
+  const pelvis = P(j.hip, U(V(j.hip, j.sh)), 6.5);
+  s += layer([limb(pelvis, j.hip, 13.6, 12.4, 0.4, -fr, 0.5), limb(j.hip, kneeMid, 11.8, 9.8, 0.8, fr, 0.4)], '#dcdde2');
+  s += shoe(j.ft, j.kn, fr, j.toe).map(d => '<path d="' + d + '" fill="#45464c"/>').join('');
+  // bras avant (manche courte)
+  const upper = limb(j.sh, j.el, 6.8, 5.2, 0.9, fr, 0.42), fore = limb(j.el, j.ha, 5.4, 3.9, 0.9, fr, 0.3);
+  if (j.db) s += dumbbellSVG(j.ha);
+  s += layer([upper, fore, handPath(j.el, j.ha)], '#ffffff');
+  s += layer([limb(P(j.sh, U(V(j.el, j.sh)), 1.5), P(j.sh, V(j.sh, j.el), 0.42), 8.4, 7.4, 0.4, fr, 0.5)], '#ffffff');
+  return s;
+}
+function dumbbellSVG(p) {
+  // haltère vu de bout : plaque hexagonale
+  let pts = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; pts.push(f2([p[0] + Math.cos(a) * 6.2, p[1] + Math.sin(a) * 6.2])); }
+  let pi = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; pi.push(f2([p[0] + Math.cos(a) * 3.6, p[1] + Math.sin(a) * 3.6])); }
+  return '<path d="M' + pts.join(' L') + ' Z" fill="#55565c" stroke="' + FIG_INK + '" stroke-width="1" stroke-linejoin="round"/><path d="M' + pi.join(' L') + ' Z" fill="#76777e"/>';
+}
+
+const FLOOR = 104;
+const WOOD = 'fill="#d9b88f" stroke="' + FIG_INK + '" stroke-width="1.1" stroke-linejoin="round"';
+const METAL = 'fill="#9a9ca3" stroke="' + FIG_INK + '" stroke-width="1" stroke-linejoin="round"';
 const PROPS = {
-  floor: '<line class="floor" x1="2" y1="' + FLOOR + '" x2="148" y2="' + FLOOR + '"/>',
-  chair: '<g class="prop"><rect x="8" y="70" width="28" height="4" rx="1.5"/><line x1="11" y1="74" x2="11" y2="104"/><line x1="33" y1="74" x2="33" y2="104"/><line x1="9" y1="70" x2="9" y2="46"/></g>',
-  chairBack: '<g class="prop"><rect x="20" y="62" width="30" height="4" rx="1.5"/><line x1="23" y1="66" x2="23" y2="104"/><line x1="47" y1="66" x2="47" y2="104"/><line x1="21" y1="62" x2="21" y2="38"/></g>',
-  table: '<g class="prop"><rect x="60" y="36" width="86" height="4" rx="1.5"/><line x1="64" y1="40" x2="64" y2="104"/><line x1="142" y1="40" x2="142" y2="104"/></g>',
-  bed: '<g class="prop"><rect x="104" y="68" width="44" height="8" rx="2"/><line x1="108" y1="76" x2="108" y2="104"/><line x1="144" y1="76" x2="144" y2="104"/></g>',
-  bedLow: '<g class="prop"><rect x="96" y="72" width="52" height="8" rx="2"/><line x1="100" y1="80" x2="100" y2="104"/><line x1="144" y1="80" x2="144" y2="104"/></g>',
-  bar: '<g class="prop"><line x1="40" y1="14" x2="110" y2="14" style="stroke-width:3"/></g>',
-  wall: '<g class="prop"><line x1="146" y1="20" x2="146" y2="104"/></g>'
+  chair: { box: [6, 44, 38, 104], back: '<rect x="7.5" y="44" width="3.2" height="60" rx="1" ' + WOOD + '/><rect x="33" y="72" width="3" height="32" rx="1" ' + WOOD + '/><rect x="7" y="69" width="30.5" height="4.6" rx="1.6" ' + WOOD + '/><rect x="11" y="73" width="3" height="31" rx="1" ' + WOOD + '/>' },
+  chairBack: { box: [18, 36, 52, 104], back: '<rect x="19.5" y="36" width="3.2" height="68" rx="1" ' + WOOD + '/><rect x="45" y="64" width="3" height="40" rx="1" ' + WOOD + '/><rect x="19" y="61" width="31" height="4.6" rx="1.6" ' + WOOD + '/><rect x="23" y="65" width="3" height="39" rx="1" ' + WOOD + '/>' },
+  table: { box: [58, 34, 148, 104], back: '<rect x="63" y="40" width="3.6" height="64" rx="1" ' + WOOD + '/><rect x="140" y="40" width="3.6" height="64" rx="1" ' + WOOD + '/><rect x="58" y="34.5" width="90" height="5.5" rx="1.8" ' + WOOD + '/>' },
+  bed: { box: [100, 64, 150, 104], back: '<rect x="104" y="76" width="3" height="28" rx="1" ' + WOOD + '/><rect x="144" y="76" width="3" height="28" rx="1" ' + WOOD + '/><rect x="101" y="72" width="49" height="5" rx="1.4" ' + WOOD + '/><rect x="101" y="64.5" width="49" height="8" rx="3.5" fill="#e3e7f0" stroke="' + FIG_INK + '" stroke-width="1.1"/>' },
+  bedLow: { box: [94, 68, 150, 104], back: '<rect x="98" y="80" width="3" height="24" rx="1" ' + WOOD + '/><rect x="144" y="80" width="3" height="24" rx="1" ' + WOOD + '/><rect x="95" y="76" width="55" height="5" rx="1.4" ' + WOOD + '/><rect x="95" y="68.5" width="55" height="8" rx="3.5" fill="#e3e7f0" stroke="' + FIG_INK + '" stroke-width="1.1"/>' },
+  bar: { box: [36, 6, 114, 20], back: '<rect x="38" y="8" width="3" height="10" ' + METAL + '/><rect x="109" y="8" width="3" height="10" ' + METAL + '/>', front: '<rect x="36" y="12.4" width="78" height="3.4" rx="1.7" ' + METAL + '/>' }
 };
-function arrow(from, to) {
+function poseBox(m) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9;
+  [m.start, m.end].forEach(j => Object.keys(j).forEach(k => {
+    const v = j[k]; if (!Array.isArray(v) || v.length !== 2 || k === 'toe' || k === 'toe2') return;
+    const r = k === 'head' ? 11 : k === 'ft' || k === 'ft2' ? 10 : 8;
+    x0 = Math.min(x0, v[0] - r); x1 = Math.max(x1, v[0] + r); y0 = Math.min(y0, v[1] - r);
+  }));
+  (m.props || []).forEach(p => { const b = PROPS[p] && PROPS[p].box; if (b) { x0 = Math.min(x0, b[0] - 2); x1 = Math.max(x1, b[2] + 2); y0 = Math.min(y0, b[1] - 2); } });
+  const y1 = FLOOR + 5; let w = x1 - x0, h = y1 - y0;
+  const ratio = 150 / 112;
+  if (w / h < ratio) { const nw = h * ratio; x0 -= (nw - w) / 2; w = nw; } else { const nh = w / ratio; y0 -= nh - h; h = nh; }
+  return [x0, y0, w, h];
+}
+function arrowSVG(from, to) {
   if (!from || !to) return '';
   const mx = (from[0] + to[0]) / 2 + (to[1] - from[1]) * 0.35, my = (from[1] + to[1]) / 2 - (to[0] - from[0]) * 0.35;
-  return '<path class="move" d="M' + from[0] + ',' + from[1] + ' Q' + mx + ',' + my + ' ' + to[0] + ',' + to[1] + '" marker-end="url(#arr)"/>';
+  const u = U(V([mx, my], to)), n = [-u[1], u[0]];
+  const tip = to, b1 = P(P(to, u, -4.2), n, 2.4), b2 = P(P(to, u, -4.2), n, -2.4);
+  return '<path d="M' + f2(from) + ' Q' + f2([mx, my]) + ' ' + f2(P(to, u, -2)) + '" fill="none" stroke="#0a84ff" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3 2.4"/><path d="M' + f2(tip) + ' L' + f2(b1) + ' L' + f2(b2) + ' Z" fill="#0a84ff"/>';
 }
-function panelSVG(pose, props, title, arrowPts) {
-  return '<svg class="pose" viewBox="0 0 150 112" role="img" aria-label="' + title + '"><defs><marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" class="move-h"/></marker></defs>' +
-    PROPS.floor + (props || []).map(p => PROPS[p] || '').join('') + (pose.belly ? belly(pose) : '') + figure(pose) + (arrowPts ? arrow(arrowPts[0], arrowPts[1]) : '') + '</svg>';
-}
-function belly(j) {
-  const c = j.sh, h = j.hip, b = j.belly;
-  return '<path class="bellyl" d="M' + (c[0] + 6) + ',' + (c[1] + 6) + ' Q' + (c[0] + 6 + b) + ',' + ((c[1] + h[1]) / 2 + 6) + ' ' + (h[0] + 5) + ',' + (h[1] - 4) + '"/>';
+function panelSVG(m, pose, title, arrowPts) {
+  const b = m._box || (m._box = poseBox(m));
+  const props = (m.props || []).map(p => PROPS[p]).filter(Boolean);
+  return '<svg class="pose" viewBox="' + b.map(v => Math.round(v * 10) / 10).join(' ') + '" role="img" aria-label="' + title + '">' +
+    '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" fill="#f6f6f8"/>' +
+    '<rect x="' + b[0] + '" y="' + FLOOR + '" width="' + b[2] + '" height="' + (b[1] + b[3] - FLOOR) + '" fill="#e7e7eb"/><line x1="' + b[0] + '" x2="' + (b[0] + b[2]) + '" y1="' + FLOOR + '" y2="' + FLOOR + '" stroke="#b4b4bb" stroke-width="1"/>' +
+    props.map(p => p.back || '').join('') + figureSVG(pose, m.fr) + props.map(p => p.front || '').join('') + arrowSVG(arrowPts && arrowPts[0], arrowPts && arrowPts[1]) + '</svg>';
 }
 function movementSVG(m) {
   if (!m) return '';
-  return '<div class="moves"><figure>' + panelSVG(m.start, m.props, 'Position de départ', null) + '<figcaption>' + (m.l1 || 'Départ') + '</figcaption></figure><div class="mv-arrow">→</div><figure>' +
-    panelSVG(m.end, m.props, 'Position d\'arrivée', m.arrow) + '<figcaption>' + (m.l2 || 'Arrivée') + '</figcaption></figure></div>';
+  return '<div class="moves"><figure>' + panelSVG(m, m.start, 'Position de départ', null) + '<figcaption><b>1</b> ' + (m.l1 || 'Départ') + '</figcaption></figure><figure>' +
+    panelSVG(m, m.end, 'Position d\'arrivée', m.arrow) + '<figcaption><b>2</b> ' + (m.l2 || 'Arrivée') + '</figcaption></figure></div>';
 }
 
 /* ---------- Poses ---------- */
 const POSES = {
-  pushFloor: { props: [], start: { head: [128, 61], sh: [118, 66], el: [119, 84], ha: [120, 103], hip: [72, 82], kn: [48, 91], ft: [22, 101] }, end: { head: [124, 88], sh: [114, 90], el: [102, 94], ha: [120, 103], hip: [70, 95], kn: [46, 98], ft: [22, 101] }, arrow: [[132, 66], [130, 86]], l1: 'Bras tendus, corps gainé', l2: 'Poitrine près du sol' },
-  pushDecline: { props: ['chair'], start: { head: [126, 62], sh: [116, 66], el: [118, 85], ha: [120, 103], hip: [72, 68], kn: [48, 69], ft: [24, 70] }, end: { head: [123, 88], sh: [114, 90], el: [100, 93], ha: [120, 103], hip: [70, 80], kn: [47, 75], ft: [24, 70] }, arrow: [[132, 64], [130, 86]], l1: 'Pieds sur la chaise, bras tendus', l2: 'Poitrine vers le sol' },
-  dips: { props: ['chairBack'], start: { head: [56, 22], sh: [52, 34], el: [48, 48], ha: [44, 62], hip: [58, 76], kn: [92, 80], ft: [98, 103] }, end: { head: [58, 42], sh: [54, 54], el: [32, 54], ha: [44, 62], hip: [60, 94], kn: [92, 94], ft: [98, 103] }, arrow: [[70, 34], [70, 54]], l1: 'Bras tendus, épaules basses', l2: 'Coudes à 90°' },
-  rowInv: { props: ['table'], start: { head: [110, 73], sh: [100, 76], el: [100, 58], ha: [100, 40], hip: [56, 90], kn: [36, 96], ft: [18, 102] }, end: { head: [110, 47], sh: [100, 50], el: [84, 44], ha: [100, 40], hip: [56, 78], kn: [36, 91], ft: [18, 102] }, arrow: [[116, 78], [116, 52]], l1: 'Sous la table, bras tendus', l2: 'Poitrine au bord, omoplates serrées' },
-  rowBent: { props: [], start: { head: [104, 40], sh: [94, 44], el: [94, 60], ha: [94, 76], hip: [52, 62], kn: [68, 84], ft: [62, 103], db: 1 }, end: { head: [104, 40], sh: [94, 44], el: [78, 50], ha: [84, 62], hip: [52, 62], kn: [68, 84], ft: [62, 103], db: 1 }, arrow: [[104, 78], [96, 62]], l1: 'Buste à 45°, dos plat', l2: 'Coudes vers les hanches' },
-  rowOne: { props: ['bedLow'], start: { head: [104, 42], sh: [94, 46], el: [92, 62], ha: [92, 80], el2: [106, 58], ha2: [110, 72], hip: [56, 62], kn: [64, 84], ft: [58, 103], kn2: [96, 72], ft2: [126, 72], db: 1 }, end: { head: [104, 42], sh: [94, 46], el: [78, 50], ha: [84, 64], el2: [106, 58], ha2: [110, 72], hip: [56, 62], kn: [64, 84], ft: [58, 103], kn2: [96, 72], ft2: [126, 72], db: 1 }, arrow: [[80, 84], [72, 64]], l1: 'Genou et main sur le lit', l2: 'Haltère vers la hanche' },
-  pullup: { props: ['bar'], start: { head: [80, 34], sh: [75, 42], el: [75, 28], ha: [75, 14], hip: [75, 80], kn: [68, 96], ft: [60, 102] }, end: { head: [80, 8], sh: [75, 24], el: [60, 24], ha: [75, 14], hip: [75, 62], kn: [68, 78], ft: [60, 86] }, arrow: [[96, 44], [96, 24]], l1: 'Suspendu, bras tendus', l2: 'Menton au-dessus de la barre' },
-  pushIncline: { props: ['bed'], start: { head: [117, 47], sh: [108, 52], el: [110, 60], ha: [112, 68], hip: [64, 78], kn: [42, 90], ft: [20, 103] }, end: { head: [115, 62], sh: [106, 66], el: [96, 64], ha: [112, 68], hip: [63, 84], kn: [41, 94], ft: [20, 103] }, arrow: [[124, 50], [122, 64]], l1: 'Mains sur le lit, serrées', l2: 'Poitrine vers le lit' },
-  curl: { props: [], start: { head: [68, 16], sh: [68, 30], el: [79, 49], ha: [82, 70], hip: [68, 64], kn: [69, 84], ft: [68, 103], db: 1 }, end: { head: [68, 16], sh: [68, 30], el: [79, 49], ha: [96, 36], hip: [68, 64], kn: [69, 84], ft: [68, 103], db: 1 }, arrow: [[96, 72], [104, 40]], l1: 'Bras tendu, coude collé', l2: 'Haltère à l\'épaule' },
-  plank: { props: [], start: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [70, 92], kn: [52, 103], ft: [28, 103] }, end: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [66, 93], kn: [43, 97], ft: [20, 102] }, l1: 'Mise en place sur les genoux', l2: 'Corps aligné, bassin rentré' },
-  plankHigh: { props: ['chair'], start: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [70, 92], kn: [52, 103], ft: [28, 103] }, end: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [66, 77], kn: [44, 73], ft: [24, 70] }, l1: 'Mise en place', l2: 'Pieds sur la chaise, aligné' },
-  deadbug: { props: [], start: { head: [26, 96], sh: [38, 98], el: [38, 80], ha: [38, 62], el2: [42, 80], ha2: [42, 62], hip: [88, 98], kn: [88, 72], ft: [112, 72], kn2: [90, 72], ft2: [114, 72] }, end: { head: [26, 96], sh: [38, 98], el: [24, 88], ha: [8, 96], el2: [42, 80], ha2: [42, 62], hip: [88, 98], kn: [114, 92], ft: [140, 98], kn2: [90, 72], ft2: [114, 72] }, arrow: [[38, 58], [12, 88]], l1: 'Dos plaqué, genoux à 90°', l2: 'Bras et jambe opposés s\'allongent' },
-  hollow: { props: [], start: { head: [26, 96], sh: [38, 98], el: [56, 97], ha: [74, 97], hip: [88, 98], kn: [100, 84], ft: [116, 101] }, end: { head: [32, 82], sh: [42, 90], el: [58, 88], ha: [74, 86], hip: [88, 98], kn: [96, 78], ft: [118, 82] }, arrow: [[30, 104], [30, 80]], l1: 'Allongé, bas du dos au sol', l2: 'Épaules et pieds décollés' },
-  sideplank: { props: [], start: { head: [32, 72], sh: [30, 84], el: [30, 103], ha: [46, 103], el2: [50, 82], ha2: [70, 92], hip: [74, 101], kn: [96, 103], ft: [122, 103] }, end: { head: [32, 72], sh: [30, 84], el: [30, 103], ha: [46, 103], el2: [50, 80], ha2: [70, 88], hip: [76, 93], kn: [104, 98], ft: [130, 103] }, arrow: [[76, 108], [76, 90]], l1: 'Coude sous l\'épaule', l2: 'Bassin monté, corps aligné' },
-  sideplankKnee: { props: [], start: { head: [32, 72], sh: [30, 84], el: [30, 103], ha: [46, 103], el2: [50, 82], ha2: [70, 92], hip: [74, 101], kn: [96, 103], ft: [80, 103] }, end: { head: [32, 72], sh: [30, 84], el: [30, 103], ha: [46, 103], el2: [50, 80], ha2: [70, 88], hip: [72, 93], kn: [96, 103], ft: [80, 103] }, arrow: [[72, 108], [72, 90]], l1: 'Sur les genoux', l2: 'Bassin monté' },
-  vacuum: { props: [], start: { head: [74, 16], sh: [74, 30], el: [76, 50], ha: [78, 68], hip: [74, 66], kn: [75, 85], ft: [74, 103], belly: 9 }, end: { head: [74, 16], sh: [74, 30], el: [76, 50], ha: [78, 68], hip: [74, 66], kn: [75, 85], ft: [74, 103], belly: -6 }, arrow: [[100, 48], [86, 48]], l1: 'Expire tout l\'air', l2: 'Nombril rentré vers la colonne' }
+  pushFloor: { fr: -1, props: [], start: { head: [128, 61], sh: [118, 66], el: [119, 84], ha: [120, 103], hip: [72, 82], kn: [48, 91], ft: [22, 101] }, end: { head: [124, 88], sh: [114, 90], el: [102, 94], ha: [120, 103], hip: [70, 95], kn: [46, 98], ft: [22, 101] }, arrow: [[132, 66], [130, 86]], l1: 'Bras tendus, corps gainé', l2: 'Poitrine près du sol' },
+  pushDecline: { fr: -1, props: ['chair'], start: { head: [126, 62], sh: [116, 66], el: [118, 85], ha: [120, 103], hip: [72, 68], kn: [48, 69], ft: [24, 70] }, end: { head: [123, 88], sh: [114, 90], el: [100, 93], ha: [120, 103], hip: [70, 80], kn: [47, 75], ft: [24, 70] }, arrow: [[132, 64], [130, 86]], l1: 'Pieds sur la chaise, bras tendus', l2: 'Poitrine vers le sol' },
+  dips: { fr: -1, props: ['chairBack'], start: { head: [56, 22], sh: [52, 34], el: [48, 48], ha: [44, 62], hip: [58, 76], kn: [92, 80], ft: [98, 103] }, end: { head: [58, 42], sh: [54, 54], el: [32, 54], ha: [44, 62], hip: [60, 94], kn: [92, 94], ft: [98, 103] }, arrow: [[70, 34], [70, 54]], l1: 'Bras tendus, épaules basses', l2: 'Coudes à 90°' },
+  rowInv: { fr: 1, props: ['table'], start: { head: [110, 73], sh: [100, 76], el: [100, 58], ha: [100, 40], hip: [56, 90], kn: [36, 96], ft: [18, 102] }, end: { head: [110, 47], sh: [100, 50], el: [84, 44], ha: [100, 40], hip: [56, 78], kn: [36, 91], ft: [18, 102] }, arrow: [[116, 78], [116, 52]], l1: 'Sous la table, bras tendus', l2: 'Poitrine au bord, omoplates serrées' },
+  rowBent: { fr: -1, props: [], start: { head: [104, 40], sh: [94, 44], el: [94, 60], ha: [94, 76], hip: [52, 62], kn: [68, 84], ft: [62, 103], db: 1 }, end: { head: [104, 40], sh: [94, 44], el: [78, 50], ha: [84, 62], hip: [52, 62], kn: [68, 84], ft: [62, 103], db: 1 }, arrow: [[104, 78], [96, 62]], l1: 'Buste à 45°, dos plat', l2: 'Coudes vers les hanches' },
+  rowOne: { fr: -1, props: ['bedLow'], start: { head: [104, 42], sh: [94, 46], el: [92, 62], ha: [92, 80], el2: [106, 58], ha2: [110, 72], hip: [56, 62], kn: [64, 84], ft: [58, 103], kn2: [96, 72], ft2: [126, 72], db: 1 }, end: { head: [104, 42], sh: [94, 46], el: [78, 50], ha: [84, 64], el2: [106, 58], ha2: [110, 72], hip: [56, 62], kn: [64, 84], ft: [58, 103], kn2: [96, 72], ft2: [126, 72], db: 1 }, arrow: [[80, 84], [72, 64]], l1: 'Genou et main sur le lit', l2: 'Haltère vers la hanche' },
+  pullup: { fr: -1, props: ['bar'], start: { head: [80, 34], sh: [75, 42], el: [75, 28], ha: [75, 14], hip: [75, 80], kn: [68, 96], ft: [60, 102] }, end: { head: [80, 8], sh: [75, 24], el: [60, 24], ha: [75, 14], hip: [75, 62], kn: [68, 78], ft: [60, 86] }, arrow: [[96, 44], [96, 24]], l1: 'Suspendu, bras tendus', l2: 'Menton au-dessus de la barre' },
+  pushIncline: { fr: -1, props: ['bed'], start: { head: [117, 47], sh: [108, 52], el: [110, 60], ha: [112, 68], hip: [64, 78], kn: [42, 90], ft: [20, 103] }, end: { head: [115, 62], sh: [106, 66], el: [96, 64], ha: [112, 68], hip: [63, 84], kn: [41, 94], ft: [20, 103] }, arrow: [[124, 50], [122, 64]], l1: 'Mains sur le lit, serrées', l2: 'Poitrine vers le lit' },
+  curl: { fr: -1, props: [], start: { head: [68, 16], sh: [68, 30], el: [79, 49], ha: [82, 70], hip: [68, 64], kn: [69, 84], ft: [68, 103], db: 1 }, end: { head: [68, 16], sh: [68, 30], el: [79, 49], ha: [96, 36], hip: [68, 64], kn: [69, 84], ft: [68, 103], db: 1 }, arrow: [[96, 72], [104, 40]], l1: 'Bras tendu, coude collé', l2: 'Haltère à l\'épaule' },
+  plank: { fr: -1, props: [], start: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [70, 92], kn: [52, 103], ft: [28, 103] }, end: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [66, 93], kn: [43, 97], ft: [20, 102] }, l1: 'Mise en place sur les genoux', l2: 'Corps aligné, bassin rentré' },
+  plankHigh: { fr: -1, props: ['chair'], start: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [70, 92], kn: [52, 103], ft: [28, 103] }, end: { head: [122, 80], sh: [112, 84], el: [112, 103], ha: [128, 103], hip: [66, 77], kn: [44, 73], ft: [24, 70] }, l1: 'Mise en place', l2: 'Pieds sur la chaise, aligné' },
+  deadbug: { fr: -1, props: [], start: { head: [26, 96], sh: [38, 98], el: [38, 80], ha: [38, 62], el2: [42, 80], ha2: [42, 62], hip: [88, 98], kn: [88, 72], ft: [112, 72], kn2: [90, 72], ft2: [114, 72] }, end: { head: [26, 96], sh: [38, 98], el: [24, 88], ha: [8, 96], el2: [42, 80], ha2: [42, 62], hip: [88, 98], kn: [114, 92], ft: [140, 98], kn2: [90, 72], ft2: [114, 72] }, arrow: [[38, 58], [12, 88]], l1: 'Dos plaqué, genoux à 90°', l2: 'Bras et jambe opposés s\'allongent' },
+  hollow: { fr: -1, props: [], start: { head: [26, 96], sh: [38, 98], el: [56, 97], ha: [74, 97], hip: [88, 98], kn: [100, 84], ft: [116, 101] }, end: { head: [32, 82], sh: [42, 90], el: [58, 88], ha: [74, 86], hip: [88, 98], kn: [96, 78], ft: [118, 82] }, arrow: [[30, 104], [30, 80]], l1: 'Allongé, bas du dos au sol', l2: 'Épaules et pieds décollés' },
+  sideplank: { fr: -1, props: [], start: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 80], ha2: [70, 90], hip: [80, 99], kn: [104, 100], ft: [130, 101] }, end: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 78], ha2: [72, 84], hip: [82, 87], kn: [106, 94], ft: [132, 101] }, arrow: [[84, 108], [84, 90]], l1: 'Coude sous l\'épaule', l2: 'Bassin monté, corps aligné' },
+  sideplankKnee: { fr: -1, props: [], start: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 80], ha2: [70, 90], hip: [78, 99], kn: [102, 100], ft: [84, 101], toe: [-1, 0] }, end: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 78], ha2: [72, 84], hip: [78, 89], kn: [102, 99], ft: [84, 101], toe: [-1, 0] }, arrow: [[80, 108], [80, 92]], l1: 'Sur les genoux', l2: 'Bassin monté' },
+  vacuum: { fr: -1, props: [], start: { head: [74, 16], sh: [74, 30], el: [76, 50], ha: [78, 68], hip: [74, 66], kn: [75, 85], ft: [74, 103], belly: 9 }, end: { head: [74, 16], sh: [74, 30], el: [76, 50], ha: [78, 68], hip: [74, 66], kn: [75, 85], ft: [74, 103], belly: -6 }, arrow: [[100, 48], [86, 48]], l1: 'Expire tout l\'air', l2: 'Nombril rentré vers la colonne' }
 };
 
 /* ---------- Guides ---------- */
@@ -258,4 +406,4 @@ const WARMUP = [
   { n: 'Série d\'approche', d: 25, txt: '8 pompes faciles', cue: 'Pompes inclinées, mains sur le lit, pour préparer épaules et coudes.' }
 ];
 
-if (typeof module !== 'undefined') module.exports = { anatomySVG, movementSVG, POSES, EX_INFO, WARMUP, exerciseSheetData, videoURL };
+if (typeof module !== 'undefined') module.exports = { anatomySVG, movementSVG, figureSVG, POSES, EX_INFO, WARMUP, exerciseSheetData, videoURL };

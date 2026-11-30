@@ -1,40 +1,71 @@
-/* Recettes V1.
- * Chaque dîner est cuisiné en DOUBLE : la 2e portion = déjeuner du lendemain (boîte).
+/* Recettes — version « grand débutant » (V3.2).
+ * Chaque dîner est cuisiné en DOUBLE : la 2e portion = déjeuner du lendemain (boîte au frigo).
  * Rôles des ingrédients :
  *  P = source de protéines (quantité ajustée automatiquement)
  *  C = féculent (quantité ajustée automatiquement)
  *  V = légumes (fixe)   X = complément (fixe)   F = matière grasse (fixe)
- *  S = assaisonnement (quantité indicative, pas comptée)
- * Les {id} dans les étapes sont remplacés par la quantité TOTALE à cuisiner.
- * Les {id.p} sont remplacés par la quantité de TA portion du moment.
+ *  S = assaisonnement (dose donnée dans les étapes, pas comptée)
+ * Dans les étapes :
+ *  {id}        → quantité TOTALE à cuisiner (ce soir + demain midi)
+ *  {id.p}      → quantité de TA portion du moment
+ *  {id*N}      → volume d'eau = quantité × N (en ml)
+ *  {feu:xxx}   → niveau de la taque (doux, moyen-doux, moyen, moyen-vif, vif) converti selon tes taques (Réglages)
+ *  {part}      → comment partager entre ce soir et demain
+ *  « ## Titre » → titre de section (non numéroté)
+ *  « Taque 1 — » / « Taque 2 — » → la taque à utiliser (Taque 1 = casserole, Taque 2 = poêlon)
+ * Repère des cuillères : c. à café = petite cuillère (≈ 5 ml), c. à soupe = grande cuillère (≈ 15 ml). « Rase » = sans dôme.
  */
 
 const DINNERS = [
   {
-    id: 'curry-poulet', n: 'Poulet curry doux, riz basmati & haricots verts',
-    prot: 'volaille', carb: 'riz', rice: true, time: '15 min',
+    id: 'curry-poulet', n: 'Poulet curry doux, riz & haricots verts',
+    prot: 'volaille', carb: 'riz', rice: true, time: '30 min',
     items: [
       { id: 'poulet-filet', role: 'P', g: 120, min: 80, max: 200 },
       { id: 'basmati', role: 'C', g: 60, min: 30, max: 105 },
       { id: 'hv-s', role: 'V', g: 150 },
-      { id: 'yaourt', role: 'X', g: 60, label: 'pour la sauce' },
+      { id: 'ff-maigre', role: 'X', g: 60, label: 'pour la sauce' },
       { id: 'huile-ev', role: 'F', g: 8 },
-      { id: 'curry', role: 'S', txt: '1 c. à café' },
-      { id: 'ail-gran', role: 'S', txt: '½ c. à café' },
-      { id: 'sel', role: 'S', txt: '1 pincée' }
+      { id: 'curry', role: 'S', txt: '2 c. à café rases' },
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 1 pincée' }
     ],
     steps: [
-      'Taque 1 — casserole : porte 1,5 L d\'eau salée à ébullition, verse le riz ({basmati}). Compte 11 min.',
-      'Taque 2 — poêlon : pendant ce temps, coupe le poulet ({poulet-filet}) en dés. Huile ({huile-ev}), feu moyen-vif, 6–7 min en remuant.',
-      'À 6 min de la fin du riz : ajoute les haricots verts surgelés ({hv-s}) DANS la casserole du riz (une seule casserole à laver).',
-      'Fin de cuisson du poulet : curry + ail, 30 s. Coupe le feu, ajoute le yaourt ({yaourt}) et mélange. Hors du feu, sinon il tranche.',
-      'Égoutte riz + haricots ensemble. Sers ta portion, mets le reste en boîte dès que c\'est tiède.'
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole + son couvercle, le poêlon, la passoire, la planche, un couteau, une cuillère en bois, la balance et 1 boîte avec couvercle.',
+      'Pèse le riz ({basmati}) dans un bol. Rince-le : couvre-le d\'eau froide, remue avec la main, vide l\'eau trouble. Fais-le 3 fois.',
+      'Laisse les haricots verts ({hv-s}) au congélateur : ils cuisent directement surgelés.',
+      'Pèse le poulet ({poulet-filet}). S\'il n\'est pas déjà en cubes, coupe-le en dés de 2 cm. Lave tout de suite tes mains, la planche et le couteau au savon.',
+      'Pèse le fromage frais ({ff-maigre}) dans un bol et laisse-le à côté.',
+      '## Cuisson',
+      'Taque 1 — Grande casserole : 1,5 L d\'eau + 1 c. à café rase de sel. Couvercle. Allume à {feu:vif}.',
+      'Taque 1 — Attends la grosse ébullition (grosses bulles partout) : environ 8 min sur une taque électrique.',
+      'Taque 1 — Verse le riz, remue 10 s pour qu\'il n\'accroche pas. Enlève le couvercle et baisse à {feu:moyen}. Compte 11 min.',
+      'Taque 2 — Juste après : allume à {feu:moyen-vif}, pose le poêlon vide et laisse-le chauffer 2 min.',
+      'Taque 2 — Verse l\'huile ({huile-ev}), puis le poulet en une seule couche. N\'y touche pas pendant 2 min : il dore.',
+      'Taque 2 — Retourne les morceaux et laisse cuire 4 min en remuant toutes les minutes.',
+      'Taque 1 — Quand il reste 6 min au riz : verse les haricots surgelés directement dans l\'eau du riz et remue.',
+      'Taque 2 — Vérifie le poulet : coupe le plus gros morceau en deux. Plus aucune trace rose et jus clair = cuit. Sinon, 1 min de plus.',
+      'Taque 2 — Saupoudre 2 c. à café rases de curry + 1 c. à café rase d\'ail granulé + 1 pincée de sel. Remue 30 s, pas plus : les épices brûlent vite.',
+      'Taque 2 — Éteins et RETIRE le poêlon de la taque (elle reste chaude plusieurs minutes). Attends 1 min.',
+      'Ajoute le fromage frais dans le poêlon et mélange : tu obtiens une sauce crémeuse. Toujours hors du feu, sinon elle fait des grumeaux.',
+      'Taque 1 — Goûte un grain de riz : tendre, sans cœur dur = prêt. Éteins, verse riz + haricots dans la passoire au-dessus de l\'évier, secoue.',
+      '## Partage & portion de demain',
+      'Partage riz-haricots et poulet en 2 : {part}.',
+      'Mange ta portion. Mets l\'autre dans la boîte, sans couvercle, pour qu\'elle tiédisse : 30 min maximum.',
+      'Ferme la boîte et mets-la au frigo. Le riz cuit ne doit jamais rester plus d\'1 h hors du frigo.'
     ],
-    leftover: 'Réchauffe 2 min au micro-ondes, ou mange tiède. Le riz cuit se garde 24 h au frigo : ne le laisse pas traîner à température ambiante.'
+    reheat: [
+      'Sors : la petite casserole + son couvercle et une cuillère.',
+      'Vide la boîte dans la casserole et ajoute 3 c. à soupe d\'eau (le riz a séché au frigo).',
+      'Taque 1 — Couvercle, {feu:moyen}. Compte 6 min et remue à mi-temps.',
+      'Vérifie : ça doit fumer et être brûlant au centre. Sinon, 2 min de plus. Le riz se réchauffe toujours à fond, jamais tiède.'
+    ],
+    leftover: 'Réchauffe à la casserole avec 3 c. à soupe d\'eau, jusqu\'à ce que ce soit brûlant au centre.'
   },
   {
     id: 'pates-poulet', n: 'Pâtes complètes, poulet, champignons & épinards',
-    prot: 'volaille', carb: 'pates', time: '15 min',
+    prot: 'volaille', carb: 'pates', time: '30 min',
     items: [
       { id: 'poulet-aig', role: 'P', g: 110, min: 70, max: 190 },
       { id: 'penne-compl', role: 'C', g: 70, min: 30, max: 110 },
@@ -42,43 +73,83 @@ const DINNERS = [
       { id: 'epinard-s', role: 'V', g: 100 },
       { id: 'ff-maigre', role: 'X', g: 50, label: 'remplace la crème' },
       { id: 'huile-ev', role: 'F', g: 8 },
-      { id: 'ail-gran', role: 'S', txt: '½ c. à café' },
-      { id: 'poivre', role: 'S', txt: 'au goût' }
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'poivre', role: 'S', txt: '2 pincées' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
     ],
     steps: [
-      'Taque 1 — casserole : eau salée à ébullition, pâtes ({penne-compl}) 10–11 min.',
-      'Taque 2 — poêlon : huile ({huile-ev}), aiguillettes ({poulet-aig}) 5 min à feu vif.',
-      'Ajoute champignons ({champi-s}) et épinards ({epinard-s}) surgelés directement, 5–6 min, jusqu\'à évaporation de l\'eau. Ail.',
-      'Égoutte les pâtes en gardant 3 c. à soupe d\'eau de cuisson. Hors du feu : fromage frais ({ff-maigre}) + cette eau dans le poêlon → sauce crémeuse, sans gras.',
-      'Mélange les pâtes dans le poêlon. Ta portion dans l\'assiette, le reste en boîte.'
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole + son couvercle, le poêlon + son couvercle, la passoire, la planche, un couteau, une cuillère en bois, une tasse et 1 boîte.',
+      'Pèse les pâtes ({penne-compl}) dans un bol.',
+      'Pèse les champignons ({champi-s}) et les épinards ({epinard-s}) dans un autre bol. Ils restent surgelés : ils vont directement dans le poêlon.',
+      'Coupe le poulet ({poulet-aig}) en morceaux de 3 cm. Lave mains, planche et couteau au savon.',
+      'Pèse le fromage frais ({ff-maigre}) dans un petit bol.',
+      '## Cuisson',
+      'Taque 1 — Grande casserole : 2 L d\'eau + 1 c. à café rase de sel. Couvercle, {feu:vif}. L\'ébullition prend environ 9 min.',
+      'Taque 1 — Verse les pâtes, remue 10 s. Sans couvercle, {feu:moyen-vif}. Compte 11 min et remue 2 fois pendant la cuisson.',
+      'Taque 2 — Allume à {feu:moyen-vif}, pose le poêlon 2 min pour qu\'il chauffe. Huile ({huile-ev}), puis le poulet. N\'y touche pas pendant 2 min.',
+      'Taque 2 — Retourne le poulet, encore 3 min en remuant chaque minute.',
+      'Taque 2 — Ajoute champignons et épinards surgelés. Couvercle : 3 min pour qu\'ils décongèlent.',
+      'Taque 2 — Retire le couvercle. Cuis 4 min en remuant : l\'eau doit s\'évaporer (plus de liquide au fond).',
+      'Taque 2 — Coupe le plus gros morceau de poulet : plus aucune trace rose = cuit. Ajoute 1 c. à café rase d\'ail + 2 pincées de poivre, remue 30 s.',
+      'Taque 1 — Goûte une penne : tendre avec un tout petit cœur ferme = prête. Avant d\'égoutter, prends 4 c. à soupe d\'eau de cuisson dans la tasse.',
+      'Égoutte les pâtes dans la passoire.',
+      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le fromage frais + l\'eau de cuisson de la tasse, mélange : sauce crémeuse.',
+      'Verse les pâtes dans le poêlon et mélange 30 s.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'Bon froid ou réchauffé. Ajoute 1 c. à soupe d\'eau avant de réchauffer.'
+    reheat: [
+      'Vide la boîte dans le poêlon et ajoute 3 c. à soupe d\'eau.',
+      'Taque 2 — Couvercle, {feu:moyen-doux}. Compte 5 min et remue à mi-temps.',
+      'Ça doit être brûlant au centre. Tu peux aussi le manger froid, sorti du frigo 10 min avant.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 3 c. à soupe d\'eau, ou mange froid.'
   },
   {
     id: 'sardines-pdt', n: 'Salade tiède pommes de terre, sardines & haricots verts',
-    prot: 'poisson-gras', carb: 'pdt', time: '18 min',
+    prot: 'poisson-gras', carb: 'pdt', time: '30 min',
     items: [
-      { id: 'sardines-dlz', role: 'P', g: 90, min: 60, max: 135, label: 'égouttées' },
+      { id: 'sardines-dlz', role: 'P', g: 90, min: 60, max: 135, label: 'bien égouttées' },
       { id: 'pdt', role: 'C', g: 220, min: 80, max: 320, label: 'épluchées' },
       { id: 'hv-s', role: 'V', g: 200 },
       { id: 'moutarde', role: 'X', g: 10 },
       { id: 'citron', role: 'X', g: 15, label: 'jus' },
       { id: 'huile-ev', role: 'F', g: 4 },
-      { id: 'poivre', role: 'S', txt: 'au goût' }
+      { id: 'poivre', role: 'S', txt: '2 pincées' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
     ],
     steps: [
-      'Taque 1 — casserole : pommes de terre ({pdt}) en cubes, eau froide salée, 15 min après ébullition.',
-      'À 6 min de la fin : ajoute les haricots verts surgelés ({hv-s}) dans la même casserole.',
-      'Pendant ce temps, dans le saladier : moutarde ({moutarde}) + citron ({citron}) + huile ({huile-ev}) + poivre, mélange.',
-      'Égoutte pommes de terre et haricots, verse-les tièdes sur la vinaigrette. Ajoute les sardines égouttées ({sardines-dlz}) en gros morceaux.',
-      'Ta portion, le reste en boîte. Une seule casserole et un saladier à laver, pas de poêlon.'
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole + son couvercle, la passoire, un saladier (ou grand bol), la planche, un couteau, un économe, une fourchette et 1 boîte.',
+      'Épluche les pommes de terre ({pdt}) avec l\'économe, puis rince-les sous l\'eau froide.',
+      'Coupe-les en cubes de 2 cm. Tous de la même taille : ils cuiront en même temps.',
+      'Ouvre les boîtes de sardines ({sardines-dlz}) au-dessus de l\'évier. Vide toute l\'huile en appuyant avec le couvercle.',
+      'Coupe le citron ({citron}) en deux et presse le jus dans le saladier. Retire les pépins.',
+      '## Cuisson',
+      'Taque 1 — Pommes de terre dans la casserole. Couvre-les d\'eau FROIDE (2 cm au-dessus) + 1 c. à café rase de sel. Couvercle, {feu:vif}.',
+      'Taque 1 — Dès que ça bout (environ 8 min), retire le couvercle et baisse à {feu:moyen}. Compte 12 min.',
+      'Taque 1 — Quand il reste 6 min : verse les haricots surgelés ({hv-s}) dans la même casserole.',
+      'Pendant ce temps, dans le saladier : moutarde ({moutarde}) + huile ({huile-ev}) + 2 pincées de poivre. Fouette 20 s à la fourchette avec le jus de citron.',
+      'Taque 1 — Plante la pointe du couteau dans la plus grosse pomme de terre : elle s\'enfonce sans forcer = cuite. Sinon, 2 min de plus.',
+      'Éteins. Égoutte pommes de terre et haricots dans la passoire et laisse-les fumer 2 min.',
+      'Verse-les tièdes dans le saladier et mélange doucement avec la vinaigrette.',
+      'Ajoute les sardines en gros morceaux et mélange une seule fois, pour ne pas les écraser.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'Se mange froid : c\'est une salade, parfait en boîte.',
-    tip: 'Petit poisson gras : riche en oméga-3, pauvre en mercure, et bien moins cher au kilo que le saumon.'
+    reheat: [
+      'Pas besoin de réchauffer : c\'est une salade. Sors la boîte du frigo 15 min avant de manger et remue.',
+      'Tu la préfères tiède ? Poêlon, {feu:doux}, couvercle, 3 min en remuant une fois.'
+    ],
+    leftover: 'Se mange froid ou à peine tiède : c\'est une salade.',
+    tip: 'Petit poisson gras : riche en oméga-3, pauvre en mercure, bien moins cher que le saumon.'
   },
   {
     id: 'colin-puree', n: 'Colin, purée maison pommes de terre–carottes, petits pois',
-    prot: 'poisson-blanc', carb: 'pdt', time: '20 min',
+    prot: 'poisson-blanc', carb: 'pdt', time: '35 min',
     items: [
       { id: 'colin-s', role: 'P', g: 150, min: 100, max: 230 },
       { id: 'pdt', role: 'C', g: 220, min: 80, max: 320, label: 'épluchées' },
@@ -86,44 +157,86 @@ const DINNERS = [
       { id: 'pois-s', role: 'V', g: 80 },
       { id: 'lait', role: 'X', g: 60, label: 'pour la purée' },
       { id: 'huile-ev', role: 'F', g: 5 },
-      { id: 'sel', role: 'S', txt: '1 pincée' },
-      { id: 'herbes', role: 'S', txt: '½ c. à café' }
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' },
+      { id: 'herbes', role: 'S', txt: '1 c. à café rase' }
     ],
     steps: [
-      'Taque 1 — casserole : pommes de terre ({pdt}) en cubes + carottes surgelées ({carotte-s}), eau froide salée, 15 min.',
-      'Taque 2 — poêlon : colin encore surgelé ({colin-s}) + 4 c. à soupe d\'eau + herbes, couvercle, feu moyen 10 min. Ajoute les petits pois ({pois-s}) autour pour les 5 dernières minutes.',
-      'Égoutte pommes de terre et carottes, écrase-les à la fourchette avec le lait ({lait}) et l\'huile ({huile-ev}).',
-      'Ta portion, le reste en boîte (poisson et purée dans la même boîte).'
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole + son couvercle, le poêlon + son couvercle, la passoire, un presse-purée (ou une fourchette), l\'économe, un couteau, la planche et 1 boîte.',
+      'Sors le colin ({colin-s}) du congélateur. Ne le décongèle pas : il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.',
+      'Épluche les pommes de terre ({pdt}), rince-les et coupe-les en cubes de 2 cm.',
+      'Pèse les carottes ({carotte-s}) et les petits pois ({pois-s}) : ils restent surgelés.',
+      'Mesure le lait ({lait}) dans une tasse.',
+      '## Cuisson',
+      'Taque 1 — Pommes de terre + carottes surgelées dans la casserole. Eau froide 2 cm au-dessus + 1 c. à café rase de sel. Couvercle, {feu:vif}.',
+      'Taque 1 — À l\'ébullition (environ 8 min), retire le couvercle, baisse à {feu:moyen}. Compte 15 min.',
+      'Taque 2 — Dès que les pommes de terre bouillent : 4 c. à soupe d\'eau dans le poêlon, pose le colin surgelé, saupoudre 1 c. à café rase d\'herbes + 1 pincée de sel. Couvercle, {feu:moyen}. Compte 10 min.',
+      'Taque 2 — Au bout de 5 min : ajoute les petits pois autour du poisson et remets le couvercle.',
+      'Taque 2 — Plante une fourchette au centre du plus gros filet : la chair s\'effeuille et est blanche partout (plus du tout transparente) = cuit. Sinon, 2 min de plus. Éteins, laisse le couvercle.',
+      'Taque 1 — Pointe du couteau dans une pomme de terre : elle s\'enfonce sans forcer. Égoutte pommes de terre + carottes dans la passoire.',
+      'Remets-les dans la casserole (taque éteinte). Ajoute le lait + l\'huile ({huile-ev}) + 1 pincée de sel.',
+      'Écrase 1 min au presse-purée ou à la fourchette, jusqu\'à une purée sans gros morceaux.',
+      '## Partage & portion de demain',
+      'Partage purée, poisson et petits pois en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'Réchauffe doucement (2 min au micro-ondes, couvercle entrouvert).'
+    reheat: [
+      'Vide la boîte dans le poêlon. Ajoute 2 c. à soupe d\'eau sur la purée.',
+      'Taque 2 — Couvercle, {feu:doux}. Compte 7 min. Ne remue pas le poisson (il se casse) ; retourne juste la purée à mi-temps.',
+      'Le centre de la purée doit être brûlant. Sinon, 2 min de plus.'
+    ],
+    leftover: 'Réchauffe doucement au poêlon, couvercle, feu doux.'
   },
   {
     id: 'dahl', n: 'Dahl de lentilles corail, épinards & couscous complet',
-    prot: 'legumineuse', carb: 'couscous', time: '20 min',
+    prot: 'legumineuse', carb: 'couscous', time: '35 min',
     items: [
       { id: 'lent-corail', role: 'X', g: 65, label: 'sèches' },
-      { id: 'couscous-compl', role: 'C', g: 30, min: 0, max: 100 },
+      { id: 'couscous-compl', role: 'C', g: 30, min: 20, max: 100 },
       { id: 'epinard-s', role: 'V', g: 100 },
       { id: 'tomates-cubes', role: 'V', g: 100 },
       { id: 'oignon-s', role: 'V', g: 50 },
       { id: 'skyr', role: 'P', g: 100, min: 60, max: 250, label: 'sur le dessus' },
       { id: 'huile-ev', role: 'F', g: 5 },
-      { id: 'cumin', role: 'S', txt: '½ c. à café', opt: true },
-      { id: 'curry', role: 'S', txt: '1 c. à café' }
+      { id: 'cumin', role: 'S', txt: '½ c. à café rase (facultatif)', opt: true },
+      { id: 'curry', role: 'S', txt: '2 c. à café rases' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase + 1 pincée' }
     ],
     steps: [
-      'Taque 1 — casserole : huile ({huile-ev}) + oignons surgelés ({oignon-s}) 3 min. Curry (+ cumin si tu en as) 30 s.',
-      'Ajoute les lentilles rincées ({lent-corail}), les tomates ({tomates-cubes}) et {lent-corail*3} d\'eau. 15 min à feu doux, en remuant de temps en temps.',
-      'Ajoute les épinards surgelés ({epinard-s}) pour les 5 dernières minutes. Sel.',
-      'Taque 2 — petite casserole : fais bouillir {couscous-compl*1.1} d\'eau salée, verse sur le couscous ({couscous-compl}) hors du feu, couvercle 5 min, égraine.',
-      'Sers avec le skyr ({skyr.p}) par-dessus. Le reste du dahl et du couscous en boîte, le skyr à part.'
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole + son couvercle, la petite casserole, une passoire fine, une cuillère en bois, un bol qui résiste à la chaleur, une assiette (pour couvrir le bol) et 1 boîte + 1 petit pot.',
+      'Pèse les lentilles ({lent-corail}). Rince-les dans la passoire sous l\'eau froide jusqu\'à ce que l\'eau soit claire (30 s) : elles moussent moins.',
+      'Pèse le couscous ({couscous-compl}) dans le bol.',
+      'Laisse les oignons ({oignon-s}) et les épinards ({epinard-s}) surgelés.',
+      'Ouvre la boîte de tomates et prends {tomates-cubes}. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
+      '## Cuisson',
+      'Taque 1 — Grande casserole sur {feu:moyen}, 2 min. Huile ({huile-ev}) + oignons surgelés. Cuis 4 min en remuant chaque minute : ils deviennent transparents.',
+      'Taque 1 — Ajoute 2 c. à café rases de curry (+ ½ c. à café rase de cumin si tu en as). Remue 30 s.',
+      'Taque 1 — Ajoute lentilles + tomates + {lent-corail*3} d\'eau. Remue. Monte à {feu:vif} jusqu\'à l\'ébullition (environ 4 min).',
+      'Taque 1 — Baisse à {feu:doux}, couvercle entrouvert. Compte 15 min et remue toutes les 3 min en raclant bien le fond : ça accroche vite.',
+      'Si ça devient trop épais avant la fin, ajoute 50 ml d\'eau.',
+      'Taque 1 — Quand il reste 5 min : ajoute les épinards surgelés + 1 c. à café rase de sel. Remue.',
+      'C\'est cuit quand les lentilles sont défaites, comme une purée épaisse. Éteins.',
+      'Taque 2 — Petite casserole : {couscous-compl*1.1} d\'eau + 1 pincée de sel. {feu:vif} jusqu\'à l\'ébullition.',
+      'Éteins. Verse l\'eau bouillante sur le couscous, couvre le bol avec l\'assiette. Compte 5 min.',
+      'Égraine le couscous à la fourchette (gratte pour séparer les grains).',
+      '## Partage & portion de demain',
+      'Partage dahl et couscous en 2 : {part}.',
+      'Ce soir : ajoute ta portion de skyr ({skyr.p}) froide par-dessus.',
+      'Demain : dahl + couscous dans la boîte. Le skyr reste dans son pot au frigo : on l\'ajoute après avoir réchauffé.',
+      'La boîte tiédit 30 min maximum, puis couvercle et frigo.'
     ],
-    leftover: 'Le dahl est encore meilleur le lendemain. Ajoute un fond d\'eau avant de réchauffer, le skyr après.',
-    tip: 'Les lentilles corail n\'ont pas de peau : ce sont les plus digestes des légumineuses. La 1re fois, si tu n\'en manges pas souvent, garde une petite portion.'
+    reheat: [
+      'Vide la boîte dans la petite casserole + 4 c. à soupe d\'eau (le dahl épaissit au frigo).',
+      'Taque 1 — Couvercle, {feu:moyen-doux}. Compte 6 min et remue toutes les 2 min : ça accroche au fond.',
+      'Brûlant au centre ? Verse dans l\'assiette et ajoute le skyr froid par-dessus (ta quantité est dans l\'onglet Repas).'
+    ],
+    leftover: 'Réchauffe avec 4 c. à soupe d\'eau, le skyr après.',
+    tip: 'Les lentilles corail n\'ont pas de peau : ce sont les plus digestes des légumineuses.'
   },
   {
-    id: 'tofu-boulgour', n: 'Tofu sauté, poivron & brocoli, boulgour',
-    prot: 'tofu', carb: 'boulgour', time: '15 min',
+    id: 'tofu-boulgour', n: 'Tofu doré, poivron & brocoli, boulgour',
+    prot: 'tofu', carb: 'boulgour', time: '30 min',
     items: [
       { id: 'tofu', role: 'P', g: 160, min: 100, max: 220 },
       { id: 'boulgour', role: 'C', g: 65, min: 35, max: 100 },
@@ -132,20 +245,40 @@ const DINNERS = [
       { id: 'pois-s', role: 'V', g: 70 },
       { id: 'huile-ev', role: 'F', g: 6 },
       { id: 'soja', role: 'X', g: 10, label: 'à la fin' },
-      { id: 'ail-gran', role: 'S', txt: '½ c. à café' }
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 pincée' }
     ],
     steps: [
-      'Taque 1 — casserole : boulgour ({boulgour}) + {boulgour*2.5} d\'eau salée, 12 min à couvert.',
-      'Égoutte bien le tofu ({tofu}) en le pressant entre deux feuilles d\'essuie-tout, coupe-le en dés.',
-      'Taque 2 — poêlon : huile ({huile-ev}), tofu 6–8 min à feu moyen-vif sans trop le remuer pour qu\'il dore.',
-      'Ajoute le poivron en lanières ({poivron}), le brocoli ({brocoli-s}) et les petits pois surgelés ({pois-s}) + 2 c. à soupe d\'eau, 5 min. Sauce soja ({soja}) + ail à la fin.',
-      'Ta portion, le reste en boîte.'
+      '## Avant d\'allumer les taques',
+      'Sors : la casserole + son couvercle, le poêlon + son couvercle, la planche, un couteau, de l\'essuie-tout, une cuillère en bois et 1 boîte.',
+      'Pèse le boulgour ({boulgour}).',
+      'Ouvre le tofu et jette l\'eau. Pose-le entre 2 feuilles d\'essuie-tout et appuie 30 s avec la main : plus il est sec, plus il dore. Pèse {tofu}.',
+      'Coupe le tofu en dés de 2 cm.',
+      'Lave le poivron ({poivron}). Coupe-le en 2, enlève la queue, les graines et les parties blanches. Coupe-le en lanières de 1 cm.',
+      'Pèse le brocoli ({brocoli-s}) et les petits pois ({pois-s}) : ils restent surgelés.',
+      '## Cuisson',
+      'Taque 1 — Casserole : boulgour + {boulgour*2.5} d\'eau + 1 pincée de sel. Couvercle, {feu:vif} jusqu\'à l\'ébullition (environ 5 min).',
+      'Taque 1 — Baisse à {feu:doux}, couvercle fermé. Compte 12 min sans remuer.',
+      'Taque 2 — Poêlon sur {feu:moyen-vif}, 2 min. Huile ({huile-ev}), puis le tofu en une seule couche. Compte 3 min sans y toucher.',
+      'Taque 2 — Quand le dessous est doré, retourne les dés. Encore 4 min en remuant toutes les minutes.',
+      'Taque 2 — Ajoute poivron + brocoli + petits pois + 2 c. à soupe d\'eau. Couvercle : 4 min.',
+      'Taque 2 — Retire le couvercle, 2 min en remuant. Le brocoli doit être tendre (le couteau s\'enfonce) et il ne doit plus y avoir d\'eau au fond.',
+      'Taque 1 — Boulgour : plus d\'eau au fond et grain tendre = cuit. Éteins et laisse le couvercle.',
+      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute la sauce soja ({soja}) + 1 c. à café rase d\'ail granulé. Mélange 20 s.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'Bon réchauffé. Une goutte de sauce soja en plus si besoin.'
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvercle, {feu:moyen}. Compte 5 min, remue à mi-temps.',
+      'Ajoute 1 trait de sauce soja si c\'est sec. Ça doit être brûlant.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 2 c. à soupe d\'eau.'
   },
   {
     id: 'tortilla', n: 'Tortilla pommes de terre–poivron & fromage frais aux herbes',
-    prot: 'oeufs', carb: 'pdt', time: '25 min',
+    prot: 'oeufs', carb: 'pdt', time: '40 min',
     items: [
       { id: 'oeufs6', role: 'X', g: 100 },
       { id: 'ff-maigre', role: 'P', g: 150, min: 60, max: 320, label: 'à côté, aux herbes' },
@@ -153,120 +286,223 @@ const DINNERS = [
       { id: 'poivron', role: 'V', g: 80 },
       { id: 'oignon-s', role: 'V', g: 60 },
       { id: 'huile-ev', role: 'F', g: 8 },
-      { id: 'herbes', role: 'S', txt: '1 c. à café' },
-      { id: 'sel', role: 'S', txt: '1 pincée' }
+      { id: 'herbes', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' },
+      { id: 'poivre', role: 'S', txt: '1 pincée' }
     ],
     steps: [
-      'Taque 1 — casserole : pommes de terre ({pdt}) en rondelles fines, 8 min dans l\'eau salée bouillante. Égoutte.',
-      'Taque 2 — poêlon : huile ({huile-ev}), oignons surgelés ({oignon-s}) + poivron en dés ({poivron}) 4 min.',
-      'Ajoute les pommes de terre, puis les œufs battus et salés ({oeufs6}). Couvercle, feu DOUX, 8 min.',
-      'Fais glisser la tortilla sur une assiette, retourne-la dans le poêlon, 3 min de plus.',
-      'Pendant ce temps : fromage frais ({ff-maigre}) + herbes + poivre. Coupe la tortilla en deux : une moitié maintenant, l\'autre en boîte.'
+      '## Avant d\'allumer les taques',
+      'Sors : la casserole + son couvercle, le poêlon + son couvercle, une grande assiette plate (plus large que le poêlon), un bol, une fourchette, l\'économe, un couteau, la planche, la passoire, une spatule, un essuie de cuisine et 1 boîte + 1 petit pot.',
+      'Épluche les pommes de terre ({pdt}), rince-les, coupe-les en rondelles fines de 3 mm.',
+      'Lave le poivron ({poivron}), enlève la queue, les graines et le blanc, coupe-le en dés de 1 cm.',
+      'Casse les œufs ({oeufs6}) dans le bol, ajoute 1 pincée de sel. Bats 30 s à la fourchette jusqu\'à ce que jaune et blanc soient bien mélangés.',
+      'Les oignons ({oignon-s}) restent surgelés.',
+      '## Cuisson',
+      'Taque 1 — Casserole à moitié pleine d\'eau + 1 c. à café rase de sel. Couvercle, {feu:vif}. Ébullition en environ 7 min.',
+      'Taque 1 — Plonge les rondelles, baisse à {feu:moyen}. Compte 7 min : elles doivent être tendres au couteau mais pas en purée. Égoutte et éteins.',
+      'Taque 2 — Pendant ce temps : poêlon sur {feu:moyen}, 2 min. Huile ({huile-ev}), oignons + poivron. Cuis 5 min en remuant.',
+      'Taque 2 — Ajoute les pommes de terre égouttées et étale-les à plat. Verse les œufs battus partout.',
+      'Taque 2 — Baisse à {feu:doux}, couvercle. Compte 10 min sans remuer.',
+      'Bouge le poêlon : si le dessus ne tremble plus, c\'est prêt à retourner. Sinon, 2 min de plus.',
+      'Retournement : éteins. Pose l\'assiette à l\'envers sur le poêlon. Tiens le manche avec l\'essuie (il est chaud) et retourne tout d\'un coup : la tortilla tombe sur l\'assiette.',
+      'Taque 2 — Rallume à {feu:doux}. Fais glisser la tortilla dans le poêlon, face cuite vers le haut. Compte 3 min.',
+      'Pendant ce temps : fromage frais ({ff-maigre}) + 1 c. à café rase d\'herbes + 1 pincée de poivre dans le bol, mélange.',
+      '## Partage & portion de demain',
+      'Coupe la tortilla en 2 : {part}. Le fromage frais aux herbes se mange à côté.',
+      'Demain : la moitié de tortilla dans la boîte, ta part de fromage frais dans le petit pot. Tiédit 30 min maximum, puis frigo.'
     ],
-    leftover: 'Se mange froide, c\'est parfait pour une boîte.',
+    reheat: [
+      'Elle se mange froide, comme en Espagne : sors-la 15 min avant.',
+      'Tu la préfères tiède ? Poêlon sans huile, {feu:doux}, couvercle : 2 min par face.'
+    ],
+    leftover: 'Se mange froide, ou tiède 2 min par face au poêlon.',
     tip: 'Œufs + féculent + fromage frais maigre, sans sauce riche : ça reste léger à digérer.'
   },
   {
     id: 'maquereau-pates', n: 'Pâtes complètes au maquereau, tomate & courgette',
-    prot: 'poisson-gras', carb: 'pates', time: '12 min',
+    prot: 'poisson-gras', carb: 'pates', time: '25 min',
     items: [
       { id: 'maquereau', role: 'P', g: 120, min: 80, max: 200 },
       { id: 'penne-compl', role: 'C', g: 75, min: 30, max: 110 },
       { id: 'courgette', role: 'V', g: 150 },
       { id: 'pulpe', role: 'V', g: 100 },
-      { id: 'ail-gran', role: 'S', txt: '½ c. à café' },
-      { id: 'herbes', role: 'S', txt: '½ c. à café' }
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'herbes', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
     ],
     steps: [
-      'Taque 1 — casserole : eau salée, pâtes complètes ({penne-compl}) 10–11 min.',
-      'Taque 2 — poêlon SANS huile (le maquereau en apporte) : courgette en dés ({courgette}) + 2 c. à soupe d\'eau, 5 min.',
-      'Ajoute la pulpe de tomates ({pulpe}), ail, herbes, puis les filets de maquereau émiettés AVEC leur sauce ({maquereau}). 3 min.',
-      'Mélange les pâtes égouttées dans le poêlon. Ta portion, le reste en boîte.'
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole + son couvercle, le poêlon, la passoire, la planche, un couteau, une cuillère en bois et 1 boîte.',
+      'Pèse les pâtes ({penne-compl}).',
+      'Lave la courgette ({courgette}), coupe les 2 bouts, puis coupe-la en dés de 1,5 cm.',
+      'Ouvre les boîtes de maquereau ({maquereau}). Garde la sauce : elle remplace l\'huile.',
+      'Ouvre la pulpe de tomate et prends {pulpe}. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
+      '## Cuisson',
+      'Taque 1 — Grande casserole : 2 L d\'eau + 1 c. à café rase de sel. Couvercle, {feu:vif}. Environ 9 min.',
+      'Taque 1 — Verse les pâtes, remue 10 s. Sans couvercle, {feu:moyen-vif}. Compte 11 min, remue 2 fois.',
+      'Taque 2 — Poêlon sur {feu:moyen-vif}, SANS huile : courgette + 2 c. à soupe d\'eau. Cuis 6 min en remuant chaque minute : elle devient tendre et un peu dorée.',
+      'Taque 2 — Ajoute la pulpe + 1 c. à café rase d\'ail + 1 c. à café rase d\'herbes. Remue, 2 min.',
+      'Taque 2 — Ajoute le maquereau avec sa sauce et émiette-le grossièrement avec la cuillère. Baisse à {feu:doux} : 3 min, juste pour réchauffer.',
+      'Taque 1 — Goûte une penne : tendre avec un petit cœur ferme. Égoutte.',
+      'Taque 2 — Éteins. Verse les pâtes dans le poêlon et mélange 30 s.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'Se mange froid en salade de pâtes ou réchauffé.',
+    reheat: [
+      'Vide la boîte dans le poêlon + 3 c. à soupe d\'eau.',
+      'Taque 2 — Couvercle, {feu:moyen-doux}. Compte 5 min, remue à mi-temps.',
+      'Ou mange-le froid, en salade de pâtes.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 3 c. à soupe d\'eau, ou mange froid.',
     tip: 'Petit poisson gras : riche en oméga-3 et pauvre en mercure. Il remplace le thon.'
   },
   {
     id: 'dinde-polenta', n: 'Dinde à la moutarde, polenta & haricots verts',
-    prot: 'volaille', carb: 'polenta', time: '15 min',
+    prot: 'volaille', carb: 'polenta', time: '30 min',
     items: [
       { id: 'dinde', role: 'P', g: 120, min: 80, max: 200 },
       { id: 'polenta', role: 'C', g: 55, min: 30, max: 110 },
       { id: 'hv-s', role: 'V', g: 150 },
       { id: 'moutarde', role: 'X', g: 10 },
-      { id: 'yaourt', role: 'X', g: 50, label: 'pour la sauce' },
+      { id: 'ff-maigre', role: 'X', g: 50, label: 'pour la sauce' },
       { id: 'huile-ev', role: 'F', g: 5 },
-      { id: 'herbes', role: 'S', txt: '½ c. à café' }
+      { id: 'herbes', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
     ],
     steps: [
-      'Taque 2 — poêlon : huile ({huile-ev}), escalopes ({dinde}) 3 min par face, feu moyen-vif. Réserve-les sur une assiette.',
-      'Même poêlon : haricots verts surgelés ({hv-s}) + 3 c. à soupe d\'eau, couvercle, 7 min.',
-      'Taque 1 — casserole : porte {polenta*4} d\'eau salée à ébullition, verse la polenta ({polenta}) en pluie, 5 min en remuant. Herbes.',
-      'Remets la dinde dans le poêlon 1 min, coupe le feu : moutarde ({moutarde}) + yaourt ({yaourt}). Mélange.',
-      'Ta portion, le reste en boîte.'
+      '## Avant d\'allumer les taques',
+      'Sors : la casserole + son couvercle, le poêlon + son couvercle, une fourchette (ou un fouet), une cuillère en bois, une assiette, la planche, un couteau, un verre doseur et 1 boîte.',
+      'Pèse la polenta ({polenta}) dans un bol. Mesure {polenta*4} d\'eau dans le verre doseur.',
+      'Sèche les escalopes ({dinde}) avec de l\'essuie-tout. Si l\'une fait plus de 1,5 cm d\'épaisseur, coupe-la en 2 dans l\'épaisseur. Lave mains, planche et couteau.',
+      'Mélange le fromage frais ({ff-maigre}) et la moutarde ({moutarde}) dans un bol.',
+      'Laisse les haricots ({hv-s}) surgelés.',
+      '## Cuisson',
+      'Taque 2 — Poêlon sur {feu:moyen-vif}, 2 min. Huile ({huile-ev}), puis les escalopes. Compte 3 min sans y toucher.',
+      'Taque 2 — Retourne-les, encore 3 min. Coupe la plus épaisse au centre : blanche partout, plus de rose = cuite. Mets-les sur l\'assiette.',
+      'Taque 2 — Même poêlon : haricots surgelés + 4 c. à soupe d\'eau. Couvercle, {feu:moyen}. Compte 8 min.',
+      'Taque 1 — Pendant ce temps : l\'eau mesurée + 1 c. à café rase de sel + 1 c. à café rase d\'herbes dans la casserole. Couvercle, {feu:vif}. Ébullition en environ 5 min.',
+      'Taque 1 — Baisse à {feu:doux}. Verse la polenta en pluie fine en remuant sans arrêt à la fourchette (sinon : grumeaux).',
+      'Taque 1 — Compte 5 min en remuant toutes les 30 s avec la cuillère (doucement, ça éclabousse). Prête quand elle est épaisse comme une purée et se décolle des bords. Éteins.',
+      'Taque 2 — Haricots tendres au couteau ? Remets la dinde dessus 1 min pour la réchauffer.',
+      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le mélange moutarde–fromage frais et retourne la dinde dedans.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'La polenta se raffermit au frigo : réchauffe-la en tranches 2 min, c\'est très bon.'
+    reheat: [
+      'La polenta a durci au frigo : c\'est normal. Coupe-la en tranches de 1 cm.',
+      'Mets polenta, dinde et haricots dans le poêlon + 3 c. à soupe d\'eau.',
+      'Taque 2 — Couvercle, {feu:moyen-doux}. Compte 6 min, retourne les tranches de polenta à mi-temps.',
+      'La dinde doit être brûlante au centre.'
+    ],
+    leftover: 'Polenta en tranches au poêlon avec la dinde, couvercle, 6 min.'
   },
   {
     id: 'colin-tomate', n: 'Colin tomate-paprika, couscous & courgette',
-    prot: 'poisson-blanc', carb: 'couscous', time: '15 min',
+    prot: 'poisson-blanc', carb: 'couscous', time: '30 min',
     items: [
       { id: 'colin-s', role: 'P', g: 150, min: 100, max: 230 },
       { id: 'couscous-compl', role: 'C', g: 60, min: 30, max: 105 },
       { id: 'courgette', role: 'V', g: 150 },
       { id: 'tomates-cubes', role: 'V', g: 150 },
       { id: 'huile-ev', role: 'F', g: 8 },
-      { id: 'paprika', role: 'S', txt: '1 c. à café' },
-      { id: 'ail-gran', role: 'S', txt: '½ c. à café' }
+      { id: 'paprika', role: 'S', txt: '2 c. à café rases' },
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '2 pincées' }
     ],
     steps: [
-      'Taque 2 — poêlon : huile ({huile-ev}), courgette en dés ({courgette}) 3 min.',
-      'Ajoute les tomates ({tomates-cubes}), paprika, ail. Pose le colin surgelé ({colin-s}) dessus. Couvercle, feu moyen, 10–12 min.',
-      'Taque 1 — casserole : fais bouillir {couscous-compl*1.1} d\'eau salée, verse sur le couscous ({couscous-compl}) hors du feu, couvercle 5 min.',
-      'Ta portion, le reste en boîte.'
+      '## Avant d\'allumer les taques',
+      'Sors : le poêlon + son couvercle, la petite casserole, un bol qui résiste à la chaleur, une assiette (pour couvrir le bol), la planche, un couteau, une fourchette, une cuillère et 1 boîte.',
+      'Sors le colin ({colin-s}) : il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.',
+      'Lave la courgette ({courgette}), coupe les bouts, puis coupe-la en dés de 1,5 cm.',
+      'Pèse le couscous ({couscous-compl}) dans le bol.',
+      'Ouvre la boîte de tomates et prends {tomates-cubes}. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
+      '## Cuisson',
+      'Taque 2 — Poêlon sur {feu:moyen-vif}, 2 min. Huile ({huile-ev}) + courgette. Cuis 4 min en remuant.',
+      'Taque 2 — Ajoute les tomates + 2 c. à café rases de paprika + 1 c. à café rase d\'ail + 1 pincée de sel. Remue.',
+      'Taque 2 — Pose les filets surgelés sur la sauce. Couvercle, {feu:moyen}. Compte 12 min sans remuer.',
+      'Taque 2 — À mi-cuisson (au bout de 6 min) : arrose les filets de sauce avec la cuillère, remets le couvercle.',
+      'Plante la fourchette au centre du plus gros filet : la chair s\'effeuille et est blanche partout = cuit. Sinon, 3 min de plus.',
+      'Taque 1 — Pendant la cuisson du poisson : {couscous-compl*1.1} d\'eau + 1 pincée de sel dans la petite casserole, {feu:vif} jusqu\'à l\'ébullition.',
+      'Éteins. Verse l\'eau bouillante sur le couscous, couvre avec l\'assiette. Compte 5 min, puis égraine à la fourchette.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'Réchauffe doucement avec la sauce tomate : le poisson reste moelleux.'
+    reheat: [
+      'Mets poisson + sauce dans le poêlon, le couscous à côté avec 2 c. à soupe d\'eau dessus.',
+      'Taque 2 — Couvercle, {feu:doux}. Compte 7 min sans remuer (le poisson se casse).',
+      'Le poisson doit être bien chaud au centre.'
+    ],
+    leftover: 'Réchauffe doucement au poêlon dans sa sauce, couvercle, feu doux.'
   },
   {
     id: 'poulet-cuisse-pdt', n: 'Cuisses de poulet poêlées, pommes de terre dorées & carottes',
-    prot: 'volaille', carb: 'pdt', time: '25 min',
+    prot: 'volaille', carb: 'pdt', time: '40 min',
     items: [
       { id: 'poulet-cuisse', role: 'P', g: 120, min: 80, max: 200 },
       { id: 'pdt', role: 'C', g: 220, min: 80, max: 320, label: 'épluchées' },
       { id: 'carotte-s', role: 'V', g: 150 },
       { id: 'huile-ev', role: 'F', g: 8 },
-      { id: 'paprika', role: 'S', txt: '1 c. à café' },
-      { id: 'herbes', role: 'S', txt: '½ c. à café' }
+      { id: 'paprika', role: 'S', txt: '2 c. à café rases' },
+      { id: 'herbes', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' }
     ],
     steps: [
-      'Taque 1 — casserole : pommes de terre en cubes ({pdt}) + carottes ({carotte-s}), eau salée, 10 min (précuisson). Égoutte.',
-      'Taque 2 — poêlon : huile ({huile-ev}), filets de cuisse ({poulet-cuisse}) assaisonnés paprika + herbes, 5 min par face.',
-      'Ajoute pommes de terre et carottes dans le poêlon, 5–6 min à feu moyen-vif pour dorer.',
-      'Ta portion, le reste en boîte.'
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole + son couvercle, le poêlon + son couvercle, la passoire, la planche, un couteau, l\'économe, une assiette et 1 boîte.',
+      'Épluche les pommes de terre ({pdt}), rince-les et coupe-les en cubes de 2 cm.',
+      'Sèche le poulet ({poulet-cuisse}) avec de l\'essuie-tout. Frotte-le avec 2 c. à café rases de paprika + 1 c. à café rase d\'herbes + 2 pincées de sel. Lave mains, planche et couteau au savon.',
+      'Les carottes ({carotte-s}) restent surgelées.',
+      '## Cuisson',
+      'Taque 1 — Pommes de terre + carottes surgelées dans la casserole, eau froide 2 cm au-dessus + 1 c. à café rase de sel. Couvercle, {feu:vif}.',
+      'Taque 1 — À l\'ébullition (environ 8 min), retire le couvercle, baisse à {feu:moyen}. Compte 8 min : c\'est une précuisson, elles finiront au poêlon.',
+      'Taque 2 — Pendant ce temps : poêlon sur {feu:moyen}, 2 min. Huile ({huile-ev}), puis le poulet. Compte 6 min sans y toucher.',
+      'Taque 2 — Retourne-le, couvercle. Encore 6 min.',
+      'Coupe le plus gros morceau : plus aucune trace rose et jus clair = cuit. Sinon, 2 min de plus. Mets le poulet sur l\'assiette.',
+      'Taque 1 — Égoutte pommes de terre + carottes dans la passoire (le couteau s\'enfonce presque sans forcer). Éteins.',
+      'Taque 2 — Verse-les dans le poêlon (dans le jus du poulet), monte à {feu:moyen-vif}. Compte 6 min en retournant toutes les 2 min : elles dorent.',
+      'Taque 2 — Remets le poulet dessus 1 min, puis éteins.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
-    leftover: 'Réchauffe au poêlon 3 min si tu peux (plus croustillant), sinon micro-ondes.'
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvercle, {feu:moyen}. Compte 5 min.',
+      'Retire le couvercle : encore 2 min pour que les pommes de terre redeviennent croustillantes. Le poulet doit être brûlant au centre.'
+    ],
+    leftover: 'Réchauffe au poêlon, couvercle 5 min, puis 2 min sans couvercle.'
   }
 ];
 
-/* Petit-déjeuner (spec) : bol flocons d'avoine + protéines + fruit */
+/* Petit-déjeuner : bol flocons d'avoine + protéines + fruit */
 const BREAKFASTS = [
   {
-    id: 'porridge', n: 'Porridge avoine–skyr, banane & beurre de cacahuète', time: '5 min', kind: 'pdj',
+    id: 'porridge', n: 'Porridge avoine–skyr, banane & beurre de cacahuète', time: '8 min', kind: 'pdj',
     items: [
       { id: 'avoine', role: 'C', g: 50, min: 30, max: 90 },
       { id: 'skyr', role: 'P', g: 150, min: 80, max: 250 },
       { id: 'lait', role: 'X', g: 150 },
       { id: 'banane', role: 'X', g: 60 },
       { id: 'pb', role: 'F', g: 10 },
-      { id: 'cannelle', role: 'S', txt: '1 pincée', opt: true }
+      { id: 'cannelle', role: 'S', txt: '1 pincée (facultatif)', opt: true }
     ],
     steps: [
-      'Casserole : flocons ({avoine}) + lait ({lait}) + 50 ml d\'eau, 4 min à feu doux en remuant.',
-      'Hors du feu : skyr ({skyr}), banane en rondelles ({banane}), beurre de cacahuète ({pb}), cannelle.'
+      '## Avant d\'allumer',
+      'Sors : la petite casserole, une cuillère, un bol, la balance et un couteau.',
+      'Pèse les flocons ({avoine}) directement dans la casserole. Ajoute le lait ({lait}) + 50 ml d\'eau.',
+      'Épluche la banane et coupe {banane} en rondelles. Garde le reste dans sa peau.',
+      '## Cuisson',
+      'Taque 1 — {feu:moyen-doux}. Compte 4 min en remuant toutes les 30 s, sinon ça attache au fond.',
+      'C\'est prêt quand ça épaissit comme une crème. Éteins et retire la casserole de la taque.',
+      'Verse dans le bol. Ajoute le skyr ({skyr}), la banane, le beurre de cacahuète ({pb}) et 1 pincée de cannelle si tu en as.',
+      'Rince la casserole tout de suite à l\'eau chaude : les flocons sèchent et collent.'
     ]
   },
   {
-    id: 'avoine-oeufs', n: 'Porridge au skyr, 2 œufs brouillés & pomme', time: '6 min', kind: 'pdj',
+    id: 'avoine-oeufs', n: 'Porridge au skyr, 2 œufs brouillés & pomme', time: '10 min', kind: 'pdj',
     items: [
       { id: 'avoine', role: 'C', g: 40, min: 20, max: 80 },
       { id: 'skyr', role: 'P', g: 100, min: 50, max: 220 },
@@ -276,13 +512,21 @@ const BREAKFASTS = [
       { id: 'sel', role: 'S', txt: '1 pincée' }
     ],
     steps: [
-      'Taque 1 — casserole : flocons ({avoine}) + 150 ml d\'eau, 4 min à feu doux. Hors du feu, ajoute le skyr ({skyr}).',
-      'Taque 2 — poêlon : 2 gouttes d\'huile ({huile-ev}), œufs battus ({oeufs6}), feu DOUX en remuant 2–3 min. Retire-les encore crémeux.',
-      'Avec la pomme ({pomme}).'
+      '## Avant d\'allumer',
+      'Sors : la petite casserole, le poêlon, une spatule, un bol, une fourchette et une assiette.',
+      'Pèse les flocons ({avoine}) dans la casserole + 150 ml d\'eau.',
+      'Casse les œufs ({oeufs6}) dans le bol, ajoute 1 pincée de sel, bats 20 s à la fourchette.',
+      'Lave la pomme ({pomme}) et coupe-la en quartiers (enlève le trognon).',
+      '## Cuisson',
+      'Taque 1 — Casserole sur {feu:moyen-doux}. Compte 4 min en remuant toutes les 30 s. Éteins et ajoute le skyr ({skyr}).',
+      'Taque 2 — Poêlon sur {feu:doux}, 1 min. 2–3 gouttes d\'huile ({huile-ev}), étale-les avec la spatule.',
+      'Taque 2 — Verse les œufs. Remue doucement et sans arrêt avec la spatule : 2 min.',
+      'Retire le poêlon de la taque quand les œufs sont encore brillants et crémeux : ils finissent de cuire tout seuls.',
+      'Sers avec la pomme.'
     ]
   },
   {
-    id: 'bol-ff', n: 'Bol fromage frais, flocons, framboises & cacahuètes', time: '3 min', kind: 'pdj',
+    id: 'bol-ff', n: 'Bol fromage frais, flocons, framboises & cacahuètes', time: '5 min', kind: 'pdj',
     items: [
       { id: 'ff-maigre', role: 'P', g: 220, min: 120, max: 350 },
       { id: 'avoine', role: 'C', g: 45, min: 25, max: 100 },
@@ -290,28 +534,42 @@ const BREAKFASTS = [
       { id: 'cacahuete', role: 'F', g: 12 }
     ],
     steps: [
-      'Framboises surgelées ({framboise-s}) : 1 min à la casserole avec 1 c. à soupe d\'eau.',
-      'Dans un bol : fromage frais ({ff-maigre}), flocons crus ({avoine}), framboises, cacahuètes concassées ({cacahuete}).'
+      '## Avant d\'allumer',
+      'Sors : la petite casserole, un bol, une cuillère, la planche et un couteau.',
+      'Pèse les framboises surgelées ({framboise-s}).',
+      'Écrase les cacahuètes ({cacahuete}) avec le plat du couteau sur la planche : morceaux grossiers.',
+      '## Préparation',
+      'Taque 1 — Framboises + 1 c. à soupe d\'eau dans la casserole, {feu:moyen}. Compte 2 min en remuant : elles décongèlent. (Astuce : mets-les la veille au soir dans un bol au frigo, plus besoin de cuire.)',
+      'Dans le bol : fromage frais ({ff-maigre}), flocons crus ({avoine}), framboises et cacahuètes.'
     ]
   }
 ];
 
-/* Collation (spec) : fromage blanc 0 % + fruit, 1 h 15 avant la séance */
+/* Collation : fromage frais 0 % + fruit, 1 h 15 avant la séance */
 const SNACKS = [
   {
-    id: 'ff-banane', n: 'Pré-séance : fromage frais maigre & banane', time: '1 min', kind: 'collation', for: 'muscu',
+    id: 'ff-banane', n: 'Pré-séance : fromage frais maigre & banane', time: '2 min', kind: 'collation', for: 'muscu',
     items: [
       { id: 'ff-maigre', role: 'P', g: 200, min: 120, max: 350 },
       { id: 'banane', role: 'C', g: 110, min: 60, max: 240 }
     ],
-    steps: ['1 h 15 avant la séance : fromage frais ({ff-maigre}) + banane en rondelles ({banane}). Léger et rapide à digérer.']
+    steps: [
+      'Sors : un bol, une cuillère et un couteau.',
+      'Pèse le fromage frais ({ff-maigre}) dans le bol.',
+      'Épluche la banane et coupe {banane} en rondelles par-dessus.',
+      'À manger 1 h 15 avant la séance : léger et vite digéré.'
+    ]
   },
   {
-    id: 'ff-pomme', n: 'Fromage frais maigre & pomme', time: '1 min', kind: 'collation', for: 'repos',
+    id: 'ff-pomme', n: 'Fromage frais maigre & pomme', time: '2 min', kind: 'collation', for: 'repos',
     items: [
       { id: 'ff-maigre', role: 'P', g: 200, min: 120, max: 350 },
       { id: 'pomme', role: 'C', g: 150, min: 65, max: 280 }
     ],
-    steps: ['Fromage frais ({ff-maigre}) + pomme en dés ({pomme}), cannelle si tu veux.']
+    steps: [
+      'Sors : un bol, une cuillère, la planche et un couteau.',
+      'Pèse le fromage frais ({ff-maigre}) dans le bol.',
+      'Lave la pomme ({pomme}), coupe-la en 4, enlève le trognon, coupe en dés de 1 cm et ajoute-les. 1 pincée de cannelle si tu en as.'
+    ]
   }
 ];

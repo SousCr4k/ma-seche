@@ -1,5 +1,5 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v3.0.0';
+const VERSION = 'ma-seche-v3.2.0';
 const IMG_CACHE = 'ma-seche-img';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',

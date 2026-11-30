@@ -484,6 +484,63 @@ function shoppingList(state, plan) {
   return { lines, totals };
 }
 
+/* ---------- Mois complet : cycle de 4 semaines (les 11 dîners, chacun 1 à 2 fois) ---------- */
+const MONTH_CYCLE = [
+  ['curry-poulet', 'colin-tomate', 'dinde-polenta', 'tofu-boulgour', 'maquereau-pates'],
+  ['curry-poulet', 'sardines-pdt', 'pates-poulet', 'dahl', 'colin-puree'],
+  ['maquereau-pates', 'poulet-cuisse-pdt', 'colin-tomate', 'tofu-boulgour', 'tortilla'],
+  ['pates-poulet', 'sardines-pdt', 'dinde-polenta', 'dahl', 'colin-puree']
+];
+/* Rangement : ce qui s'achète une fois pour le mois (sec, conserves, surgelés, condiments) vs le frais de la semaine */
+function monthKind(pr) {
+  if (pr.uht) return 'stock';
+  if (pr.r === 'surgeles' || pr.r === 'conserves' || pr.r === 'epices' || pr.r === 'feculents' || pr.r === 'noix' || pr.r === 'petitdej') return 'stock';
+  if (pr.stock && !pr.cold && pr.r !== 'cremerie' && pr.r !== 'fl' && pr.r !== 'vege') return 'stock';
+  return 'frais';
+}
+/* Le mois = 4 semaines consécutives. weeksSpec = [{ start, dinners, cycle, subs }] (4 éléments) */
+function monthWeeks(state, today) {
+  const C = MONTH_CYCLE; today = today || fmtISO(new Date());
+  const cur = state.week || {};
+  const ended = today && daysBetween(cur.start, today) >= 6;
+  if (cur.cycle != null && !ended) {
+    return [0, 1, 2, 3].map(k => ({ start: addDays(cur.start, 7 * k), cycle: (cur.cycle + k) % 4, dinners: k === 0 ? cur.dinners.slice() : C[(cur.cycle + k) % 4].slice(), subs: k === 0 ? (cur.subs || {}) : {} }));
+  }
+  const first = cur.start ? addDays(cur.start, 7) : upcomingSunday(today);
+  const c0 = cur.cycle != null ? (cur.cycle + 1) % 4 : 0;
+  return [0, 1, 2, 3].map(k => ({ start: addDays(first, 7 * k), cycle: (c0 + k) % 4, dinners: C[(c0 + k) % 4].slice(), subs: {} }));
+}
+function monthPlan(state, weeksSpec) {
+  weeksSpec = weeksSpec || monthWeeks(state);
+  const weeks = [], agg = {};
+  for (let k = 0; k < 4; k++) {
+    const w = weeksSpec[k];
+    const st = Object.assign({}, state, {
+      week: Object.assign({}, state.week, { start: w.start, dinners: w.dinners, subs: w.subs || {}, checked: {}, force: {}, cycle: w.cycle }),
+      days: {}, inventory: {}, stockHave: {}
+    });
+    const p = buildWeek(st); const sl = shoppingList(st, p);
+    weeks.push({ start: w.start, cycle: w.cycle, dinners: w.dinners.slice() });
+    sl.lines.forEach(l => {
+      const a = agg[l.id] || (agg[l.id] = { id: l.id, pr: l.pr, weekG: [0, 0, 0, 0], uses: new Set(), spice: true });
+      a.weekG[k] = l.needAll; if (l.needAll > 0) a.spice = false;
+      l.uses.forEach(u => a.uses.add(u));
+    });
+  }
+  const items = Object.keys(agg).map(id => {
+    const a = agg[id]; const pr = getProduct(id, state); const kind = monthKind(pr);
+    const monthG = a.weekG.reduce((x, y) => x + y, 0);
+    let weekPacks = [0, 0, 0, 0], packs;
+    if (kind === 'stock') packs = monthG > 0 ? Math.max(1, Math.ceil(monthG / pr.pk - 0.03)) : 1;
+    else { weekPacks = a.weekG.map(g => g > 0 ? Math.max(1, Math.ceil(g / pr.pk - 0.03)) : 0); packs = weekPacks.reduce((x, y) => x + y, 0); }
+    const rate = superPlusRate(pr, state);
+    return { id, pr, kind, weekG: a.weekG, monthG, weekPacks, packs, cost: packs * pr.pr * (1 - rate), rate, spice: a.spice, uses: Array.from(a.uses) };
+  });
+  const sum = f => items.filter(f).reduce((x, i) => x + i.cost, 0);
+  const weekCost = [0, 1, 2, 3].map(k => items.filter(i => i.kind === 'frais').reduce((x, i) => x + i.weekPacks[k] * i.pr.pr * (1 - i.rate), 0));
+  return { weeks, items, totals: { stock: sum(i => i.kind === 'stock'), frais: sum(i => i.kind === 'frais'), all: sum(() => true), weekCost } };
+}
+
 /* ---------- Rupture : alternatives ---------- */
 function alternativesFor(id, needG, state) {
   const orig = getProduct(id, state);
@@ -536,19 +593,31 @@ function fmtQty(pr, g, opts) {
   if (pr.cf && !opts.noCooked) s += ' → ≈ ' + Math.round(g * pr.cf / 5) * 5 + ' g cuit';
   return s;
 }
-function fillSteps(steps, totals, portion, state) {
-  return steps.map(st => st.replace(/\{([a-z0-9-]+)(\.p|\*[0-9.]+)?\}/g, (m, id, mod) => {
-    const sb = effSubs(state)[id];
-    const resolved = (sb && sb.id) || id;
-    const pr = getProduct(resolved, state);
-    if (!pr) return m;
-    if (mod && mod[0] === '*') {
-      const ml = Math.round(((totals[resolved] || 0) * parseFloat(mod.slice(1))) / 10) * 10;
-      return ml >= 1000 ? (ml / 1000).toFixed(1).replace('.', ',') + ' L' : ml + ' ml';
-    }
-    const g = mod === '.p' ? (portion[resolved] || 0) : (totals[resolved] || 0);
-    return fmtQty(pr, g, { noCooked: true, inline: true });
-  }));
+/* Niveaux de feu → repère chiffré selon les taques (réglage profile.dial : 6, 9 ou 12 crans) */
+const HEAT = { 'doux': [2, 3], 'moyen-doux': [3, 4], 'moyen': [4, 6], 'moyen-vif': [5, 7], 'vif': [6, 9] };
+function heatText(lvl, state) {
+  const dial = (state && state.profile && +state.profile.dial) || 6;
+  const h = HEAT[lvl]; if (!h) return 'feu ' + lvl;
+  const n = dial === 9 ? h[1] : dial === 12 ? Math.round(h[1] * 12 / 9) : h[0];
+  return 'feu ' + lvl + ' (' + n + ' sur ' + dial + ')';
+}
+function fillSteps(steps, totals, portion, state, vars) {
+  vars = vars || {};
+  return steps.map(st => st
+    .replace(/\{feu:([a-z-]+)\}/g, (m, lvl) => heatText(lvl, state))
+    .replace(/\{part\}/g, () => vars.part || 'deux parts égales')
+    .replace(/\{([a-z0-9-]+)(\.p|\*[0-9.]+)?\}/g, (m, id, mod) => {
+      const sb = effSubs(state)[id];
+      const resolved = (sb && sb.id) || id;
+      const pr = getProduct(resolved, state);
+      if (!pr) return m;
+      if (mod && mod[0] === '*') {
+        const ml = Math.round(((totals[resolved] || 0) * parseFloat(mod.slice(1))) / 10) * 10;
+        return ml >= 1000 ? (ml / 1000).toFixed(1).replace('.', ',') + ' L' : ml + ' ml';
+      }
+      const g = mod === '.p' ? (portion[resolved] || 0) : (totals[resolved] || 0);
+      return fmtQty(pr, g, { noCooked: true, inline: true });
+    }));
 }
 function euro(v) { return v.toFixed(2).replace('.', ',') + ' €'; }
 
@@ -591,5 +660,5 @@ function recommendations(state) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }
