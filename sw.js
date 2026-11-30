@@ -1,5 +1,5 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v4.3.0';
+const VERSION = 'ma-seche-v4.4.0';
 const LIB_CACHE = 'ma-seche-lib';
 const TILE_CACHE = 'ma-seche-tiles-osm-v42'; // V4.2 : nouveau cache → l'ancien (tuiles grises « API key required ») est supprimé
 const IMG_CACHE = 'ma-seche-img';
@@ -56,6 +56,19 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== location.origin) return; // API Open Food Facts, itinéraires, altitudes : réseau direct
+  // V4.4 : la page (index.html) passe TOUJOURS d'abord par le réseau → les balises plein écran à jour
+  // sont celles qu'iOS lit quand tu ajoutes l'icône ; le cache ne sert qu'hors ligne.
+  if (e.request.mode === 'navigate' || /\/(index\.html)?$/.test(url.pathname)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      try {
+        const res = await Promise.race([fetch(e.request, { cache: 'no-store' }), new Promise((_, rej) => setTimeout(() => rej(new Error('lent')), 4000))]);
+        if (res && res.ok) { cache.put('./index.html', res.clone()); return res; }
+        throw new Error('HTTP');
+      } catch (x) { return (await cache.match('./index.html')) || (await cache.match(e.request, { ignoreSearch: true })) || Response.error(); }
+    })());
+    return;
+  }
   e.respondWith(caches.open(VERSION).then(async cache => {
     const cached = await cache.match(e.request, { ignoreSearch: true });
     const network = fetch(e.request).then(res => { if (res && res.ok) cache.put(e.request, res.clone()); return res; }).catch(() => null);

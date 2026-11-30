@@ -233,7 +233,7 @@ nav.tabs .dot-live { position: absolute; margin: -22px 0 0 22px; width: 8px; hei
 /* ---------- Feuille coulissante ---------- */
 .sheet { position: fixed; inset: 0; z-index: 50; }
 .sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,.38); animation: fadeIn .2s; }
-.sheet-card { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92vh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--sheet); border-radius: 18px 18px 0 0; padding: 8px 18px calc(22px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; animation: sheetIn .28s cubic-bezier(.2,.8,.2,1); }
+.sheet-card { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92vh; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--sheet); border-radius: 18px 18px 0 0; padding: 8px 18px calc(22px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; animation: sheetIn .28s cubic-bezier(.2,.8,.2,1); }
 .sheet-card .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--fill2); margin: 0 auto 10px; }
 .sheet-card h2 { margin: 4px 0 6px; font-size: 22px; letter-spacing: -.01em; }
 .sheet-close { position: sticky; top: 0; float: right; z-index: 2; }
@@ -704,7 +704,7 @@ svg.tthumb { width: 64px; height: 52px; } svg.tthumb polyline { fill: none; stro
 .trk-k b { color: var(--ink); }
 /* Carte plein écran */
 .mapfull { background: var(--bg); }
-.map-wrap { position: absolute; left: 0; right: 0; top: 0; bottom: calc(42vh - 24px); overflow: hidden; }
+.map-wrap { position: absolute; left: 0; right: 0; top: 0; bottom: calc(42vh - 24px); bottom: calc(42dvh - 24px); overflow: hidden; }
 .map-canvas { display: block; touch-action: none; }
 .map-attr { position: absolute; right: 8px; bottom: 30px; font-size: 10px; color: #444; background: rgba(255,255,255,.75); padding: 1px 6px; border-radius: 6px; pointer-events: none; }
 .map-top { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 10px); display: flex; gap: 10px; align-items: center; z-index: 2; }
@@ -715,7 +715,7 @@ svg.tthumb { width: 64px; height: 52px; } svg.tthumb polyline { fill: none; stro
 .map-zoom { position: absolute; right: 12px; top: calc(env(safe-area-inset-top) + 70px); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: var(--bg2); box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 2; }
 .map-zoom button { width: 46px; height: 46px; font-size: 22px; font-weight: 600; }
 .map-zoom button + button { border-top: 1px solid var(--line); }
-.map-panel { position: absolute; left: 0; right: 0; bottom: 0; height: 42vh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--sheet); border-radius: 28px 28px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px rgba(0,0,0,.12); z-index: 2; }
+.map-panel { position: absolute; left: 0; right: 0; bottom: 0; height: 42vh; height: 42dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--sheet); border-radius: 28px 28px 0 0; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px rgba(0,0,0,.12); z-index: 2; }
 .live4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
 .live4 b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .live4 span { font-size: 11px; color: var(--muted); font-weight: 600; }
@@ -767,7 +767,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 :root[data-theme="dark"] .sb-scrim { background: linear-gradient(to bottom, var(--bg) 55%, rgba(15,15,16,0)); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sb-scrim { background: linear-gradient(to bottom, var(--bg) 55%, rgba(15,15,16,0)); } }
 @media (display-mode: browser) { .sb-scrim { display: none; } }
-.sheet-card { max-height: calc(100vh - env(safe-area-inset-top) - 12px); max-height: calc(100dvh - env(safe-area-inset-top) - 12px); }
+.sheet-card { max-height: calc(100dvh - env(safe-area-inset-top) - 12px); max-height: calc(100dvh - env(safe-area-inset-top) - 12px); }
 .full { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 
 /* Navigation : barre / carte / panneau, sans chevauchement */
@@ -871,3 +871,51 @@ html.scrolled .sb-scrim { opacity: 1; }
 .lp-it b { display: block; font-size: 16px; } .lp-it small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .lp-ic { font-size: 22px; width: 30px; text-align: center; }
 .lp-it:active { background: var(--fill); }
+
+
+/* =====================================================================
+ * V4.4 — plein écran iOS (100dvh), journal façon Letterboxd, mise en place, illustrations 4:3
+ * ===================================================================== */
+html { height: -webkit-fill-available; min-height: 100%; min-height: 100dvh; background: #FAF7F2; background: var(--bg); overflow: visible; position: static; }
+body { min-height: 100vh; min-height: -webkit-fill-available; min-height: 100dvh; background: #FAF7F2; background: var(--bg); overflow: visible; position: static; }
+:root[data-theme="dark"], :root[data-theme="dark"] body { background: #0E0E0E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]), :root:not([data-theme="light"]) body { background: #0E0E0E; } }
+#app { min-height: 100vh; min-height: -webkit-fill-available; min-height: 100dvh; }
+.full, .sheet { height: 100vh; height: 100dvh; }
+
+/* + Logger */
+.log-btn { flex: 0 0 auto; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 800; background: var(--accent); color: #fff; white-space: nowrap; }
+.log-btn.sm { padding: 6px 11px; font-size: 13px; }
+.log-chip { flex: 0 0 auto; border-radius: 999px; padding: 6px 11px; font: inherit; font-size: 12.5px; font-weight: 800; background: var(--ok-soft); color: var(--ok); white-space: nowrap; }
+.log-chip.post { background: var(--fill2); color: var(--ink2); }
+.lp-it.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft) inset; }
+.stars { display: flex; gap: 6px; margin: 10px 0 4px; }
+.stars button { font-size: 32px; line-height: 1; color: var(--fill2); background: none; padding: 2px; }
+.stars button.on { color: #f5a623; }
+.heart { display: flex; flex-direction: column; align-items: center; font-size: 26px; background: var(--fill); border-radius: 16px; padding: 6px 12px; margin-left: 10px; }
+.heart small { font-size: 11px; font-weight: 700; color: var(--muted); }
+.heart.on { background: #ffe3e3; }
+.tag-btn { display: inline-block; margin: 4px 0; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 700; background: var(--fill); color: var(--ink2); }
+.tag-btn.on { background: var(--accent-soft); color: var(--accent-strong); }
+.jr { align-items: flex-start; }
+.jr-ph { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; flex: 0 0 auto; }
+.jr-ic { width: 54px; text-align: center; font-size: 22px; flex: 0 0 auto; }
+.jr-st { color: #f5a623; letter-spacing: 1px; }
+.jr-memo { color: var(--ink2); margin-top: 3px; }
+.day-tools .btn { font-size: 13.5px; }
+
+/* Mise en place */
+.mep { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; margin: 8px 0 12px; }
+.mep-h { font-weight: 800; font-size: 15px; display: flex; justify-content: space-between; }
+.mep-h span { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.mep-sub { font-size: 11.5px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin: 10px 0 4px; }
+.mep-it { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; font: inherit; font-size: 14px; color: inherit; background: none; padding: 6px 0; border-top: 1px solid var(--line); }
+.mep-it .box { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--fill2); margin-top: 1px; }
+.mep-it.on .box { background: var(--ok); border-color: var(--ok); box-shadow: inset 0 0 0 3px var(--bg2); }
+.mep-it.on > span:last-child { color: var(--muted); text-decoration: line-through; }
+.mep-it i { font-style: normal; color: var(--ink2); }
+
+/* Illustrations d'exercices : format horizontal 4:3, jamais rognées */
+.ex-own { width: 100%; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-radius: 16px; display: block; }
+.ticket .log-btn { background: #fff; color: var(--accent-strong, #c94a06); }
+.ticket .log-chip { background: rgba(255,255,255,.9); }

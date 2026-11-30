@@ -1,4 +1,4 @@
-/* Ma sèche — V4.3
+/* Ma sèche — V4.4
  * Onglets : Aujourd'hui · Repas · Courses · Sport · Réglages
  * Conserve toutes les fonctions des versions précédentes (SuperPlus, ruptures, stock, ±50 kcal, pause maintien,
  * sauvegarde 1 clic, badges vérifié/estimé, fiches produits, scanner, séance, mode cuisine…) et migre les données V1 → V3.
@@ -7,8 +7,8 @@
   'use strict';
 
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '4.3.0';
-  const APP_LABEL = 'V4.3';
+  const APP_VERSION = '4.4.0';
+  const APP_LABEL = 'V4.4';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -71,6 +71,7 @@
     // V4.2 : courses à pied, dates d'achat (anti-gaspillage)
     s.shop = s.shop || {}; s.bought = s.bought || {};
     s.week.have = s.week.have || {}; // V4.3 : « déjà au kot » cette semaine (frais compris)
+    s.fridge = s.fridge || []; s.favs = s.favs || {}; s.consumed = s.consumed || {}; // V4.4 : restes réels, favoris, produits consommés
     // V4.0 : nouveaux modules (pas, trajets, Mes aliments, ajouts aux repas)
     s.foods = s.foods && typeof s.foods === 'object' ? s.foods : {}; s.scanHist = Array.isArray(s.scanHist) ? s.scanHist : [];
     s.tracks = Array.isArray(s.tracks) ? s.tracks : []; s.addons = Array.isArray(s.addons) ? s.addons : []; s.permSubs = s.permSubs || {};
@@ -233,7 +234,7 @@
   function needsByDay() {
     const N = {};
     plan.days.forEach(d => d.meals.forEach(m => {
-      const dr = state.days && state.days[d.date]; if (dr && dr.eaten && dr.eaten[m.slot]) return;
+      const dr = state.days && state.days[d.date]; if (dr && ((dr.eaten && dr.eaten[m.slot]) || (dr.postponed && dr.postponed[m.slot]))) return;
       const cd = Math.max(0, m.slot === 'dej' ? d.idx - 1 : d.idx);
       m.items.forEach(it => { if (it.role === 'S' || !it.g) return; (N[it.id] = N[it.id] || [0, 0, 0, 0, 0, 0])[cd] += it.g / ((it.pr && it.pr.ed) || 1); });
     }));
@@ -389,12 +390,14 @@
   /* Ingrédients périssables d'un souper qui doivent être mangés aujourd'hui ou demain */
   function wasteRisk(tplId, dateOfMeal) {
     const tpl = DINNERS.find(d => d.id === tplId); if (!tpl) return [];
+    const rq = state.days[dateOfMeal]; if (rq && ((rq.log && rq.log.din) || (rq.postponed && rq.postponed.din))) return [];
     const today = todayISO(); const out = [];
     tpl.items.forEach(i => {
       const pr = CAT_INDEX[i.id]; if (!pr || shelfDays(pr) > 3) return;
       const eff = (userSubs(state)[i.id] && userSubs(state)[i.id].id) || (plan.autoSubs && plan.autoSubs[i.id] && plan.autoSubs[i.id].id) || i.id;
       const exp = expiryOf(eff); const d = daysBetween(today, exp);
-      if (d <= 1 && dateOfMeal >= today) out.push({ id: eff, n: CAT_INDEX[eff].n, d });
+      const used = state.consumed && state.consumed[eff] && state.consumed[eff] >= boughtDate(eff);
+      if (d <= 1 && dateOfMeal >= today && !used) out.push({ id: eff, n: CAT_INDEX[eff].n, d });
     });
     return out;
   }
@@ -411,7 +414,7 @@
    * ===================================================================== */
   function dayLeft(date, excludeSlot) {
     const type = dayTypeFor(date); const tg = dayTargets(state, type); const e = eatenMacros(date); const rec = dayRec(date); const pd = planDayFor(date);
-    const planned = pd ? pd.meals.filter(m => !rec.eaten[m.slot] && m.slot !== excludeSlot) : [];
+    const planned = pd ? pd.meals.filter(m => !rec.eaten[m.slot] && !(rec.postponed && rec.postponed[m.slot]) && m.slot !== excludeSlot) : [];
     const pk = planned.reduce((s, m) => s + m.mac.kcal, 0), pp = planned.reduce((s, m) => s + m.mac.p, 0);
     return { kcal: Math.round(tg.kcal - e.kcal - pk), p: Math.round(tg.p - e.p - pp), tg, e };
   }
@@ -582,12 +585,13 @@
       const date = el.dataset.date, slot = el.dataset.slot; const pd = planDayFor(date); const meal = pd && pd.meals.find(m => m.slot === slot); if (!meal) return;
       const rec = dayRec(date); const i = daysBetween(state.week.start, date); const key = DAY_KEYS[i];
       title = SLOT_NAMES[slot] + ' · ' + meal.tpl.n;
-      const pt = prepTimes(meal);
+      const pt = prepTimes(meal, date);
       items = (slot === 'din' && key ? lpItem('⇄', 'Changer ce plat', 'data-a="swap-open" data-k="' + key + '"', 'avec contrôle de péremption') :
         slot === 'dej' && i > 0 ? lpItem('⇄', 'Changer ce plat', 'data-a="swap-open" data-k="' + DAY_KEYS[i - 1] + '"', 'c\'est le reste du souper de la veille : on change ce souper') :
           lpItem('🍽', 'Changer : je mange autre chose', 'data-a="meal-skip" data-date="' + date + '" data-slot="' + slot + '"', 'avec contrôle de péremption')) +
         lpItem('📋', 'Détail des ingrédients & temps de prépa', 'data-a="mealsheet" data-date="' + date + '" data-slot="' + slot + '"', pt ? 'prépa ' + pt.prep + ' min · cuisson ' + pt.cook + ' min' : '') +
-        lpItem(rec.eaten[slot] ? '↩' : '✓', rec.eaten[slot] ? 'Annuler « mangé »' : 'Marquer comme mangé', 'data-a="eat" data-date="' + date + '" data-slot="' + slot + '" data-lpclose="1"');
+        lpItem(rec.eaten[slot] ? '✎' : '＋', rec.eaten[slot] ? 'Modifier le log' : 'Logger ce repas (mangé)', 'data-a="log-open" data-date="' + date + '" data-slot="' + slot + '"', 'préparation, quantité, note, favori') +
+        (date === todayISO() && unloggedToday().length ? lpItem('⏭', 'Reporter les repas non loggés à demain', 'data-a="postpone-day"', unloggedToday().length + ' repas · la suite du planning glisse d\'un jour') : '');
     } else if (kind === 'ex') {
       const i = +el.dataset.i; const ex = state.sport.plan[i]; if (!ex) return;
       const sheets = exerciseSheetData(ex).filter(x => !x.custom);
@@ -606,6 +610,188 @@
         lpItem('🔬', 'Détail des valeurs', 'data-a="extra-detail" data-i="' + i + '"');
     } else return;
     openSheet('<div class="lp-head"><span class="kicker">Actions rapides</span><h2>' + esc(title) + '</h2></div><div class="lp-list">' + items + '</div><button class="btn gray block mt" data-a="close">Fermer</button>', null);
+  }
+  /* =====================================================================
+   * V4.4 — MISE EN PLACE (ingrédients + état + ustensiles du kot), cochable
+   * ===================================================================== */
+  const MEP_STATE = {
+    pdt: 'épluchées, coupées', 'pdt-nicola': 'épluchées, coupées', 'hv-s': 'surgelés : au congélateur jusqu\'à leur tour', 'haricot-pr': 'équeutés', 'brocoli-s': 'surgelé : au congélateur jusqu\'à son tour', 'brocoli-f': 'en petits bouquets',
+    'epinard-s': 'surgelés : au congélateur jusqu\'à leur tour', 'pois-s': 'surgelés : au congélateur jusqu\'à leur tour', 'carotte-s': 'surgelées : au congélateur jusqu\'à leur tour', 'choufleur-s': 'surgelé',
+    courgette: 'lavée, en dés de 1,5 cm', poivron: 'lavé, épépiné, en lanières', aubergine: 'lavée, en dés', oignon: 'épluché, émincé', tomcerise: 'lavées',
+    'colin-s': 'surgelé (ne pas décongeler)', 'cabillaud-s': 'surgelé (ne pas décongeler)', 'cabillaud-s675': 'surgelé (ne pas décongeler)', 'pangasius-s': 'surgelé (ne pas décongeler)', 'crevettes-s': 'surgelées, à décongeler 3 min sous l\'eau froide',
+    'poulet-filet': 'au frigo jusqu\'à la cuisson', 'poulet-aig': 'au frigo jusqu\'à la cuisson', 'poulet-cubes': 'au frigo jusqu\'à la cuisson', 'poulet-cuisse': 'au frigo jusqu\'à la cuisson', dinde: 'au frigo jusqu\'à la cuisson',
+    sardines: 'égouttées (servies froides)', 'sardines-dlz': 'égouttées (servies froides)', maquereau: 'boîte ouverte (servi à température ambiante)', 'maquereau-nat': 'égoutté (servi froid)', 'thon-nat': 'égoutté (servi froid)',
+    tofu: 'égoutté, pressé, en cubes', 'tofu-lam': 'en cubes', tempeh: 'en tranches', basmati: 'pesé, rincé 3 fois', jasmin: 'pesé, rincé', 'couscous-perle': 'pesé', spaghetti: 'pesées', pipe: 'pesées', 'penne-compl': 'pesées', polenta: 'pesée',
+    'lent-corail': 'pesées, rincées', 'lent-rouges-bio': 'pesées, rincées', 'lent-vertes': 'pesées, rincées', 'fb-sl': 'pesé, au frigo', 'skyr-sl': 'pesé', 'lait-sl': 'mesuré', citron: 'coupé en deux', moutarde: 'pesée',
+    oeufs6: 'au frigo', oeufs10: 'au frigo', oeufs12: 'au frigo', avoine: 'pesés', 'avoine-bio': 'pesés', 'framboise-s': 'surgelées', banane: 'épluchée', pomme: 'lavée', pulpe: 'boîte ouverte', 'tomates-cubes': 'boîte ouverte', 'huile-ev': 'à portée de main'
+  };
+  function mepHTML(meal, date, batch) {
+    const tpl = meal.tpl; const rec = state.days[date]; const chk = (rec && rec.mep && rec.mep[meal.slot]) || {};
+    const qty = batch ? (meal.cookTotals || {}) : {};
+    const ing = meal.items.map((it, i) => {
+      const k = 'i' + i;
+      const q = it.role === 'S' ? (it.txt || '') : fmtQty(it.pr, qty[it.id] || it.g, { noCooked: true });
+      const st = (tpl.mep && tpl.mep[it.id]) || MEP_STATE[it.id] || (it.label || '');
+      return '<button class="mep-it ' + (chk[k] ? 'on' : '') + '" data-a="mep-chk" data-date="' + date + '" data-slot="' + meal.slot + '" data-k="' + k + '"><span class="box"></span><span><b>' + esc(q) + '</b> ' + esc(it.pr.n.replace(/^Delhaize\s+/i, '')) + (st ? ' <i>— ' + esc(st) + '</i>' : '') + '</span></button>';
+    }).join('');
+    const tools = (tpl.tools || []).map((t, i) => { const k = 't' + i; return '<button class="mep-it ' + (chk[k] ? 'on' : '') + '" data-a="mep-chk" data-date="' + date + '" data-slot="' + meal.slot + '" data-k="' + k + '"><span class="box"></span><span>' + esc(t) + '</span></button>'; }).join('');
+    const n = meal.items.length + (tpl.tools || []).length, done = Object.keys(chk).filter(k => chk[k]).length;
+    return '<div class="mep"><div class="mep-h">🧺 Mise en place (avant de commencer) <span>' + done + '/' + n + '</span></div>' +
+      '<div class="mep-sub">Ingrédients prêts et leur état</div>' + ing +
+      (tools ? '<div class="mep-sub">Ustensiles à sortir et laver · 2 taques électriques, bouilloire, pas de couvercle</div>' + tools : '') + '</div>';
+  }
+
+  /* =====================================================================
+   * V4.4 — « + Logger » façon Letterboxd : mode de préparation, quantité, heure, note, ❤️, mémo, photo
+   * ===================================================================== */
+  function logBtn(date, slot, small) {
+    const r = state.days[date]; const lg = r && r.log && r.log[slot];
+    if (r && r.postponed && r.postponed[slot]) return '<span class="log-chip post">⏭ demain</span>';
+    if (r && r.skip && r.skip[slot]) return '<button class="log-chip done" data-a="eat" data-date="' + date + '" data-slot="' + slot + '">🍽 hors-plan</button>';
+    if (lg) return '<button class="log-chip done" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">✓ ' + (lg.stars ? '★'.repeat(lg.stars) : 'Loggé') + (lg.fav ? ' ❤️' : '') + (lg.pct && lg.pct !== 100 ? ' · ' + lg.pct + ' %' : '') + '</button>';
+    if (r && r.eaten && r.eaten[slot]) return '<button class="log-chip done" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">✓ Mangé</button>';
+    return '<button class="log-btn' + (small ? ' sm' : '') + '" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">+ Logger</button>';
+  }
+  const LOG_MODES = { fresh: 'Cuisiné à l\'instant (1 portion)', batch: 'Cuisiné en double (×2 — batch cooking)', reheat: 'Réchauffé depuis le frigo' };
+  function openLog(date, slot) {
+    const pd = planDayFor(date); const meal = pd && pd.meals.find(m => m.slot === slot); if (!meal) return;
+    const r = dayRec(date); const prev = r.log && r.log[slot];
+    const lo = leftoverFor(date, slot) || (prev && prev.mode === 'reheat' ? (state.fridge || []).find(f => f.id === prev.lo) : null);
+    const bt = batchTarget(meal, date);
+    let L = state.ui._log;
+    if (!L || L.date !== date || L.slot !== slot) {
+      const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+      L = state.ui._log = prev ? Object.assign({ date, slot }, prev) : { date, slot, mode: lo ? 'reheat' : (isBatch(date, meal) && bt ? 'batch' : 'fresh'), pct: 100, at: (mealTimeFor(date, slot) != null && date !== todayISO()) ? mealTimeFor(date, slot) : nowM, stars: 0, fav: !!state.favs[meal.tpl.id], memo: '' };
+    }
+    const modes = ['fresh'].concat(bt || L.mode === 'batch' ? ['batch'] : []).concat(lo ? ['reheat'] : []);
+    const f = (L.pct || 100) / 100;
+    let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><div class="kicker">' + esc(SLOT_NAMES[slot]) + ' · ' + esc(fmtDayDate(date)) + '</div><h2>' + esc(mealTitle(meal)) + '</h2>' +
+      '<div class="sec-title"><b>1. Préparation</b></div><div class="lp-list">' + modes.map(m => '<button class="lp-it ' + (L.mode === m ? 'sel' : '') + '" data-a="log-set" data-k="mode" data-v="' + m + '"><span class="lp-ic">' + (m === 'fresh' ? '🍳' : m === 'batch' ? '🍳×2' : '📦') + '</span><span class="grow"><b>' + LOG_MODES[m] + '</b>' +
+        (m === 'batch' && bt ? '<small>Crée un vrai reste au frigo pour le ' + esc(SLOT_NAMES[bt.slot].toLowerCase()) + ' de ' + esc(fmtDayDate(bt.date).toLowerCase()) + ' (« 5 min de réchauffage »)</small>' : m === 'reheat' && lo ? '<small>Reste cuisiné ' + esc(fmtDayDate(lo.from.date).toLowerCase()) + '</small>' : '<small>Les ingrédients sont déduits de ton stock</small>') + '</span>' + (L.mode === m ? '<span class="okc">✓</span>' : '') + '</button>').join('') + '</div>' +
+      '<div class="sec-title"><b>2. Quantité mangée</b><span>' + r0(meal.mac.kcal * f) + ' kcal · P ' + r0(meal.mac.p * f) + ' g</span></div><div class="seg">' + [100, 75, 50].map(v => '<button class="' + (L.pct === v ? 'on' : '') + '" data-a="log-set" data-k="pct" data-v="' + v + '">' + v + ' %</button>').join('') +
+      '<button class="' + ([100, 75, 50].indexOf(L.pct) < 0 ? 'on' : '') + '" data-a="log-pct-custom">' + ([100, 75, 50].indexOf(L.pct) < 0 ? L.pct + ' %' : 'Autre…') + '</button></div>' +
+      '<div class="sec-title"><b>3. Heure, note & favori</b></div><div class="row"><label class="f grow" style="margin:0"><span>Heure du repas</span><input type="time" id="log-at" value="' + hm(L.at).replace('h', ':') + '" data-c="log-at"></label>' +
+      '<button class="heart ' + (L.fav ? 'on' : '') + '" data-a="log-set" data-k="fav" data-v="' + (L.fav ? 0 : 1) + '" aria-label="Favori">' + (L.fav ? '❤️' : '🤍') + '<small>Favori</small></button></div>' +
+      '<div class="stars">' + [1, 2, 3, 4, 5].map(n => '<button class="' + (n <= L.stars ? 'on' : '') + '" data-a="log-set" data-k="stars" data-v="' + (L.stars === n ? 0 : n) + '" aria-label="' + n + ' étoile' + (n > 1 ? 's' : '') + '">★</button>').join('') + '</div>' +
+      '<label class="f"><span>Mémo cuisine</span><textarea id="log-memo" rows="2" data-c="log-memo" placeholder="Ex. : cuire les pommes de terre 15 min avant les haricots">' + esc(L.memo || '') + '</textarea></label>' +
+      '<label class="btn gray block" style="position:relative">' + (L.photoTmp || (prev && prev.photo) ? '📷 Photo ajoutée ✓ (changer)' : '📷 Ajouter une photo (facultatif)') + '<input type="file" accept="image/*" data-c="log-photo" style="position:absolute;inset:0;opacity:0"></label>' +
+      '<div class="xs muted mt">Valider déduit les ingrédients de ton stock (fin des alertes de péremption sur ces produits) et ajoute le repas à ton journal.</div>' +
+      '<button class="btn orange block mt" data-a="log-save">' + (prev ? 'Mettre à jour le log' : '✓ Valider le log') + '</button>' +
+      (prev || r.eaten[slot] ? '<button class="btn gray block" data-a="log-del" data-date="' + date + '" data-slot="' + slot + '">Annuler ce log</button>' : '');
+    openSheet(h, 'log');
+  }
+  NAMED_SHEETS.log = () => { const L = state.ui._log; if (L) openLog(L.date, L.slot); };
+  function unlog(date, slot) {
+    const r = dayRec(date); const lg = r.log && r.log[slot];
+    if (lg) {
+      if (lg.mode === 'reheat') { const lo = (state.fridge || []).find(f => f.id === lg.lo); if (lo) lo.used = false; }
+      else {
+        applyInventory(date, slot, -1);
+        // reste pas encore mangé → il disparaît et ses ingrédients reviennent ; déjà mangé → on le garde (le dîner reste loggé)
+        if (lg.mode === 'batch' && lg.lo) { const lo = state.fridge.find(f => f.id === lg.lo); if (lo && !lo.used) { applyInventory(lo.for.date, lo.for.slot, -1); state.fridge = state.fridge.filter(f => f !== lo); } }
+      }
+      delete r.log[slot];
+    } else if (r.eaten[slot]) applyInventory(date, slot, -1);
+    r.eaten[slot] = false;
+  }
+  async function saveLog() {
+    const L = state.ui._log; if (!L) return;
+    const { date, slot } = L; const pd = planDayFor(date); const meal = pd && pd.meals.find(m => m.slot === slot); if (!meal) return;
+    const r = dayRec(date);
+    if ((r.log && r.log[slot]) || r.eaten[slot]) unlog(date, slot);
+    r.log = r.log || {};
+    const f = (L.pct || 100) / 100;
+    const entry = { mode: L.mode, pct: L.pct || 100, at: L.at, stars: L.stars || 0, fav: !!L.fav, memo: (L.memo || '').trim(), tpl: meal.tpl.id, name: mealTitle(meal), kcal: Math.round(meal.mac.kcal * f), p: Math.round(meal.mac.p * f), ts: Date.now() };
+    if (L.mode === 'reheat') { const lo = leftoverFor(date, slot); if (lo) { lo.used = true; entry.lo = lo.id; } }
+    else {
+      applyInventory(date, slot, 1);
+      const bt = L.mode === 'batch' && batchTarget(meal, date);
+      if (bt) {
+        const lo = { id: 'lo-' + Date.now(), tpl: meal.tpl.id, name: mealTitle(meal), from: { date, slot }, for: bt, at: Date.now(), used: false };
+        state.fridge.push(lo); entry.lo = lo.id; applyInventory(bt.date, bt.slot, 1);
+      }
+    }
+    if (L.photoTmp) { try { await PhotoDB.put('log-' + date + '-' + slot, L.photoTmp); if (PHOTO_URLS['log-' + date + '-' + slot]) URL.revokeObjectURL(PHOTO_URLS['log-' + date + '-' + slot]); PHOTO_URLS['log-' + date + '-' + slot] = URL.createObjectURL(L.photoTmp); entry.photo = true; } catch (e) { } }
+    else if (L.photo) entry.photo = true;
+    r.log[slot] = entry; r.eaten[slot] = true;
+    if (r.skip) delete r.skip[slot]; if (r.postponed) delete r.postponed[slot];
+    if (L.fav) state.favs[meal.tpl.id] = true; else delete state.favs[meal.tpl.id];
+    state.fridge = (state.fridge || []).filter(x => !x.used || daysBetween(x.for.date, todayISO()) < 14);
+    state.ui._log = null; save(true); closeSheet(); render(); Haptic.tap();
+    toast('✓ ' + SLOT_NAMES[slot] + ' loggé' + (entry.lo && L.mode === 'batch' ? ' · reste prêt au frigo pour demain' : '') + (entry.pct !== 100 ? ' (' + entry.pct + ' %)' : ''));
+  }
+
+  /* ---------- Journal des repas ---------- */
+  function openJournal() {
+    const days = Object.keys(state.days).filter(d => state.days[d].log && Object.keys(state.days[d].log).length).sort().reverse();
+    const favs = Object.keys(state.favs).filter(k => state.favs[k]).map(k => DINNERS.find(d => d.id === k) || BREAKFASTS.find(d => d.id === k) || SNACKS.find(d => d.id === k)).filter(Boolean);
+    let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>📖 Journal des repas</h2>';
+    if (favs.length) h += '<div class="sec-title"><b>❤️ Mes favoris</b><span>privilégiés dans les prochains plannings</span></div><div class="chips">' + favs.map(t => '<span class="chip on">' + esc(t.n.split(',')[0]) + '</span>').join('') + '</div>';
+    if (!days.length) h += '<div class="card small muted">Aucun repas loggé pour l\'instant. Touche « + Logger » sur un repas.</div>';
+    days.slice(0, 60).forEach(d => {
+      const lg = state.days[d].log;
+      h += '<div class="sec-title"><b>' + esc(fmtDayDate(d)) + '</b></div><div class="group">' + ['pdj', 'dej', 'col', 'din'].filter(sl => lg[sl]).map(sl => {
+        const e = lg[sl]; const ph = PHOTO_URLS['log-' + d + '-' + sl];
+        return '<div class="cell jr">' + (ph ? '<img class="jr-ph" src="' + ph + '" alt="">' : '<span class="jr-ic">' + (e.mode === 'batch' ? '🍳×2' : e.mode === 'reheat' ? '📦' : '🍳') + '</span>') +
+          '<div class="grow"><div class="t small">' + esc(SLOT_NAMES[sl]) + ' · ' + esc(e.name || '') + (e.fav ? ' ❤️' : '') + '</div><div class="s">' + hm(e.at) + ' · ' + esc(LOG_MODES[e.mode] || '') + (e.pct !== 100 ? ' · ' + e.pct + ' %' : '') + ' · ' + fmtInt(e.kcal || 0) + ' kcal' + (e.stars ? ' · <span class="jr-st">' + '★'.repeat(e.stars) + '</span>' : '') + '</div>' +
+          (e.memo ? '<div class="xs jr-memo">📝 ' + esc(e.memo) + '</div>' : '') + '</div></div>';
+      }).join('') + '</div>';
+    });
+    openSheet(h, 'journal');
+  }
+  NAMED_SHEETS.journal = openJournal;
+
+  /* =====================================================================
+   * V4.4 — « ⏭ Reporter les repas non loggés à demain (+1 jour) »
+   * Les soupers suivants glissent d'un jour ; un souper « placard » de fin de semaine est absorbé
+   * → les jours de courses (lundi / jeudi) ne bougent pas.
+   * ===================================================================== */
+  function unloggedToday() {
+    const date = todayISO(); const pd = planDayFor(date); if (!pd) return [];
+    const r = dayRec(date);
+    return pd.meals.filter(m => !r.eaten[m.slot] && !(r.postponed && r.postponed[m.slot])).map(m => m.slot);
+  }
+  function postponeDay() {
+    const date = todayISO(); const i = daysBetween(state.week.start, date); const r = dayRec(date);
+    const open = unloggedToday();
+    if (!open.length) { toast('Tous les repas du jour sont déjà loggés ✓'); return; }
+    const D = state.week.dinners.slice(); const n = D.length;
+    const dinOpen = open.indexOf('din') >= 0 && i >= 0 && i < n; const dejOpen = open.indexOf('dej') >= 0;
+    let moved = '';
+    if (dinOpen) {
+      const insert = dejOpen && i > 0 ? D[i - 1] : D[i];
+      const nd = D.slice(0, i).concat([insert], D.slice(i));
+      // souper absorbé : d'abord un souper « placard » après demain ; sinon celui qui contient le moins de frais
+      let k = -1; for (let j = nd.length - 1; j > i + 1; j--) { const t = DINNERS.find(x => x.id === nd[j]); if (t && stockDinner(t)) { k = j; break; } }
+      if (k < 0) {
+        const fresh = id => { const t = DINNERS.find(x => x.id === id); return t ? t.items.reduce((a, it) => { const pr = CAT_INDEX[it.id]; return a + (pr && shelfDays(pr) < 14 ? (it.g || 0) : 0); }, 0) : 999; };
+        let best = Infinity; for (let j = nd.length - 1; j > i + 1; j--) { const f = fresh(nd[j]); if (f < best) { best = f; k = j; } }
+        if (k < 0) k = nd.length - 1;
+      }
+      const dropped = nd.splice(k, 1)[0];
+      state.week.dinners = nd;
+      const dt = DINNERS.find(x => x.id === dropped);
+      const fr = dt ? dt.items.map(it => CAT_INDEX[it.id]).filter(pr => pr && shelfDays(pr) <= 3) : [];
+      moved = dt ? ' · « ' + dt.n.split(',')[0] + ' » sort de la semaine' + (stockDinner(dt) ? ' (placard : rien ne se perd)' : fr.length ? ' — congèle ' + fr.map(pr => pr.n.replace(/^Delhaize\s+/i, '')).join(', ') + ' si tu l\'as déjà acheté' : '') : '';
+    }
+    r.postponed = r.postponed || {}; open.forEach(sl => { r.postponed[sl] = true; });
+    if (state.fridge) state.fridge.forEach(f => { if (!f.used && f.for.date === date) f.for.date = addDays(date, 1); }); // un reste du jour reste valable demain
+    plan = buildWeek(state);
+    save(true); closeSheet(); render(); Haptic.tap();
+    toast('⏭ ' + open.length + ' repas reporté' + (open.length > 1 ? 's' : '') + ' à demain' + moved);
+  }
+
+  /* ---------- Favoris : privilégiés à la création de la semaine suivante ---------- */
+  function avgStars(tplId) { const a = []; Object.keys(state.days).forEach(d => { const lg = state.days[d].log; if (lg) Object.keys(lg).forEach(sl => { if (lg[sl].tpl === tplId && lg[sl].stars) a.push(lg[sl].stars); }); }); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : 3; }
+  function favBoost(dinners) {
+    const favs = Object.keys(state.favs).filter(k => state.favs[k] && DINNERS.find(d => d.id === k) && dinners.indexOf(k) < 0).sort((a, b) => avgStars(b) - avgStars(a));
+    let D = dinners.slice(), n = 0;
+    favs.forEach(fid => {
+      if (n >= 2) return;
+      const cand = D.map((id, i) => ({ id, i })).filter(x => x.i >= 1 && !state.favs[x.id]).sort((a, b) => avgStars(a.id) - avgStars(b.id));
+      for (const c of cand) { const T = D.slice(); T[c.i] = fid; if (dinnersValid(T)) { D = T; n++; break; } }
+    });
+    return D;
   }
   function doOutAdd(items, label, slot) {
     const T = OutParse.total(items); const r = dayRec(todayISO());
@@ -675,7 +861,12 @@
     let m = { kcal: 0, p: 0, c: 0, f: 0 };
     if (rec && rec.extras) rec.extras.forEach(x => { m.kcal += x.kcal || 0; m.p += x.p || 0; m.c += x.c || 0; m.f += x.f || 0; });
     if (!pd || !rec) return m;
-    pd.meals.forEach(meal => { if (rec.eaten && rec.eaten[meal.slot] && !(rec.skip && rec.skip[meal.slot])) { m.kcal += meal.mac.kcal; m.p += meal.mac.p; m.c += meal.mac.c; m.f += meal.mac.f; } });
+    pd.meals.forEach(meal => {
+      if (rec.eaten && rec.eaten[meal.slot] && !(rec.skip && rec.skip[meal.slot])) {
+        const lg = rec.log && rec.log[meal.slot]; const f = lg && lg.pct != null ? lg.pct / 100 : 1; // V4.4 : quantité réellement mangée
+        m.kcal += meal.mac.kcal * f; m.p += meal.mac.p * f; m.c += meal.mac.c * f; m.f += meal.mac.f * f;
+      }
+    });
     return m;
   }
   function isWeekendSouple(dateISO) {
@@ -691,6 +882,8 @@
     const meal = pd.meals.find(m => m.slot === slot); if (!meal) return;
     meal.items.forEach(it => {
       if (it.role === 'S' || !it.g) return;
+      if (sign > 0 && shelfDays(it.pr) <= 7) state.consumed[it.id] = todayISO(); // V4.4 : cuisiné → plus d'alerte de péremption
+      else if (sign < 0 && state.consumed[it.id] === todayISO()) delete state.consumed[it.id];
       const inv = state.inventory[it.id]; if (!inv) return;
       inv.g = Math.max(0, inv.g - sign * it.g / (it.pr.ed || 1)); inv.date = todayISO();
     });
@@ -731,7 +924,7 @@
   }
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
-    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><ul><li>📱 Vrai plein écran sous la Dynamic Island (voir la note dans Réglages).</li><li>🛒 Plus de saut en haut de page : coche, « 📦 J\'en ai » et retour « À acheter » en 1 toucher. « Magasin ON » expliqué.</li><li>🚫 Rupture en rayon : 2–3 remplaçants prêts par aliment ; seule la ligne et ses étapes de cuisson changent.</li><li>✋ Appui long (+ vibration) sur un article, un repas, un exercice ou un aliment : actions rapides.</li></ul><div class="small">Toutes tes données sont conservées.</div>' +
+    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><ul><li>＋ Logger façon Letterboxd : préparation (×1, ×2 batch, réchauffé), quantité mangée, heure, ★, ❤️, mémo, photo · Journal des repas.</li><li>🍳 Plus de faux restes : le dîner de midi se cuisine de zéro, sauf si tu as loggé « cuisiné en double ».</li><li>⏭ Reporter les repas non loggés à demain (jours de courses inchangés).</li><li>🧺 Mise en place (ingrédients + ustensiles du kot), bouilloire, assiette plate au lieu du couvercle, pommes de terre avant les surgelés, poisson en boîte servi froid à côté.</li><li>📱 Plein écran : page toujours rechargée depuis le réseau (voir la note dans Réglages).</li></ul><div class="small">Toutes tes données sont conservées.</div>' +
       (state.flags.weekOptimized ? '<div class="small">Ta semaine sport est réglée sur lundi, mercredi, vendredi + grosse marche le samedi (modifiable dans Sport).</div>' : '') +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
@@ -826,7 +1019,7 @@
           title = '<a data-a="mealsheet" data-date="' + date + '" data-slot="' + it.slot + '">' + esc(it.title) + ' · ' + esc(meal.tpl.n) + '</a>';
           const pi = prepInfo(meal, date);
           sub = (meal.estimated ? '≈ ' : '') + r0(meal.mac.kcal) + ' kcal · P ' + r0(meal.mac.p) + ' g' + (pi && pi.total > 8 ? ' · 🍳 commencer ' + hm(pi.start) : '');
-          right = '<button class="check ' + (done ? 'on' : '') + '" data-a="eat" data-date="' + date + '" data-slot="' + it.slot + '" aria-label="Mangé"></button>';
+          right = logBtn(date, it.slot, true);
         }
       } else if (it.kind === 'sport') {
         right = state.sport.active ? '<button class="btn sm" data-a="session-open">Reprendre</button>' : '<button class="btn sm" data-a="session-start">Démarrer</button>';
@@ -838,6 +1031,7 @@
       h += '<div class="' + cls + '"><div class="time">' + hm(it.t) + '</div><div class="dot">' + it.icon + '</div><div class="body"><div class="t">' + title + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>' + right + '</div>';
     });
     if (nPast && showPast) h += '<button class="past-toggle" data-a="showpast">Masquer les étapes passées</button>';
+    h += '<div class="row mt day-tools">' + (unloggedToday().length ? '<button class="btn sm tint grow" data-a="postpone-day">⏭ Reporter les repas non loggés à demain</button>' : '') + '<button class="btn sm gray' + (unloggedToday().length ? '' : ' grow') + '" data-a="journal-open">📖 Journal des repas</button></div>';
     h += '</div>';
     return h + '</main>';
   }
@@ -856,7 +1050,7 @@
       '<div class="t-sub">' + esc(next.title) + (meal ? ' · ' + (meal.estimated ? '≈ ' : '') + r0(meal.mac.kcal) + ' kcal · P ' + r0(meal.mac.p) + ' g' : '') + '</div>' +
       (meal ? (() => { const p = prepInfo(meal, date); return p ? '<div class="t-prep">🍳 Commencer à <b>' + hm(p.start) + '</b> (' + p.total + ' min avec marge)' + (state.prep && state.prep.date === date && state.prep.slot === next.slot ? '' : ' <button class="mini-pill" data-a="prep-start" data-date="' + date + '" data-slot="' + next.slot + '">▶ Lancer la prépa</button>') + '</div>' : ''; })() : '') +
       '<div class="t-cut"></div><div class="t-bot"><div class="t-count"><b data-until="' + at.getTime() + '">' + (late ? 'maintenant' : untilTxt(at.getTime() - Date.now())) + '</b><span>' + (late ? 'c\'est l\'heure' : 'avant le repas') + '</span></div>' +
-      (meal ? '<button class="check ' + (rec.eaten[next.slot] ? 'on' : '') + '" data-a="eat" data-date="' + date + '" data-slot="' + next.slot + '" aria-label="Mangé"></button>' : '') +
+      (meal ? logBtn(date, next.slot, true) : '') +
       (meal ? '<button class="grab-pill" data-a="mealsheet" data-date="' + date + '" data-slot="' + next.slot + '">J\'y vais <i>↗</i></button>' : '') + '</div></div>';
   }
   function untilTxt(ms) {
@@ -982,6 +1176,7 @@
       pbar('k', 'Calories prévues', m.kcal, st.kcal, 'kcal') +
       '<div class="macro-line">Protéines <b>' + r0(m.p) + '</b>/' + r0(st.p) + ' g · Glucides <b>' + r0(m.c) + '</b> g · Lipides <b>' + r0(m.f) + '</b> g</div>';
     if (day.partial) h += '<div class="xs muted mt">' + (key === 'dim' ? 'Dimanche : seul le souper fait partie de ta semaine.' : 'Vendredi : déjeuner et dîner, puis week-end souple.') + '</div>';
+    h += '<div class="row mt">' + (day.date === today && unloggedToday().length ? '<button class="btn sm tint grow" data-a="postpone-day">⏭ Reporter les repas non loggés à demain</button>' : '') + '<button class="btn sm gray' + (day.date === today && unloggedToday().length ? '' : ' grow') + '" data-a="journal-open">📖 Journal</button></div>';
     h += '</div>';
     if (state.week.force && Object.keys(state.week.force).length) {
       h += '<div class="banner info"><span style="font-size:22px">🥡</span><div class="grow small"><b>Restes à finir</b>' + Object.keys(state.week.force).map(k => DAY_NAMES[k] + ' soir : ' + Object.keys(state.week.force[k]).map(id => esc(getProduct(id, state).n) + ' ' + state.week.force[k][id] + ' g').join(', ')).join(' · ') + '</div><button class="btn sm gray" data-a="force-clear">Retirer</button></div>';
@@ -1015,10 +1210,20 @@
     if (Math.abs(pct - 50) <= 4) return '2 parts égales (même quantité dans l\'assiette et dans la boîte)';
     return 'environ ' + pct + ' % pour ce soir (' + (pct > 50 ? 'un peu plus' : 'un peu moins') + ' de la moitié) et le reste, ' + (100 - pct) + ' %, dans la boîte pour demain';
   }
-  function mealSteps(meal, mode) {
+  function mealSteps(meal, mode, date) {
     // V4.3 : seules les étapes de l'aliment remplacé (rupture / choix perso) sont réécrites
     const pairs = meal.items.filter(i => i.replaced && (i.lockSub || state.week.subs[i.replaced])).map(i => ({ from: i.replaced, to: i.id }));
-    return adaptSteps(mealStepsRaw(meal, mode), pairs);
+    return canFishRules(adaptSteps(mealStepsRaw(meal, mode, date), pairs), meal);
+  }
+  /* V4.4 : poisson en boîte → jamais de sel dans l'eau de cuisson (il est déjà salé) */
+  function isCanFish(pr) { return !!pr && (['sardines', 'poisson-gras-conserve', 'thon'].indexOf(pr.g) >= 0 || (COOK_PROFILES[pr.id] && COOK_PROFILES[pr.id].fam === 'can')); }
+  function canFishRules(steps, meal) {
+    if (!meal.items.some(i => isCanFish(i.pr))) return steps;
+    return steps.map(st => {
+      if (!/eau/.test(st) || !/de sel/.test(st) || /Pas de sel/.test(st)) return st;
+      const out = st.replace(/ \+ (?:1 c\. à café rase|1 pincée|2 pincées) de sel/g, '');
+      return out === st ? st : out.replace(/\.$/, '') + '. Pas de sel : le poisson en boîte est déjà salé.';
+    });
   }
   /* V4.3 : le nom du plat suit le remplaçant (ex. « Crevettes tomate-paprika… ») */
   function mealTitle(meal) {
@@ -1029,12 +1234,29 @@
     });
     return n;
   }
-  function mealStepsRaw(meal, mode) {
+  function mealStepsRaw(meal, mode, date) {
     const tpl = meal.tpl; const portion = Object.fromEntries(meal.items.map(i => [i.id, i.g || 0]));
     if (mode === 'reheat') return fillSteps(tpl.reheat || [tpl.leftover || 'Réchauffe jusqu\'à ce que ce soit brûlant au centre.'], portion, portion, state);
-    if (meal.slot === 'din') return fillSteps(tpl.steps, meal.cookTotals || portion, portion, state, { part: partText(meal) });
-    return fillSteps(tpl.steps, portion, portion, state);
+    // V4.4 : par défaut, cuisson complète de zéro pour 1 portion ; ×2 seulement si tu choisis « Cuisiner en double »
+    const batch = isBatch(date, meal);
+    const st = fillSteps(tpl.steps, batch ? (meal.cookTotals || portion) : portion, portion, state, { part: partText(meal) });
+    return batch ? st : servingOnly(st);
   }
+  function servingOnly(steps) {
+    const i = steps.findIndex(x => /^## Partage/.test(x)); if (i < 0) return steps;
+    const out = steps.slice(0, i);
+    if (!out.some(x => /^## Service/.test(x))) out.push('## Service', 'Sers dans l\'assiette et mange chaud.');
+    return out;
+  }
+  /* ---------- V4.4 : restes réels, cuisson en double ---------- */
+  function leftoverFor(date, slot) { return (state.fridge || []).find(f => !f.used && f.for && f.for.date === date && f.for.slot === slot) || null; }
+  function batchTarget(meal, date) {
+    if (meal.slot !== 'din' || !meal.nextLunch) return null;
+    const d = plan.days.find(x => x.key === meal.nextLunch.day); if (!d) return null;
+    const r = state.days[d.date]; if (r && r.eaten && r.eaten.dej) return null;
+    return { date: d.date, slot: 'dej' };
+  }
+  function isBatch(date, meal) { if (!date || meal.slot !== 'din' || !meal.nextLunch) return false; const r = state.days[date]; return !!(r && r.batch && r.batch.din); }
   function stepsHTML(steps) {
     let n = 0;
     return '<div class="steps2">' + steps.map(s => s.indexOf('## ') === 0 ? '<div class="st-h">' + esc(s.slice(3)) + '</div>' :
@@ -1046,24 +1268,29 @@
     const rec = state.days[day.date]; const eaten = rec && rec.eaten && rec.eaten[meal.slot];
     let h = '<div class="card meal" data-lp="meal" data-date="' + day.date + '" data-slot="' + meal.slot + '"><div class="meal-head"><div class="grow"><div class="slot">' + SLOT_NAMES[meal.slot] + '</div><div class="title">' + esc(mealTitle(meal)) + '</div>' +
       '<div class="mline">' + (meal.estimated ? '≈ ' : '') + r0(m.kcal) + ' kcal · P ' + r0(m.p) + ' · G ' + r0(m.c) + ' · L ' + r0(m.f) + (tpl.time && meal.slot !== 'dej' ? ' · ⏱ ' + esc(tpl.time) : '') + '</div></div>' +
-      '<button class="check ' + (eaten ? 'on' : '') + '" data-a="eat" data-date="' + day.date + '" data-slot="' + meal.slot + '" aria-label="Mangé"></button></div>';
-    if (meal.slot === 'din' && meal.nextLunch) h += '<span class="tag cook">🍳 2 portions : la 2e = dîner de ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + '</span>';
-    if (meal.slot === 'dej') h += '<span class="tag box">📦 Restes du souper d\'hier</span>';
+      logBtn(day.date, meal.slot) + '</div>';
+    if (rec && rec.postponed && rec.postponed[meal.slot]) h += '<span class="tag box">⏭ Reporté à demain</span>';
+    if (meal.slot === 'din' && meal.nextLunch && !eaten) { const bt = isBatch(day.date, meal); h += '<button class="tag-btn ' + (bt ? 'on' : '') + '" data-a="batch-tog" data-date="' + day.date + '">' + (bt ? '🍳 ×2 prévu : la 2e portion = dîner de ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + ' ✓' : '🍳 Cuisiner en double (×2) pour ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + ' midi ?') + '</button>'; }
+    if (meal.slot === 'dej') { const lo = leftoverFor(day.date, 'dej'); h += lo ? '<span class="tag box">📦 Reste prêt au frigo (cuisiné ×2 ' + esc(fmtDayDate(lo.from.date).toLowerCase()) + ')</span>' : '<span class="tag cook">🍳 À cuisiner (pas de reste loggé)</span>'; }
     h += prepLine(meal, day.date);
     h += '<div class="ing">' + meal.items.map(it => itemCell(it)).join('') + '</div>';
     if (meal.slot === 'din') {
       h += '<div class="row mt"><button class="btn grow" data-a="cook-open" data-date="' + day.date + '">👨‍🍳 Mode cuisine</button><button class="btn tint" data-a="swap-open" data-k="' + day.key + '">⇄ Changer de plat</button></div>';
       if (day.date >= todayISO() && day.date <= addDays(todayISO(), 1)) { const wr = wasteRisk(tpl.id, day.date); if (wr.length) h += '<div class="alert-or mt"><span>⏳</span><div><b>' + esc(wr.map(r => r.n.replace(/^Delhaize\s+/i, '')).join(' et ')) + ' : à manger ' + (wr.some(r => r.d <= 0) ? 'aujourd\'hui' : 'au plus tard demain') + '</b>Ou congèle-le si tu changes de plat.</div></div>'; }
-      const steps = mealSteps(meal, 'cook');
-      h += '<details class="steps-d"><summary>Recette pas à pas · ' + countSteps(steps) + ' étapes (' + (meal.nextLunch ? '2 portions' : '1 portion') + ')</summary>' + stepsHTML(steps) + '</details>';
+      const steps = mealSteps(meal, 'cook', day.date); const bt = isBatch(day.date, meal);
+      h += '<details class="steps-d"><summary>Recette pas à pas · ' + countSteps(steps) + ' étapes (' + (bt ? '×2 : 2 portions' : '1 portion, de zéro') + ')</summary>' + mepHTML(meal, day.date, bt) + stepsHTML(steps) + '</details>';
       if (tpl.tip || (day.idx >= 2 && meal.items.some(i => i.pr.cold))) h += '<details class="more"><summary>Astuce</summary>' + (tpl.tip ? '<div class="tip">💡 ' + esc(tpl.tip) + '</div>' : '') + (day.idx >= 2 && meal.items.some(i => i.pr.cold) ? '<div class="tip">🧊 Frais acheté dimanche : vérifie la date.</div>' : '') + '</details>';
+    } else if (meal.slot === 'dej' && leftoverFor(day.date, 'dej')) {
+      h += '<button class="btn tint block" data-a="cook-open" data-date="' + day.date + '" data-slot="dej">🔥 Réchauffer pas à pas (5 min)</button>';
+      h += '<details class="steps-d"><summary>Réchauffage sur la taque</summary>' + stepsHTML(mealSteps(meal, 'reheat', day.date)) + '</details>';
     } else if (meal.slot === 'dej') {
-      h += '<button class="btn tint block" data-a="cook-open" data-date="' + day.date + '" data-slot="dej">🔥 Réchauffer pas à pas</button>';
-      h += '<details class="steps-d"><summary>Réchauffage sur la taque</summary>' + stepsHTML(mealSteps(meal, 'reheat')) + '</details>';
+      const steps = mealSteps(meal, 'cook', day.date);
+      h += '<button class="btn tint block" data-a="cook-open" data-date="' + day.date + '" data-slot="dej">👨‍🍳 Mode cuisine</button>';
+      h += '<details class="steps-d"><summary>Recette pas à pas · ' + countSteps(steps) + ' étapes (1 portion, de zéro)</summary>' + mepHTML(meal, day.date, false) + stepsHTML(steps) + '</details>';
     } else {
-      const steps = mealSteps(meal, 'cook');
+      const steps = mealSteps(meal, 'cook', day.date);
       if (meal.slot === 'pdj') h += '<button class="btn tint block" data-a="cook-open" data-date="' + day.date + '" data-slot="pdj">👨‍🍳 Mode cuisine</button>';
-      h += '<details class="steps-d"><summary>Préparation · ' + countSteps(steps) + ' étapes</summary>' + stepsHTML(steps) + '</details>';
+      h += '<details class="steps-d"><summary>Préparation · ' + countSteps(steps) + ' étapes</summary>' + mepHTML(meal, day.date, false) + stepsHTML(steps) + '</details>';
     }
     if (rec && rec.skip && rec.skip[meal.slot]) h += '<div class="tip small">🍽 Remplacé par un repas hors-plan · touche ✓ pour rétablir le plan.</div>';
     else if (day.date >= todayISO()) h += '<button class="link-btn mt" data-a="meal-skip" data-date="' + day.date + '" data-slot="' + meal.slot + '">🍽 Je mange autre chose / ailleurs</button>';
@@ -1772,15 +1999,16 @@
     const ov = state.ui._overlay; const pd = planDayFor(ov.date); if (!pd) return '';
     const slot = ov.slot || 'din';
     const meal = pd.meals.find(m => m.slot === slot); if (!meal) return '';
-    const reheat = slot === 'dej';
-    const steps = mealSteps(meal, reheat ? 'reheat' : 'cook');
-    const qty = slot === 'din' ? (meal.cookTotals || {}) : Object.fromEntries(meal.items.map(i => [i.id, i.g || 0]));
+    const reheat = slot === 'dej' && !!leftoverFor(ov.date, 'dej');
+    const steps = mealSteps(meal, reheat ? 'reheat' : 'cook', ov.date); const bt = isBatch(ov.date, meal);
+    const qty = bt ? (meal.cookTotals || {}) : Object.fromEntries(meal.items.map(i => [i.id, i.g || 0]));
     const doneSteps = ov.done || {};
     let h = '<div class="full"><div class="full-top"><button class="icon-btn" data-a="ov-close" aria-label="Fermer">✕</button><div class="ttl"><b>' + (reheat ? 'Réchauffer · ' : '') + esc(meal.tpl.n) + '</b>' + awakeLabel() + '</div></div>';
     h += '<div class="timers" id="timers">' + timersHTML() + '</div>';
-    h += '<div class="full-body"><div class="card"><div class="small muted">' + (reheat ? 'Ta boîte de ce midi' : slot === 'din' ? 'Quantités pour ' + (meal.nextLunch ? '2 portions (ce soir + demain midi)' : '1 portion') : 'Ta portion') + '</div><div class="ing">' +
+    h += '<div class="full-body"><div class="card"><div class="small muted">' + (reheat ? 'Ton reste de ce midi' : bt ? 'Quantités pour 2 portions (ce soir + demain midi)' : 'Ta portion (cuisinée de zéro)') + '</div><div class="ing">' +
       meal.items.filter(i => i.role !== 'S').map(it => '<button class="cell tap" data-a="prod" data-id="' + it.id + '" data-g="' + (it.g || 0) + '">' + thumb(it.id) + '<span class="n">' + esc(it.pr.n) + '</span><span class="q small">' + esc(fmtQty(it.pr, qty[it.id] || it.g, { noCooked: true })) + '</span></button>').join('') +
       (reheat ? '' : meal.items.filter(i => i.role === 'S').map(it => '<div class="cell"><span class="n small">' + esc(it.pr.n) + '</span><span class="q small">' + esc(it.txt) + '</span></div>').join('')) + '</div></div>';
+    if (!reheat) h += '<div class="card">' + mepHTML(meal, ov.date, bt) + '</div>';
     let n = 0;
     h += '<div class="card">' + steps.map((st, i) => {
       if (st.indexOf('## ') === 0) return '<div class="cook-h">' + esc(st.slice(3)) + '</div>';
@@ -1832,7 +2060,7 @@
     let h = header('Réglages', 'Version ' + APP_LABEL + ' (' + APP_VERSION + ')');
     h += '<main><div class="card"><div class="row"><div class="grow"><div class="kicker">Version installée</div><div class="hero-k">' + APP_LABEL + '</div></div><span class="pill">✓ à jour</span></div></div>' + backupBanner();
     if (!standalone) h += '<div class="banner info"><span style="font-size:22px">📲</span><div class="grow small"><b>Installe l\'app</b>Dans Safari : Partager → « Sur l\'écran d\'accueil ».</div></div>';
-    h += '<div class="card small"><b>📱 Plein écran sous la Dynamic Island</b><div class="muted">iOS mémorise le style de la barre du haut au moment où l\'icône est ajoutée. Si une bande ou une délimitation reste en haut : fais d\'abord une sauvegarde 💾, supprime l\'icône « Ma sèche » de l\'écran d\'accueil, puis ré-ajoute-la depuis Safari (Partager → « Sur l\'écran d\'accueil »). À faire une seule fois ; tes données restent dans l\'iPhone tant que tu ne vides pas Safari, et ta sauvegarde est là au cas où.</div></div>';
+    h += '<div class="card small"><b>📱 Plein écran sous la Dynamic Island</b><div class="muted">iOS mémorise le style de la barre du haut au moment où l\'icône est ajoutée. Si une bande ou une délimitation reste en haut : fais d\'abord une sauvegarde 💾, ouvre l\'adresse de l\'app dans <b>Safari</b> (pas Chrome) et recharge-la une fois (Réglages doit afficher \'' + APP_LABEL + '\'), supprime l\'icône « Ma sèche » de l\'écran d\'accueil, puis ré-ajoute-la depuis Safari (Partager → « Sur l\'écran d\'accueil »). À faire une seule fois ; tes données restent dans l\'iPhone tant que tu ne vides pas Safari, et ta sauvegarde est là au cas où.</div></div>';
     const when = state.lastBackup ? new Date(state.lastBackup).toLocaleString('fr-BE', { dateStyle: 'medium', timeStyle: 'short' }) : 'jamais';
     h += '<div class="sec-title"><b>💾 Sauvegarde</b></div><div class="card" style="margin-top:0"><div class="small">Dernière sauvegarde : <b>' + esc(when) + '</b></div><div class="xs muted">Données et photos restent sur ton iPhone. Exporte chaque semaine : 1 clic, puis « Enregistrer dans Fichiers ».</div>' +
       '<button class="btn block" data-a="export">Exporter une sauvegarde</button><button class="btn gray block" data-a="import">Importer une sauvegarde</button></div>';
@@ -2001,7 +2229,7 @@
         if (meal) {
           const pt = prepTimes(meal); const total = pt.prep + pt.cook + prepMargin(); const nm = SLOT_NAMES[it.id].toLowerCase();
           o.t = (o.t - total + 1440) % 1440; o.prep = true;
-          o.title = '🍳 ' + (it.id === 'dej' ? 'Réchauffe ton ' + nm : 'Commence ton ' + nm) + ' maintenant (' + total + ' min avec marge)';
+          o.title = '🍳 Commence ton ' + nm + ' maintenant (' + total + ' min avec marge)';
           o.body = 'pour être prêt à ' + hm(remTime(P, it)) + ' : ' + meal.tpl.n;
         }
       }
@@ -2040,7 +2268,7 @@
       const rec = state.days[date];
       const sch = buildSchedule({ wake, targetWake: (parseHM(state.sched.targetWake) || 450), sleepH: state.sched.sleepH, sportMode: (rec && rec.sportMode) || 'soir', isMuscu: type === 'muscu', isMarche: type === 'marche' || type === 'marche2', waterGoal: state.sched.waterGoal, vacuum: false });
       const pd = planDayFor(date);
-      const meals = sch.items.filter(it => it.kind === 'meal').map(it => { const m = pd && pd.meals.find(x => x.slot === it.slot); const pt = m ? prepTimes(m) : null; const tot = pt ? pt.prep + pt.cook + prepMargin() : 0; return { s: it.slot, t: it.t, l: SLOT_NAMES[it.slot], n: m ? m.tpl.n : (isWeekendSouple(date) ? 'Week-end souple' : it.title), k: m ? r0(m.mac.kcal) : 0, ps: tot > 8 ? it.t - tot : null, pm: tot }; });
+      const meals = sch.items.filter(it => it.kind === 'meal').map(it => { const m = pd && pd.meals.find(x => x.slot === it.slot); const pt = m ? prepTimes(m, date) : null; const tot = pt ? pt.prep + pt.cook + prepMargin() : 0; return { s: it.slot, t: it.t, l: SLOT_NAMES[it.slot], n: m ? m.tpl.n : (isWeekendSouple(date) ? 'Week-end souple' : it.title), k: m ? r0(m.mac.kcal) : 0, ps: tot > 8 ? it.t - tot : null, pm: tot }; });
       const sp = sch.items.find(it => it.kind === 'sport' || it.kind === 'walk');
       const wk = sch.items.find(it => it.kind === 'walk');
       days.push({ d: date, type, icon: TYPE_ICON[type], label: TYPE_NAME[type], kcal: tg.kcal, p: r0(tg.p), c: r0(tg.c), f: r0(tg.f), water: state.sched.waterGoal, meals, sport: sp ? { t: sp.t, icon: sp.icon, title: sp.kind === 'sport' ? 'Muscu' : 'Marche' } : null,
@@ -2738,9 +2966,10 @@
    * ===================================================================== */
   function prepMargin() { const m = +state.profile.prepMargin; return isNaN(m) ? 5 : Math.max(0, Math.min(15, m)); }
   /* Temps de la recette (préparation + cuisson) ; un dîner (midi) = réchauffer le reste de la veille */
-  function prepTimes(meal) {
+  function prepTimes(meal, date) {
     const tpl = meal.tpl || {};
-    if (meal.slot === 'dej') return { prep: 2, cook: tpl.reheatMin || 7, label: 'réchauffage' };
+    // V4.4 : « 5 min de réchauffage » UNIQUEMENT si un vrai reste a été loggé (cuisiné en double)
+    if (date && leftoverFor(date, meal.slot)) return { prep: 1, cook: Math.min(5, tpl.reheatMin || 5), label: 'réchauffage' };
     const t = parseInt(tpl.time, 10) || 10;
     const prep = tpl.prep != null ? tpl.prep : Math.min(10, Math.round(t / 3));
     const cook = tpl.cook != null ? tpl.cook : Math.max(0, t - prep);
@@ -2748,7 +2977,7 @@
   }
   function mealTimeFor(date, slot) { const { sch } = daySchedule(date); const it = sch.items.find(i => i.kind === 'meal' && i.slot === slot); return it ? it.t : null; }
   function prepInfo(meal, date) {
-    const pt = prepTimes(meal); const margin = prepMargin(); const total = pt.prep + pt.cook + margin;
+    const pt = prepTimes(meal, date); const margin = prepMargin(); const total = pt.prep + pt.cook + margin;
     const at = mealTimeFor(date, meal.slot); if (at == null) return null;
     return { prep: pt.prep, cook: pt.cook, margin, total, at, start: at - total, label: pt.label };
   }
@@ -3043,6 +3272,8 @@
     'week-optimal': () => { state.week.dayTypes = Object.assign({}, OPTIMAL_WEEK); save(); render(); toast('Semaine optimale : lun · mer · ven + marche le samedi'); },
     eat: el => {
       const date = el.dataset.date, slot = el.dataset.slot; const r = dayRec(date);
+      // V4.4 : plus de simple coche — on ouvre « + Logger » (le hors-plan se rétablit ici)
+      if (!(r.skip && r.skip[slot]) && !el.dataset.lpclose) { state.ui._log = null; openLog(date, slot); return; }
       if (r.skip && r.skip[slot]) { delete r.skip[slot]; r.eaten[slot] = false; save(true); render(); toast('Repas du plan rétabli'); return; }
       const on = !r.eaten[slot]; r.eaten[slot] = on; applyInventory(date, slot, on ? 1 : -1);
       if (el.dataset.lpclose) { closeSheet(); toast(on ? '✓ Marqué comme mangé' : 'Repas remis à faire'); }
@@ -3212,6 +3443,7 @@
       let next = upcomingSunday(today()); if (daysBetween(state.week.start, next) < 7) next = addDays(state.week.start, 7);
       const nextCycle = state.week.cycle != null ? (state.week.cycle + 1) % 4 : 0;
       state.week = newWeekObj(next, (state.week.seed + 104729) % 1e9, state.week.dayTypes, state.week.walkKm, nextCycle);
+      state.week.dinners = favBoost(state.week.dinners); // V4.4 : tes plats ❤️ favoris sont privilégiés
       if (state.shop) { state.shop.checked = {}; state.shop.sent = {}; state.shop.course = 1; state.shop.move = {}; }
       state.ui.day = null; save(); render(); toast('Semaine du ' + fmtDayDate(next) + ' prête');
     },
@@ -3219,6 +3451,16 @@
     reset: () => openSheet('<h2>Tout réinitialiser ?</h2><p>Toutes tes données seront effacées de cet iPhone. Exporte d\'abord une sauvegarde.</p><button class="btn red block" data-a="confirmreset">Oui, tout effacer</button><button class="btn gray block" data-a="close">Annuler</button>'),
     confirmreset: async () => { localStorage.removeItem(STORE_KEY); try { await PhotoDB.clear(); } catch (e) {} Object.keys(PHOTO_URLS).forEach(k => delete PHOTO_URLS[k]); state = defaultState(); save(); closeSheet(); render(); },
 
+    // ——— V4.4 ———
+    'log-open': el => { state.ui._log = null; openLog(el.dataset.date, el.dataset.slot); },
+    'log-set': el => { const L = state.ui._log; if (!L) return; const k = el.dataset.k; const v = el.dataset.v; L[k] = k === 'mode' ? v : k === 'fav' ? v === '1' : +v; L.memo = ($('#log-memo') || {}).value != null ? $('#log-memo').value : L.memo; openLog(L.date, L.slot); },
+    'log-pct-custom': () => { const L = state.ui._log; if (!L) return; const v = prompt('Pourcentage mangé (10 à 200)', L.pct || 100); const n = parseInt(v, 10); if (n >= 10 && n <= 200) L.pct = n; L.memo = ($('#log-memo') || {}).value || L.memo; openLog(L.date, L.slot); },
+    'log-save': () => { const L = state.ui._log; if (L) L.memo = ($('#log-memo') || {}).value || ''; saveLog(); },
+    'log-del': el => { unlog(el.dataset.date, el.dataset.slot); state.ui._log = null; save(true); closeSheet(); render(); toast('Log annulé : ingrédients remis dans le stock'); },
+    'batch-tog': el => { const r = dayRec(el.dataset.date); r.batch = r.batch || {}; r.batch.din = !r.batch.din; save(true); render(); toast(r.batch.din ? '🍳 Recette affichée pour 2 portions (×2)' : 'Recette affichée pour 1 portion'); },
+    'mep-chk': el => { const r = dayRec(el.dataset.date); r.mep = r.mep || {}; const m = r.mep[el.dataset.slot] = r.mep[el.dataset.slot] || {}; m[el.dataset.k] = !m[el.dataset.k]; el.classList.toggle('on', !!m[el.dataset.k]); save(true); const box = el.closest('.mep'); if (box) { const h = box.querySelector('.mep-h span'); if (h) h.textContent = box.querySelectorAll('.mep-it.on').length + '/' + box.querySelectorAll('.mep-it').length; } },
+    'postpone-day': () => postponeDay(),
+    'journal-open': () => openJournal(),
     // ——— V4.3 ———
     rsub: el => {
       const from = el.dataset.from, to = el.dataset.to; const cfg = shopCfg();
@@ -3348,6 +3590,9 @@
     else if (c === 'gpx') { const f = el.files && el.files[0]; el.value = ''; if (f) importGPXFile(f); }
     else if (c === 'showexcl') { state.ui.showExcl = el.checked; save(); render(); }
     else if (c === 'pname') { state.profile.name = el.value.trim().slice(0, 20); save(); render(); }
+    else if (c === 'log-at') { const L = state.ui._log; if (L && el.value) { const [hh, mm] = el.value.split(':').map(Number); L.at = hh * 60 + mm; } }
+    else if (c === 'log-memo') { const L = state.ui._log; if (L) L.memo = el.value; }
+    else if (c === 'log-photo') { const f0 = el.files && el.files[0]; el.value = ''; const L = state.ui._log; if (f0 && L) { try { L.photoTmp = await compressImage(f0, 1200); } catch (e) { L.photoTmp = f0; } L.memo = ($('#log-memo') || {}).value || L.memo; openLog(L.date, L.slot); } }
     else if (c === 'shop-split') { shopCfg().split = el.checked; state.ui._exp = null; save(true); render(); }
     else if (c === 'ai-photo') { const f = el.files && el.files[0]; el.value = ''; if (f) aiAnalyze(f); }
     else if (c === 'eximg') {

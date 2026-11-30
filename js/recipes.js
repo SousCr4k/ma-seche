@@ -112,38 +112,41 @@ const DINNERS = [
     id: 'sardines-pdt', n: 'Salade tiède pommes de terre, sardines & haricots verts',
     prot: 'poisson-gras', carb: 'pdt', time: '30 min',
     items: [
-      { id: 'sardines-dlz', role: 'P', g: 90, min: 60, max: 135, label: 'bien égouttées' },
+      { id: 'sardines-dlz', role: 'P', g: 90, min: 60, max: 135, label: 'égouttées, servies froides à côté' },
       { id: 'pdt', role: 'C', g: 220, min: 80, max: 320, label: 'épluchées' },
       { id: 'hv-s', role: 'V', g: 200 },
       { id: 'moutarde', role: 'X', g: 10 },
       { id: 'citron', role: 'X', g: 15, label: 'jus' },
       { id: 'huile-ev', role: 'F', g: 4 },
-      { id: 'poivre', role: 'S', txt: '2 pincées' },
-      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
+      { id: 'poivre', role: 'S', txt: '3 pincées' }
     ],
+    mep: { pdt: 'épluchées, en dés de 1,5 cm', 'sardines-dlz': 'égouttées, sur une assiette (servies froides)', 'hv-s': 'surgelés, restent au congélateur jusqu\'à leur tour', citron: 'coupé en deux' },
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : la grande casserole + son couvercle, la passoire, un saladier (ou grand bol), la planche, un couteau, un économe, une fourchette et 1 boîte.',
-      'Épluche les pommes de terre ({pdt}) avec l\'économe, puis rince-les sous l\'eau froide.',
-      'Coupe-les en cubes de 2 cm. Tous de la même taille : ils cuiront en même temps.',
-      'Ouvre les boîtes de sardines ({sardines-dlz}) au-dessus de l\'évier. Vide toute l\'huile en appuyant avec le couvercle.',
-      'Coupe le citron ({citron}) en deux et presse le jus dans le saladier. Retire les pépins.',
+      'Sors : la grande casserole, la passoire, un saladier (ou grand bol), une assiette, la planche, un couteau, un économe, une fourchette et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1 L d\'eau et lance-la maintenant : elle chauffe pendant que tu coupes (bien plus vite que la taque).',
+      'Épluche les pommes de terre ({pdt}) à l\'économe, rince-les, puis coupe-les en dés de 1,5 cm, tous de la même taille : ils cuiront en même temps.',
+      'Pèse les haricots verts ({hv-s}) : ils restent au congélateur jusqu\'à leur tour.',
+      'Ouvre les sardines ({sardines-dlz}) au-dessus de l\'évier, égoutte toute l\'huile et pose-les sur une assiette : elles se servent à température ambiante, à côté.',
+      'Coupe le citron ({citron}) en deux.',
+      'Taque 1 — Allume-la à {feu:vif}, à vide, 2–3 min avant de cuire : les taques électriques sont lentes à chauffer.',
       '## Cuisson',
-      'Taque 1 — Pommes de terre dans la casserole. Couvre-les d\'eau FROIDE (2 cm au-dessus) + 1 c. à café rase de sel. Couvercle, {feu:vif}.',
-      'Taque 1 — Dès que ça bout (environ 8 min), retire le couvercle et baisse à {feu:moyen}. Compte 12 min.',
-      'Taque 1 — Quand il reste 6 min : verse les haricots surgelés ({hv-s}) dans la même casserole.',
-      'Pendant ce temps, dans le saladier : moutarde ({moutarde}) + huile ({huile-ev}) + 2 pincées de poivre. Fouette 20 s à la fourchette avec le jus de citron.',
-      'Taque 1 — Plante la pointe du couteau dans la plus grosse pomme de terre : elle s\'enfonce sans forcer = cuite. Sinon, 2 min de plus.',
-      'Éteins. Égoutte pommes de terre et haricots dans la passoire et laisse-les fumer 2 min.',
-      'Verse-les tièdes dans le saladier et mélange doucement avec la vinaigrette.',
-      'Ajoute les sardines en gros morceaux et mélange une seule fois, pour ne pas les écraser.',
+      'Taque 1 — Dés de pommes de terre dans la casserole, couvre-les avec l\'eau chaude de la bouilloire (2 cm au-dessus). Pas de sel : les sardines sont déjà salées. Couvre avec la grande assiette plate.',
+      'Taque 1 — Dès que ça bout (1–2 min), retire l\'assiette avec un torchon (elle est chaude) et baisse à {feu:moyen}. Compte 12 min.',
+      'Taque 1 — Pique une pomme de terre à la pointe du couteau : elle doit être presque cuite (la pointe entre, avec une petite résistance au centre). Sinon, 2–3 min de plus et repique.',
+      'Taque 1 — Seulement maintenant, ajoute les haricots surgelés dans la même casserole. Compte 5 min. (Plus tôt, ils refroidiraient l\'eau, bloqueraient la cuisson des pommes de terre et finiraient trop cuits.)',
+      'Pendant ces 5 min, prépare l\'assaisonnement des légumes dans le saladier : moutarde ({moutarde}) + le jus d\'une moitié de citron + huile d\'olive ({huile-ev}) + 2 pincées de poivre + 1 c. à soupe d\'eau chaude de la casserole. Fouette 20 s à la fourchette.',
+      'Taque 1 — Pique encore : la pointe du couteau s\'enfonce sans forcer = cuit. Éteins et égoutte pommes de terre + haricots dans la passoire, 2 min.',
+      'Verse les légumes tièdes dans le saladier et mélange doucement avec l\'assaisonnement (moutarde + jus de citron + huile d\'olive + poivre + eau chaude).',
+      '## Service',
+      'Dans l\'assiette : les légumes assaisonnés d\'un côté, les sardines froides à côté, sans les mélanger aux légumes chauds et humides. Arrose les sardines du jus de l\'autre moitié de citron et ajoute 1 pincée de poivre.',
       '## Partage & portion de demain',
-      'Partage en 2 : {part}.',
-      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
+      'Partage les légumes en 2 : {part}.',
+      'Mange ta portion. Les légumes de demain tiédissent 30 min maximum dans la boîte ouverte, puis boîte fermée au frigo. Garde les sardines de demain à part, dans une petite boîte fermée : tu les serviras froides à côté.'
     ],
     reheat: [
-      'Pas besoin de réchauffer : c\'est une salade. Sors la boîte du frigo 15 min avant de manger et remue.',
-      'Tu la préfères tiède ? Poêlon, {feu:doux}, couvercle, 3 min en remuant une fois.'
+      'Pas besoin de réchauffer : c\'est une salade tiède. Sors la boîte 15 min avant de manger et remue.',
+      'Sers les sardines froides à côté, arrosées d\'un filet de jus de citron et poivrées.'
     ],
     leftover: 'Se mange froid ou à peine tiède : c\'est une salade.',
     tip: 'Petit poisson gras : riche en oméga-3, pauvre en mercure, bien moins cher que le saumon.'
@@ -161,25 +164,30 @@ const DINNERS = [
       { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' },
       { id: 'herbes', role: 'S', txt: '1 c. à café rase' }
     ],
+    mep: { pdt: 'épluchées, en dés de 1,5 cm', 'colin-s': 'surgelé, passé 5 s sous l\'eau froide', 'carotte-s': 'surgelées, restent au congélateur jusqu\'à leur tour', 'pois-s': 'surgelés, restent au congélateur jusqu\'à leur tour', 'lait-sl': 'mesuré dans une tasse' },
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : la grande casserole + son couvercle, le poêlon + son couvercle, la passoire, un presse-purée (ou une fourchette), l\'économe, un couteau, la planche et 1 boîte.',
+      'Sors : la grande casserole, le poêlon, une grande assiette plate (elle sert de couvercle), une deuxième assiette plate, la passoire, un presse-purée (ou une fourchette), l\'économe, un couteau, la planche, une tasse et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1 L d\'eau et lance-la maintenant : elle chauffe pendant que tu épluches.',
       'Sors le colin ({colin-s}) du congélateur. Ne le décongèle pas : il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.',
-      'Épluche les pommes de terre ({pdt}), rince-les et coupe-les en cubes de 2 cm.',
-      'Pèse les carottes ({carotte-s}) et les petits pois ({pois-s}) : ils restent surgelés.',
+      'Épluche les pommes de terre ({pdt}), rince-les et coupe-les en dés de 1,5 cm.',
+      'Pèse les carottes ({carotte-s}) et les petits pois ({pois-s}) : ils restent au congélateur jusqu\'à leur tour.',
       'Mesure le lait ({lait-sl}) dans une tasse.',
+      'Taques 1 et 2 — Allume-les à vide 2–3 min avant de cuire (taque 1 à {feu:vif}, taque 2 à {feu:moyen}) : les taques électriques sont lentes.',
       '## Cuisson',
-      'Taque 1 — Pommes de terre + carottes surgelées dans la casserole. Eau froide 2 cm au-dessus + 1 c. à café rase de sel. Couvercle, {feu:vif}.',
-      'Taque 1 — À l\'ébullition (environ 8 min), retire le couvercle, baisse à {feu:moyen}. Compte 15 min.',
-      'Taque 2 — Dès que les pommes de terre bouillent : 4 c. à soupe d\'eau dans le poêlon, pose le colin surgelé, saupoudre 1 c. à café rase d\'herbes + 1 pincée de sel. Couvercle, {feu:moyen}. Compte 10 min.',
-      'Taque 2 — Au bout de 5 min : ajoute les petits pois autour du poisson et remets le couvercle.',
-      'Taque 2 — Plante une fourchette au centre du plus gros filet : la chair s\'effeuille et est blanche partout (plus du tout transparente) = cuit. Sinon, 2 min de plus. Éteins, laisse le couvercle.',
-      'Taque 1 — Pointe du couteau dans une pomme de terre : elle s\'enfonce sans forcer. Égoutte pommes de terre + carottes dans la passoire.',
-      'Remets-les dans la casserole (taque éteinte). Ajoute le lait + l\'huile ({huile-ev}) + 1 pincée de sel.',
-      'Écrase 1 min au presse-purée ou à la fourchette, jusqu\'à une purée sans gros morceaux.',
+      'Taque 1 — Pommes de terre dans la casserole, eau chaude de la bouilloire 2 cm au-dessus + 1 c. à café rase de sel. Couvre avec la grande assiette plate.',
+      'Taque 1 — Dès que ça bout (1–2 min), retire l\'assiette avec un torchon (elle est chaude) et baisse à {feu:moyen}. Compte 12 min.',
+      'Taque 2 — Pendant ce temps : 4 c. à soupe d\'eau dans le poêlon, pose le colin surgelé, saupoudre 1 c. à café rase d\'herbes + 1 pincée de sel. Couvre avec la deuxième assiette plate. Compte 12 min sans y toucher.',
+      'Taque 1 — Au bout des 12 min, pique une pomme de terre à la pointe du couteau : presque cuite (petite résistance au centre) ? Ajoute alors les carottes surgelées dans la casserole et compte 5 min. Sinon, attends 2–3 min et repique avant de les ajouter (plus tôt, elles refroidiraient l\'eau et bloqueraient les pommes de terre).',
+      'Taque 2 — En même temps : ajoute les petits pois autour du poisson et remets l\'assiette.',
+      'Plante la fourchette au centre du plus gros filet : la chair s\'effeuille et est blanche partout = cuit. Sinon, 3 min de plus.',
+      'Taque 1 — Pointe du couteau dans une pomme de terre : elle s\'enfonce sans forcer = cuit. Éteins et égoutte pommes de terre + carottes dans la passoire.',
+      'Remets-les dans la casserole (taque éteinte). Ajoute le lait ({lait-sl}) + l\'huile ({huile-ev}) + 1 pincée de sel. Écrase 1 min au presse-purée ou à la fourchette, jusqu\'à une purée sans gros morceaux.',
+      '## Service',
+      'Sers la purée, le poisson et les petits pois dans l\'assiette.',
       '## Partage & portion de demain',
       'Partage purée, poisson et petits pois en 2 : {part}.',
-      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis boîte fermée et frigo.'
     ],
     reheat: [
       'Vide la boîte dans le poêlon. Ajoute 2 c. à soupe d\'eau sur la purée.',
@@ -323,39 +331,45 @@ const DINNERS = [
     id: 'maquereau-pates', n: 'Pâtes complètes au maquereau, tomate & courgette',
     prot: 'poisson-gras', carb: 'pates', time: '25 min',
     items: [
-      { id: 'maquereau', role: 'P', g: 120, min: 80, max: 200 },
+      { id: 'maquereau', role: 'P', g: 120, min: 80, max: 200, label: 'servi à température ambiante, à côté' },
       { id: 'penne-compl', role: 'C', g: 75, min: 30, max: 110 },
       { id: 'courgette', role: 'V', g: 150 },
       { id: 'pulpe', role: 'V', g: 100 },
+      { id: 'citron', role: 'X', g: 10, label: 'jus' },
       { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
       { id: 'herbes', role: 'S', txt: '1 c. à café rase' },
-      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
+      { id: 'poivre', role: 'S', txt: '2 pincées' }
     ],
+    mep: { maquereau: 'boîte ouverte, sur une assiette avec sa sauce (servi à température ambiante)', courgette: 'lavée, en dés de 1,5 cm', citron: 'coupé en deux' },
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : la grande casserole + son couvercle, le poêlon, la passoire, la planche, un couteau, une cuillère en bois et 1 boîte.',
+      'Sors : la grande casserole, le poêlon, une grande assiette plate (elle sert de couvercle), une assiette pour le maquereau, la passoire, la planche, un couteau, une cuillère en bois et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1,5 L d\'eau et lance-la maintenant : elle chauffe pendant que tu coupes.',
       'Pèse les pâtes ({penne-compl}).',
       'Lave la courgette ({courgette}), coupe les 2 bouts, puis coupe-la en dés de 1,5 cm.',
-      'Ouvre les boîtes de maquereau ({maquereau}). Garde la sauce : elle remplace l\'huile.',
+      'Ouvre le maquereau ({maquereau}) et pose-le avec sa sauce sur une assiette : il se sert à température ambiante, à côté des pâtes.',
       'Ouvre la pulpe de tomate et prends {pulpe}. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
+      'Coupe le citron ({citron}) en deux.',
+      'Taques 1 et 2 — Allume-les à vide 2–3 min avant de cuire (taque 1 à {feu:vif}, taque 2 à {feu:moyen-vif}) : les taques électriques sont lentes.',
       '## Cuisson',
-      'Taque 1 — Grande casserole : 2 L d\'eau + 1 c. à café rase de sel. Couvercle, {feu:vif}. Environ 9 min.',
-      'Taque 1 — Verse les pâtes, remue 10 s. Sans couvercle, {feu:moyen-vif}. Compte 11 min, remue 2 fois.',
-      'Taque 2 — Poêlon sur {feu:moyen-vif}, SANS huile : courgette + 2 c. à soupe d\'eau. Cuis 6 min en remuant chaque minute : elle devient tendre et un peu dorée.',
-      'Taque 2 — Ajoute la pulpe + 1 c. à café rase d\'ail + 1 c. à café rase d\'herbes. Remue, 2 min.',
-      'Taque 2 — Ajoute le maquereau avec sa sauce et émiette-le grossièrement avec la cuillère. Baisse à {feu:doux} : 3 min, juste pour réchauffer.',
+      'Taque 1 — Verse l\'eau bouillante de la bouilloire dans la grande casserole. Pas de sel : le maquereau est déjà salé. Couvre avec la grande assiette plate : ça rebout en 1–2 min.',
+      'Taque 1 — Retire l\'assiette avec un torchon, verse les pâtes, remue 10 s. Sans couvrir, {feu:moyen-vif}. Compte 11 min, remue 2 fois.',
+      'Taque 2 — Poêlon SANS huile : courgette + 2 c. à soupe d\'eau. Cuis 6 min en remuant chaque minute : elle devient tendre et un peu dorée.',
+      'Taque 2 — Ajoute la pulpe de tomate + 1 c. à café rase d\'ail + 1 c. à café rase d\'herbes + 1 pincée de poivre. Remue, 3 min.',
       'Taque 1 — Goûte une penne : tendre avec un petit cœur ferme. Égoutte.',
-      'Taque 2 — Éteins. Verse les pâtes dans le poêlon et mélange 30 s.',
+      'Taque 2 — Éteins. Verse les pâtes dans le poêlon et mélange 30 s avec la sauce tomate (pulpe + courgette + ail + herbes).',
+      '## Service',
+      'Dans l\'assiette : les pâtes à la tomate d\'un côté, le maquereau à température ambiante à côté, sans le mélanger aux pâtes chaudes. Arrose-le d\'un filet de jus de citron et ajoute 1 pincée de poivre.',
       '## Partage & portion de demain',
-      'Partage en 2 : {part}.',
-      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
+      'Partage les pâtes en 2 : {part}.',
+      'Mange ta portion. Les pâtes de demain tiédissent 30 min maximum dans la boîte ouverte, puis boîte fermée au frigo. Garde le maquereau de demain à part, dans une petite boîte fermée au frigo : sors-le 15 min avant de manger.'
     ],
     reheat: [
-      'Vide la boîte dans le poêlon + 3 c. à soupe d\'eau.',
-      'Taque 2 — Couvercle, {feu:moyen-doux}. Compte 5 min, remue à mi-temps.',
-      'Ou mange-le froid, en salade de pâtes.'
+      'Vide la boîte de pâtes dans le poêlon + 3 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen-doux}. Compte 5 min, remue à mi-temps.',
+      'Sers le maquereau à température ambiante à côté, avec un filet de jus de citron et 1 pincée de poivre.'
     ],
-    leftover: 'Réchauffe au poêlon avec 3 c. à soupe d\'eau, ou mange froid.',
+    leftover: 'Pâtes réchauffées au poêlon ; maquereau toujours froid, à côté.',
     tip: 'Petit poisson gras : riche en oméga-3 et pauvre en mercure. Il remplace le thon.'
   },
   {
@@ -386,7 +400,7 @@ const DINNERS = [
       'Taque 1 — Baisse à {feu:doux}. Verse la polenta en pluie fine en remuant sans arrêt à la fourchette (sinon : grumeaux).',
       'Taque 1 — Compte 5 min en remuant toutes les 30 s avec la cuillère (doucement, ça éclabousse). Prête quand elle est épaisse comme une purée et se décolle des bords. Éteins.',
       'Taque 2 — Haricots tendres au couteau ? Remets la dinde dessus 1 min pour la réchauffer.',
-      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le mélange moutarde–fromage blanc et retourne la dinde dedans.',
+      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le mélange moutarde–fromage blanc (moutarde {moutarde} + fromage blanc sans lactose {fb-sl}) et retourne la dinde dedans.',
       '## Partage & portion de demain',
       'Partage en 2 : {part}.',
       'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
@@ -422,8 +436,8 @@ const DINNERS = [
       '## Cuisson',
       'Taque 2 — Poêlon sur {feu:moyen-vif}, 2 min. Huile ({huile-ev}) + courgette. Cuis 4 min en remuant.',
       'Taque 2 — Ajoute les tomates + 2 c. à café rases de paprika + 1 c. à café rase d\'ail + 1 pincée de sel. Remue.',
-      'Taque 2 — Pose les filets surgelés sur la sauce. Couvercle, {feu:moyen}. Compte 12 min sans remuer.',
-      'Taque 2 — À mi-cuisson (au bout de 6 min) : arrose les filets de sauce avec la cuillère, remets le couvercle.',
+      'Taque 2 — Pose les filets surgelés sur la sauce (tomates + paprika + ail). Couvercle, {feu:moyen}. Compte 12 min sans remuer.',
+      'Taque 2 — À mi-cuisson (au bout de 6 min) : arrose les filets de sauce tomate-paprika avec la cuillère, remets le couvercle.',
       'Plante la fourchette au centre du plus gros filet : la chair s\'effeuille et est blanche partout = cuit. Sinon, 3 min de plus.',
       'Taque 1 — Pendant la cuisson du poisson : 750 ml d\'eau + 1 pincée de sel dans la petite casserole, {feu:vif} jusqu\'à l\'ébullition.',
       'Taque 1 — Verse le couscous perlé, remue 10 s. Sans couvercle, {feu:moyen}. Compte 10 min en remuant 2 fois.',
@@ -451,24 +465,31 @@ const DINNERS = [
       { id: 'herbes', role: 'S', txt: '1 c. à café rase' },
       { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' }
     ],
+    mep: { pdt: 'épluchées, en dés de 2 cm', 'poulet-cuisse': 'séché à l\'essuie-tout, frotté aux épices', 'carotte-s': 'surgelées, restent au congélateur jusqu\'à leur tour' },
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : la grande casserole + son couvercle, le poêlon + son couvercle, la passoire, la planche, un couteau, l\'économe, une assiette et 1 boîte.',
-      'Épluche les pommes de terre ({pdt}), rince-les et coupe-les en cubes de 2 cm.',
+      'Sors : la grande casserole, le poêlon, une grande assiette plate (elle sert de couvercle), une deuxième assiette pour le poulet cuit, la passoire, la planche, un couteau, l\'économe, de l\'essuie-tout et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1 L d\'eau et lance-la maintenant.',
+      'Épluche les pommes de terre ({pdt}), rince-les et coupe-les en dés de 2 cm.',
       'Sèche le poulet ({poulet-cuisse}) avec de l\'essuie-tout. Frotte-le avec 2 c. à café rases de paprika + 1 c. à café rase d\'herbes + 2 pincées de sel. Lave mains, planche et couteau au savon.',
-      'Les carottes ({carotte-s}) restent surgelées.',
+      'Les carottes ({carotte-s}) restent au congélateur jusqu\'à leur tour.',
+      'Taques 1 et 2 — Allume-les à vide 2–3 min avant de cuire (taque 1 à {feu:vif}, taque 2 à {feu:moyen}) : les taques électriques sont lentes.',
       '## Cuisson',
-      'Taque 1 — Pommes de terre + carottes surgelées dans la casserole, eau froide 2 cm au-dessus + 1 c. à café rase de sel. Couvercle, {feu:vif}.',
-      'Taque 1 — À l\'ébullition (environ 8 min), retire le couvercle, baisse à {feu:moyen}. Compte 8 min : c\'est une précuisson, elles finiront au poêlon.',
-      'Taque 2 — Pendant ce temps : poêlon sur {feu:moyen}, 2 min. Huile ({huile-ev}), puis le poulet. Compte 6 min sans y toucher.',
-      'Taque 2 — Retourne-le, couvercle. Encore 6 min.',
-      'Coupe le plus gros morceau : plus aucune trace rose et jus clair = cuit. Sinon, 2 min de plus. Mets le poulet sur l\'assiette.',
-      'Taque 1 — Égoutte pommes de terre + carottes dans la passoire (le couteau s\'enfonce presque sans forcer). Éteins.',
+      'Taque 1 — Pommes de terre dans la casserole, eau chaude de la bouilloire 2 cm au-dessus + 1 c. à café rase de sel. Couvre avec la grande assiette plate.',
+      'Taque 1 — Dès que ça bout (1–2 min), retire l\'assiette avec un torchon et baisse à {feu:moyen}. Compte 8 min.',
+      'Taque 2 — Pendant ce temps : huile ({huile-ev}) dans le poêlon chaud, puis le poulet. Compte 6 min sans y toucher.',
+      'Taque 1 — Pique une pomme de terre à la pointe du couteau : presque cuite (la pointe entre mais résiste au centre) ? Ajoute alors les carottes surgelées et compte 5 min. Sinon, 2 min de plus avant de les ajouter.',
+      'Taque 2 — Retourne le poulet, couvre avec la grande assiette plate. Encore 6 min.',
+      'Coupe le plus gros morceau en deux : plus aucune trace rose au centre et jus clair = cuit. Sinon, 2 min de plus.',
+      'Mets le poulet sur la deuxième assiette.',
+      'Taque 1 — Égoutte pommes de terre + carottes dans la passoire (le couteau s\'enfonce sans forcer). Éteins.',
       'Taque 2 — Verse-les dans le poêlon (dans le jus du poulet), monte à {feu:moyen-vif}. Compte 6 min en retournant toutes les 2 min : elles dorent.',
       'Taque 2 — Remets le poulet dessus 1 min, puis éteins.',
+      '## Service',
+      'Sers le poulet avec les pommes de terre dorées et les carottes.',
       '## Partage & portion de demain',
       'Partage en 2 : {part}.',
-      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis boîte fermée et frigo.'
     ],
     reheat: [
       'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
@@ -639,3 +660,65 @@ const PREP_TIMES = {
   r.prep = t ? t[0] : Math.min(10, Math.round(total / 3)); r.cook = t ? t[1] : Math.max(0, total - r.prep);
   if (t && t[2] != null) r.reheatMin = t[2];
 });
+
+/* =====================================================================
+ * V4.4 — MATÉRIEL RÉEL DU KOT : 2 taques électriques, bouilloire électrique, AUCUN couvercle de casserole.
+ * Transformation appliquée une fois au chargement sur toutes les recettes :
+ *  • « Sors : … » devient la liste d'ustensiles de la Mise en place (tpl.tools) ;
+ *  • « couvercle » → grande assiette plate ;
+ *  • l'eau à bouillir passe par la bouilloire (lancée pendant la découpe) ;
+ *  • préchauffage des taques 2–3 min (elles sont lentes).
+ * ===================================================================== */
+const KOT_LID = 'une grande assiette plate (elle sert de couvercle)';
+function kotLid(t) {
+  if (/boîte|boites|bocal/i.test(t) && !/poêlon|casserole/i.test(t)) return t;
+  return t
+    .replace(/ \+ son couvercle/g, '')
+    .replace(/,? ?couvercle entrouvert/g, ', l\'assiette plate posée de travers (un peu ouverte)')
+    .replace(/\b(Retire|retire|Enlève|enlève) le couvercle\b/g, (m, v) => (v[0] === 'E' || v[0] === 'R' ? 'Retire' : 'retire') + ' l\'assiette avec un torchon (elle est chaude)')
+    .replace(/\bremets le couvercle\b/g, 'remets l\'assiette plate')
+    .replace(/\blaisse le couvercle\b/g, 'laisse l\'assiette dessus')
+    .replace(/\bSans couvercle\b/g, 'Sans couvrir').replace(/\bsans couvercle\b/g, 'sans couvrir')
+    .replace(/\bCouvercle\b/g, 'Couvre avec la grande assiette plate').replace(/\bcouvercle\b/g, 'couvre avec la grande assiette plate');
+}
+const KOT_WATER = /^Taque (\d) — (?:Pendant la cuisson du poisson : |Pendant ce temps : )?(?:(?:Grande casserole|Casserole|Petite casserole) : )?(\d+(?:,\d+)? (?:L|ml)|Casserole à moitié pleine) d'eau (\+ .+?)(?: dans la (?:petite )?casserole)?[.,] (?:Couvercle[.,] (?:Allume à )?)?\{feu:vif\}.*$/;
+function kotTransform(tpl) {
+  if (!tpl.steps || tpl._kot) return; tpl._kot = true;
+  let st = tpl.steps.slice();
+  // 1) ustensiles
+  const si = st.findIndex(x => /^Sors : /.test(x) && /,/.test(x));
+  let tools = tpl.tools ? tpl.tools.slice() : [];
+  if (si >= 0) {
+    tools = st[si].replace(/^Sors : /, '').replace(/\.$/, '').replace(/ \+ son couvercle/g, '').split(/, | et (?=\d|un|une|la|le|les|l')/).map(x => x.trim()).filter(Boolean);
+    st.splice(si, 1);
+  }
+  // 2) bouilloire
+  const hasKettle = st.some(x => /^Bouilloire — /.test(x));
+  if (!hasKettle) {
+    for (let i = 0; i < st.length; i++) {
+      const m = KOT_WATER.exec(st[i]); if (!m) continue;
+      const vol = /moitié/.test(m[2]) ? '1 L' : m[2];
+      st[i] = 'Taque ' + m[1] + ' — Verse l\'eau chaude de la bouilloire (' + vol + ') dans la casserole ' + m[3] + '. Couvre avec la grande assiette plate, {feu:vif} : l\'ébullition revient en 1–2 min.';
+      const cuis = st.indexOf('## Cuisson');
+      const firstCook = cuis >= 0 && i === cuis + 1;
+      const kettle = 'Bouilloire — Remplis-la avec ' + vol + ' d\'eau et lance-la ' + (firstCook ? 'maintenant : elle chauffe pendant que tu coupes les légumes (bien plus vite que la taque).' : 'maintenant : l\'eau sera prête dans 2–3 min.');
+      if (firstCook) { const prepStart = st.findIndex(x => /^## Avant/.test(x)); st.splice(prepStart + 1, 0, kettle); i++; }
+      else { st.splice(i, 0, kettle); i++; }
+      tools.push('la bouilloire électrique');
+      break;
+    }
+  } else if (!tools.some(t => /bouilloire/.test(t))) tools.push('la bouilloire électrique');
+  // 3) couvercles → assiette plate
+  st = st.map(kotLid);
+  if (tpl.reheat) tpl.reheat = tpl.reheat.map(kotLid);
+  if (tpl.leftover) tpl.leftover = kotLid(tpl.leftover);
+  if (st.some(x => /assiette plate/.test(x)) && !tools.some(t => /assiette plate/.test(t))) tools.push(KOT_LID);
+  // 4) préchauffage des taques (lentes)
+  const cuis = st.indexOf('## Cuisson');
+  if (cuis > 0 && !st.some(x => /à vide/.test(x))) {
+    const used = [1, 2].filter(n => st.some(x => x.indexOf('Taque ' + n + ' —') === 0));
+    if (used.length) st.splice(cuis, 0, (used.length === 2 ? 'Taques 1 et 2 — Allume-les' : 'Taque ' + used[0] + ' — Allume-la') + ' à vide 2–3 min avant de cuire, pendant que tu finis : les taques électriques sont lentes à chauffer.');
+  }
+  tpl.steps = st; tpl.tools = tools;
+}
+[].concat(DINNERS, BREAKFASTS, SNACKS).forEach(kotTransform);

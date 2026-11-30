@@ -1,4 +1,15 @@
-# Ma sèche — V4.3
+# Ma sèche — V4.4
+
+**V4.4** (retours terrain au kot) :
+- **＋ Logger façon Letterboxd** (remplace la simple coche) : préparation (*cuisiné à l'instant*, *cuisiné en double ×2* qui crée un vrai reste au frigo pour le repas suivant, *réchauffé depuis le frigo* seulement si un reste existe), quantité mangée (100 / 75 / 50 % / autre, macros du jour ajustées), heure, note ★ sur 5, ❤️ favori, mémo cuisine, photo. Valider déduit les ingrédients du stock (fin des alertes de péremption sur ces produits) et remplit le **📖 Journal des repas**. « Annuler ce log » remet tout en place.
+- **Plus jamais de faux restes** : rien n'est marqué cuisiné ou mangé sans ton log. Le dîner de midi se cuisine de zéro (étapes complètes, 1 portion) ; « 🔥 5 min de réchauffage » n'apparaît que si tu as loggé « cuisiné en double ». Bouton « 🍳 Cuisiner en double (×2) ? » sur le souper pour afficher la recette en 2 portions.
+- **⏭ Reporter les repas non loggés à demain** (Aujourd'hui, Repas, appui long sur un repas) : les soupers suivants glissent d'un jour ; un souper « placard » (ou, à défaut, celui qui contient le moins de frais) sort de la semaine, donc les courses lundi / jeudi ne bougent pas. Les repas reportés ne comptent ni dans le compteur ni dans les courses ni dans les alertes de péremption.
+- **🧺 Mise en place** en haut de chaque recette (cochable) : ingrédients pesés et leur état (« 295 g pommes de terre épluchées, en dés de 1,5 cm »…) + ustensiles à sortir et laver, adaptés au kot (2 taques électriques, bouilloire, **aucun couvercle** → grande assiette plate).
+- **Cuissons kot** : eau chauffée à la bouilloire pendant la découpe, taques préchauffées 2–3 min ; pommes de terre d'abord, piquées au couteau après 12–15 min, légumes surgelés seulement pour les 5 dernières minutes ; sardines et maquereau : jamais de sel dans l'eau, servis froids / à température ambiante à côté avec citron et poivre, légumes assaisonnés à part. Les assaisonnements rappellent toujours leurs ingrédients entre parenthèses.
+- **Illustrations d'exercices importées** en 4:3, jamais rognées.
+- **Plein écran** : la page est maintenant toujours rechargée depuis le réseau (le cache ne sert qu'hors ligne), `100dvh` partout, fonds `#FAF7F2` / `#0E0E0E` sur `html` et `body`.
+Le script Scriptable n'a pas changé depuis la V4.2. Aucune fonction retirée, données V4.3 reprises automatiquement.
+
 
 **V4.3** (après test sur iPhone 15) :
 - **Vrai plein écran sous la Dynamic Island** : `viewport-fit=cover` + `maximum-scale=1, user-scalable=no`, barre d'état `black-translucent`, fond `#FAF7F2` (clair) / `#0E0E0E` (sombre) appliqué à `html` ET `body`, aucun `overflow: hidden`, en-têtes décalés de `env(safe-area-inset-top)`. Plus de voile fixe en haut : un léger dégradé n'apparaît que quand le contenu défile sous la Dynamic Island. **iOS mémorise le style de la barre à l'ajout de l'icône** : après mise à jour, fais une sauvegarde 💾, supprime l'icône et ré-ajoute-la depuis Safari (note dans Réglages).
@@ -69,9 +80,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V4.3)
+## Mettre à jour l'app (ex. passer à la V4.4)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.3** ; au premier lancement, une bannière « Mise à jour V4.3 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.4** ; au premier lancement, une bannière « Mise à jour V4.4 installée » s'affiche.
 
 ## Sauvegarde
 

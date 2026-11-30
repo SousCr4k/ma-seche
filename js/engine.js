@@ -498,7 +498,7 @@ function shoppingList(state, plan) {
   plan.days.forEach(d => d.meals.forEach(m => m.items.forEach(it => {
     if (it.role === 'S' && it.opt) return;
     const dr = state.days && state.days[d.date];
-    if (dr && dr.eaten && dr.eaten[m.slot]) return; // repas déjà mangé : déjà déduit du stock
+    if (dr && ((dr.eaten && dr.eaten[m.slot]) || (dr.postponed && dr.postponed[m.slot]))) return; // mangé (déjà déduit) ou reporté à demain
     const pr = it.pr;
     if (!need[it.id]) { need[it.id] = 0; usedIn[it.id] = new Set(); firstDay[it.id] = d.idx; }
     if (it.role !== 'S') need[it.id] += (it.g || 0) / (pr.ed || 1);
@@ -710,7 +710,8 @@ function adaptSteps(steps, pairs) {
       if (!about) return;
       const before = out;
       // 1) étape « contrôle de cuisson » → remplacée entièrement
-      if (A && A.done && out.indexOf(A.done.slice(0, 40)) >= 0) out = B && B.done ? B.done : (B && B.fam === 'can' ? 'Le ' + nameTo + ' est déjà cuit : vérifie juste qu\'il est bien chaud.' : out);
+      const serveCan = B && B.fam === 'can' ? 'Sers ' + artWord(B) + ' à température ambiante, à côté dans l\'assiette, sans le mélanger aux légumes chauds : un filet de jus de citron (si tu en as) et 1 pincée de poivre.' : null;
+      if (A && A.done && out.indexOf(A.done.slice(0, 40)) >= 0) out = B && B.done ? B.done : (serveCan || out);
       // 2) préparation propre à l'aliment
       if (A && A.prep && out.indexOf(A.prep) >= 0) out = out.replace(A.prep, B && B.prep ? B.prep : 'prépare-le comme indiqué sur l\'emballage.');
       // 3) nom de l'aliment (avec l'article)
@@ -722,10 +723,12 @@ function adaptSteps(steps, pairs) {
         else out = out.replace(/(Compte |au bout de )(\d+)( min)/g, (m, a, n, b) => a + Math.max(1, Math.round(+n * B.t / A.t)) + b);
       }
       if (B && A && A.fam === 'fish' && B.fam !== 'fish') out = out.replace(/les filets surgelés|les filets/gi, artWord(B)).replace(/du poisson/g, B.art === 'les' ? 'des ' + B.w : (B.art === 'la' ? 'de la ' + B.w : 'du ' + B.w));
+      // V4.4 : poisson en boîte → jamais cuit dans la sauce ni mélangé chaud : servi froid à côté
+      if (B && B.fam === 'can' && A && A.fam !== 'can' && out !== serveCan && /\b(Pose|Ajoute|arrose|Compte)\b/.test(out) && new RegExp('\\b' + B.w + '\\b', 'i').test(out)) out = 'Ne cuis pas ' + artWord(B) + ' : il est déjà cuit. Garde-le à température ambiante, il se sert à côté à la fin.';
       if (out !== before) touched = true;
     });
     return touched ? '🔄 ' + out : out;
-  });
+  }).filter((x, i, a) => i === 0 || x !== a[i - 1] || x.indexOf('🔄 ') !== 0); // pas deux fois la même consigne adaptée
 }
 
 /* ---------- Mise en forme des quantités ---------- */
