@@ -1,4 +1,12 @@
-# Ma sèche — V4.2
+# Ma sèche — V4.3
+
+**V4.3** (après test sur iPhone 15) :
+- **Vrai plein écran sous la Dynamic Island** : `viewport-fit=cover` + `maximum-scale=1, user-scalable=no`, barre d'état `black-translucent`, fond `#FAF7F2` (clair) / `#0E0E0E` (sombre) appliqué à `html` ET `body`, aucun `overflow: hidden`, en-têtes décalés de `env(safe-area-inset-top)`. Plus de voile fixe en haut : un léger dégradé n'apparaît que quand le contenu défile sous la Dynamic Island. **iOS mémorise le style de la barre à l'ajout de l'icône** : après mise à jour, fais une sauvegarde 💾, supprime l'icône et ré-ajoute-la depuis Safari (note dans Réglages).
+- **Courses sans saut de page** : la position de défilement est conservée à chaque coche / décoche / action ; le bloc « Déjà en stock » reste ouvert. **« 📦 J'en ai »** sur chaque article = rangé dans Déjà en stock en 1 toucher (frais compris, pour la semaine), **« ↩ À acheter »** pour le remettre, avec un flash vert sur la ligne. « Magasin ON » expliqué : grandes cases, tri par allée, bouton « Rupture ? », écran toujours allumé.
+- **Rupture en rayon** : pour chaque aliment, 2 à 3 remplaçants prêts (ex. colin → cabillaud, pangasius ou crevettes surgelés ; sardines → maquereau ou thon), avec grammage recalculé (mêmes protéines, ou glucides pour un féculent), écart de kcal, prix, lien Delhaize et note de cuisson. En le choisissant, **seule cette ligne de la liste change** (les autres articles et leurs coches restent identiques) et **seules les étapes de cet aliment sont réécrites** dans la recette (nom, préparation, temps de cuisson, contrôle de cuisson), marquées « adapté au remplaçant ». « Revenir à … » annule.
+- **Appui long (~450 ms) + vibration** : sur un article de courses (remplaçant prêt, Stock ↔ À acheter, lundi ↔ jeudi, fiche nutrition, lien Delhaize), un repas (changer le plat avec contrôle de péremption, détail & temps de prépa, marquer mangé), un exercice (exécution & muscles, importer ton illustration, variante) et un aliment scanné ou hors-plan (ajouter au compteur du jour, fiche complète). Vibration via l'interrupteur iOS (`<input type="checkbox" switch>`, iOS 17.4+ / Safari 18) et `navigator.vibrate` en secours.
+Le script Scriptable n'a pas changé depuis la V4.2. Aucune fonction retirée, données V4.2 reprises automatiquement.
+
 
 **V4.2** :
 - **Plein écran iPhone** : barre d'état translucide (`black-translucent` + `viewport-fit=cover`), contenu sous l'encoche / Dynamic Island avec les marges `safe-area`, plus de bande noire. Un léger voile garde l'heure lisible en thème clair.
@@ -61,9 +69,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V4.2)
+## Mettre à jour l'app (ex. passer à la V4.3)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.2** ; au premier lancement, une bannière « Mise à jour V4.2 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.3** ; au premier lancement, une bannière « Mise à jour V4.3 installée » s'affiche.
 
 ## Sauvegarde
 

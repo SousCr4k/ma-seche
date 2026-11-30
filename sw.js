@@ -1,5 +1,5 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v4.2.0';
+const VERSION = 'ma-seche-v4.3.0';
 const LIB_CACHE = 'ma-seche-lib';
 const TILE_CACHE = 'ma-seche-tiles-osm-v42'; // V4.2 : nouveau cache → l'ancien (tuiles grises « API key required ») est supprimé
 const IMG_CACHE = 'ma-seche-img';

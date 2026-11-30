@@ -39,7 +39,7 @@ const EXTRA = {
   moutarde: { x: [3, 0.6, 4, 5.5], nova: 3, al: ['moutarde'] }, soja: { x: [3, 0, 0.8, 15], nova: 3, al: ['soja', 'gluten (blé)'] }, laurier: { x: [0, 0, 0, 0], nova: 1 },
   cacahuete: { x: [4, 7, 8, 0], nova: 1, al: ['arachides'] }, amandes: { x: [4, 4, 12, 0], nova: 1, al: ['fruits à coque'] },
   noix: { x: [2.6, 6, 6.7, 0], nova: 1, al: ['fruits à coque'] }, tournesol: { x: [2.6, 4.5, 8.6, 0], nova: 1 },
-  'colin-s': { x: [0, 0.2, 0, 0.25], nova: 1, al: ['poisson'] }, 'cabillaud-s': { x: [0, 0.1, 0, 0.2], nova: 1, al: ['poisson'] }, 'cabillaud-s675': { x: [0, 0.1, 0, 0.2], nova: 1, al: ['poisson'] },
+  'colin-s': { x: [0, 0.2, 0, 0.25], nova: 1, al: ['poisson'] }, 'pangasius-s': { x: [0, 0.3, 0, 0.2], nova: 1, al: ['poisson'] }, 'crevettes-s': { x: [0, 0.2, 0, 0.6], nova: 1, al: ['crustacés'] }, 'thon-nat': { x: [0, 0.3, 0, 0.8], nova: 1, al: ['poisson'] }, 'maquereau-nat': { x: [0, 3, 0, 0.9], nova: 1, al: ['poisson'] }, 'cabillaud-s': { x: [0, 0.1, 0, 0.2], nova: 1, al: ['poisson'] }, 'cabillaud-s675': { x: [0, 0.1, 0, 0.2], nova: 1, al: ['poisson'] },
   'hv-s': { x: [2, 0, 3, 0], nova: 1 }, 'brocoli-s': { x: [1.5, 0.1, 2.6, 0], nova: 1 }, 'choufleur-s': { x: [2, 0, 2, 0], nova: 1 }, 'carotte-s': { x: [5, 0, 2.7, 0.1], nova: 1 },
   'pois-s': { x: [4.5, 0.1, 5, 0], nova: 1 }, 'epinard-s': { x: [0.4, 0.1, 2.2, 0.1], nova: 1 }, 'poireau-s': { x: [3, 0, 2.2, 0], nova: 1 }, 'oignon-s': { x: [5, 0, 1.7, 0], nova: 1 },
   'champi-s': { x: [0.4, 0, 1.2, 0], nova: 1 }, 'butternut-s': { x: [2.5, 0, 2, 0], nova: 1 }, 'framboise-s': { x: [4.5, 0, 6, 0], nova: 1 }, 'fruitsrouges-s': { x: [6, 0, 4, 0], nova: 1 }

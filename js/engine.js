@@ -149,12 +149,13 @@ function substitutionFactor(orig, alt) {
 let EFF_SUBS = null; // remplacements effectifs (auto + utilisateur), calculés par buildWeek
 function effSubs(state) { return EFF_SUBS || (state.week && state.week.subs) || {}; }
 
+let SKIP_LOCK = false; // V4.3 : calcul « avant remplacement » pour les remplacements ciblés
 function applySubs(items, state) {
   const subs = effSubs(state);
   const out = [];
   items.forEach(it => {
     const s = subs[it.id];
-    if (!s) { out.push(Object.assign({}, it)); return; }
+    if (!s || (SKIP_LOCK && s.lock)) { out.push(Object.assign({}, it)); return; }
     if (s.id === null) {
       if (it.role === 'P' || it.role === 'C') out.push(Object.assign({}, it));
       return; // ingrédient retiré
@@ -182,7 +183,30 @@ function roundStep(pr, g, role) {
 
 function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
 
+/* V4.3 : remplacement ciblé (rupture en magasin) — seul l'aliment remplacé change :
+ * les autres ingrédients gardent exactement leur grammage, le remplaçant garde les mêmes protéines
+ * (ou glucides pour un féculent, calories sinon). */
+function lockFactor(orig, alt, role) {
+  const idx = role === 'P' || orig.key === 'p' ? 1 : role === 'C' || orig.key === 'c' ? 2 : 0;
+  if (!alt.m[idx] || !orig.m[idx]) return (orig.m[0] || 1) / (alt.m[0] || 1);
+  return orig.m[idx] / alt.m[idx];
+}
 function solveMeal(tpl, target, state, forced) {
+  const subsNow = effSubs(state);
+  if (!SKIP_LOCK && tpl.items.some(i => subsNow[i.id] && subsNow[i.id].lock && subsNow[i.id].id)) {
+    SKIP_LOCK = true; let base;
+    try { base = solveMeal(tpl, target, state, forced); } finally { SKIP_LOCK = false; }
+    let tot = ZERO;
+    const items = base.items.map(it => {
+      const sb = !it.replaced && subsNow[it.id];
+      if (it.role === 'S' || !sb || !sb.lock || !sb.id || it.forced) { if (it.mac) tot = addM(tot, it.mac); return it; }
+      const alt = getProduct(sb.id, state); if (!alt) { if (it.mac) tot = addM(tot, it.mac); return it; }
+      const g = roundStep(alt, it.g * lockFactor(it.pr, alt, it.role), it.role === 'P' || it.role === 'C' ? it.role : 'X');
+      const n = Object.assign({}, it, { id: sb.id, pr: alt, replaced: it.id, lockSub: true, g, origG: it.g });
+      n.mac = macrosOf(alt, g); tot = addM(tot, n.mac); return n;
+    });
+    return { tpl, items, mac: tot, planMac: base.mac, estimated: base.estimated || items.some(i => i.lockSub && i.pr.ms === 'e') };
+  }
   let items = applySubs(tpl.items, state).map(it => Object.assign(it, { pr: getProduct(it.id, state) }));
   // « Finir mes restes » : un reste du même groupe remplace l'ingrédient prévu, à la quantité imposée
   if (forced) {
@@ -374,14 +398,14 @@ function buildDay(state, key, dinners) {
       const res = solveMeal(tpl, { p: pTarget[slot], c: cTarget * share + (cTrim[slot] || 0), fatScale }, state, forcedFor(slot));
       return Object.assign(res, { slot, share });
     });
-    const pNow = meals.reduce((s, m) => s + m.mac.p, 0);
+    const pNow = meals.reduce((s, m) => s + (m.planMac || m.mac).p, 0); // V4.3 : un remplacement ciblé ne déplace pas les autres repas
     const pGap = pGoal - pNow;
     if (Math.abs(pGap) > 3) {
       const open = meals.filter(m => { const P = m.items.find(i => i.role === 'P'); return P && (pGap > 0 ? P.g < P.max - 1 : P.g > P.min + 1); });
       const w = open.reduce((s, m) => s + m.share, 0);
       open.forEach(m => { pTarget[m.slot] += pGap * m.share / w; });
     }
-    const fatNow = meals.reduce((s, m) => s + m.mac.f, 0);
+    const fatNow = meals.reduce((s, m) => s + (m.planMac || m.mac).f, 0);
     const fFat = meals.reduce((s, m) => s + m.items.filter(i => i.role === 'F').reduce((a, i) => a + i.mac.f, 0), 0);
     let fatOk = true;
     if ((fatNow < fatGoal - 3 || fatNow > fatGoal + 6) && fFat > 0) {
@@ -389,7 +413,7 @@ function buildDay(state, key, dinners) {
       const ns = Math.min(2.5, Math.max(0.5, fatScale * wanted / fFat));
       if (Math.abs(ns - fatScale) > 0.03) { fatScale = ns; fatOk = false; }
     }
-    const kcalNow = meals.reduce((s, m) => s + m.mac.kcal, 0);
+    const kcalNow = meals.reduce((s, m) => s + (m.planMac || m.mac).kcal, 0);
     const gap = kcalGoal - kcalNow;
     if (Math.abs(gap) < 25 && Math.abs(pGap) <= 3 && fatOk) break;
     cTarget = Math.max(60, cTarget + gap / (4 * shareSum));
@@ -513,7 +537,8 @@ function shoppingList(state, plan) {
   });
   const st = state.stockHave || state.week.stockHave || {};
   const checked = state.week.checked || {};
-  lines.forEach(l => { l.have = (l.stock && !!st[l.id]) || l.covered; l.checked = !!checked[l.id]; });
+  const wh = (state.week && state.week.have) || {}; // V4.3 : « déjà au kot » pour cette semaine (frais compris)
+  lines.forEach(l => { l.have = (l.stock && !!st[l.id]) || l.covered || !!wh[l.id]; l.checked = !!checked[l.id]; });
   const buy = lines.filter(l => !l.have);
   const sum = arr => arr.reduce((s, l) => s + l.cost - l.discount, 0);
   const totals = {
@@ -604,6 +629,103 @@ function alternativesFor(id, needG, state) {
   });
   cands.sort((a, b) => (b.sameGroup - a.sameGroup) || (a.cost - b.cost));
   return cands.slice(0, 5);
+}
+
+/* =====================================================================
+ * V4.3 — REMPLAÇANTS PRÊTS (rupture en magasin) + adaptation ciblée des étapes
+ * ===================================================================== */
+const PREP_SUBS = {
+  'colin-s': ['cabillaud-s', 'pangasius-s', 'crevettes-s'], 'cabillaud-s': ['colin-s', 'pangasius-s', 'crevettes-s'], 'cabillaud-s675': ['colin-s', 'cabillaud-s', 'pangasius-s'],
+  'cabillaud-f': ['sebaste', 'cabillaud-s', 'colin-s'], sebaste: ['cabillaud-f', 'colin-s', 'pangasius-s'], 'pangasius-s': ['colin-s', 'cabillaud-s', 'crevettes-s'], 'crevettes-s': ['colin-s', 'cabillaud-s', 'poulet-cubes'],
+  saumon: ['maquereau', 'sardines-dlz', 'cabillaud-s'],
+  sardines: ['maquereau', 'maquereau-nat', 'thon-nat'], 'sardines-dlz': ['sardines', 'maquereau', 'thon-nat'], maquereau: ['maquereau-nat', 'sardines-dlz', 'thon-nat'], 'maquereau-nat': ['maquereau', 'sardines', 'thon-nat'], 'thon-nat': ['maquereau-nat', 'sardines-dlz', 'colin-s'],
+  'poulet-filet': ['poulet-aig', 'dinde', 'poulet-cubes'], 'poulet-aig': ['poulet-filet', 'dinde', 'poulet-cubes'], 'poulet-cubes': ['poulet-filet', 'poulet-aig', 'dinde'],
+  'poulet-cuisse': ['poulet-filet', 'dinde', 'poulet-aig'], dinde: ['poulet-filet', 'poulet-aig', 'poulet-cubes'],
+  tofu: ['tofu-lam', 'tempeh', 'oeufs6'], 'tofu-lam': ['tofu', 'tempeh'], tempeh: ['tofu', 'tofu-lam'],
+  oeufs6: ['oeufs10', 'oeufs12'], oeufs10: ['oeufs6', 'oeufs12'], oeufs12: ['oeufs10', 'oeufs6'],
+  'fb-sl': ['skyr-sl', 'soja-yaourt'], 'skyr-sl': ['fb-sl', 'soja-yaourt'], 'soja-yaourt': ['fb-sl', 'skyr-sl'],
+  'couscous-perle': ['basmati', 'pipe', 'spaghetti'], basmati: ['jasmin', 'couscous-perle', 'pipe'], jasmin: ['basmati', 'couscous-perle'], pdt: ['pdt-nicola', 'basmati'], 'pdt-nicola': ['pdt', 'basmati'],
+  spaghetti: ['pipe', 'penne-compl'], pipe: ['spaghetti', 'penne-compl'], 'penne-compl': ['pipe', 'spaghetti'], polenta: ['couscous-perle', 'basmati'],
+  'lent-corail': ['lent-rouges-bio', 'lent-vertes', 'pchiche'], 'lent-rouges-bio': ['lent-corail', 'lent-vertes'], 'lent-vertes': ['lent-corail', 'pchiche'],
+  'brocoli-f': ['brocoli-s', 'hv-s', 'courgette'], 'brocoli-s': ['brocoli-f', 'hv-s', 'choufleur-s'], 'hv-s': ['haricot-pr', 'brocoli-s', 'pois-s'], 'haricot-pr': ['hv-s', 'brocoli-s'],
+  courgette: ['aubergine', 'poivron', 'brocoli-s'], poivron: ['courgette', 'tomcerise', 'carotte'], 'epinard-s': ['brocoli-s', 'hv-s', 'poireau-s'], 'poireau-f': ['poireau-s', 'oignon'],
+  avoine: ['avoine-bio', 'avoine-quaker'], 'avoine-bio': ['avoine', 'avoine-quaker'], 'lait-sl': ['soja-yaourt'], 'framboise-s': ['fruitsrouges-s', 'banane'], banane: ['pomme', 'gala', 'mandarine'], pomme: ['gala', 'banane', 'mandarine']
+};
+/* 2 à 3 remplaçants prêts pour n'importe quel produit, avec grammage recalculé (mêmes protéines / glucides / kcal) */
+function preparedSubs(id, needG, state, role) {
+  const orig = getProduct(id, state); if (!orig) return [];
+  const used = new Set();
+  let ids = (PREP_SUBS[id] || []).filter(x => CAT_INDEX[x] && isAllowedId(x));
+  ids.forEach(x => used.add(x));
+  if (ids.length < 3) alternativesFor(id, needG, state).forEach(a => { if (ids.length < 3 && !used.has(a.id) && a.id !== id) { ids.push(a.id); used.add(a.id); } });
+  return ids.slice(0, 3).map(aid => {
+    const alt = getProduct(aid, state); const f = lockFactor(orig, alt, role);
+    const g = Math.round(needG * f * (orig.ed || 1) / (alt.ed || 1));
+    const packs = Math.max(1, Math.ceil(g / alt.pk - 0.03)); const rate = superPlusRate(alt, state);
+    const kOrig = orig.m[0] * needG / 100, kAlt = alt.m[0] * g / 100;
+    return { id: aid, pr: alt, g, packs, cost: packs * alt.pr * (1 - rate), factor: f, dk: Math.round(kAlt - kOrig), p: Math.round(alt.m[1] * g / 100), pOrig: Math.round(orig.m[1] * needG / 100), cook: COOK_PROFILES[aid] ? COOK_PROFILES[aid].note : null };
+  });
+}
+/* Profils de cuisson : utilisés pour réécrire UNIQUEMENT les étapes qui concernent l'aliment remplacé */
+const DONE_FISH = 'Plante la fourchette au centre du plus gros filet : la chair s\'effeuille et est blanche partout = cuit. Sinon, 3 min de plus.';
+const DONE_POULTRY = 'Coupe le plus gros morceau en deux : plus aucune trace rose au centre et jus clair = cuit. Sinon, 2 min de plus.';
+const COOK_PROFILES = {
+  'colin-s': { w: 'colin', art: 'le', t: 12, fam: 'fish', prep: 'il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.', done: DONE_FISH, note: 'cuit surgelé, ≈ 12 min à couvert' },
+  'cabillaud-s': { w: 'cabillaud', art: 'le', t: 14, fam: 'fish', prep: 'il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.', done: DONE_FISH, note: 'cuit surgelé, ≈ 14 min (filets plus épais)' },
+  'cabillaud-s675': { w: 'cabillaud', art: 'le', t: 14, fam: 'fish', prep: 'il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.', done: DONE_FISH, note: 'cuit surgelé, ≈ 14 min' },
+  'pangasius-s': { w: 'pangasius', art: 'le', t: 10, fam: 'fish', prep: 'il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.', done: DONE_FISH, note: 'cuit surgelé, ≈ 10 min (filets fins)' },
+  'cabillaud-f': { w: 'cabillaud', art: 'le', t: 8, fam: 'fish', prep: 'sèche-le avec du papier essuie-tout.', done: DONE_FISH, note: 'frais, ≈ 8 min' },
+  sebaste: { w: 'sébaste', art: 'le', t: 7, fam: 'fish', prep: 'sèche-le avec du papier essuie-tout.', done: DONE_FISH, note: 'frais, ≈ 7 min' },
+  'crevettes-s': { w: 'crevettes', art: 'les', t: 4, fam: 'shrimp', prep: 'décongèle-les 3 min dans la passoire sous l\'eau froide, puis sèche-les avec du papier.', done: 'Les crevettes sont roses et opaques partout = cuites. Ne prolonge pas : elles deviennent caoutchouteuses.', note: 'décongeler 3 min sous l\'eau froide, 3–4 min de cuisson seulement' },
+  'poulet-filet': { w: 'poulet', art: 'le', t: 10, fam: 'poultry', prep: 'coupe-le en morceaux de 2 cm sur la planche.', done: DONE_POULTRY, note: 'morceaux de 2 cm, ≈ 10 min' },
+  'poulet-aig': { w: 'poulet', art: 'le', t: 7, fam: 'poultry', prep: 'les aiguillettes sont déjà fines : garde-les entières.', done: DONE_POULTRY, note: 'aiguillettes fines, ≈ 7 min' },
+  'poulet-cubes': { w: 'poulet', art: 'le', t: 8, fam: 'poultry', prep: 'déjà en cubes : rien à couper.', done: DONE_POULTRY, note: 'déjà en cubes, ≈ 8 min' },
+  'poulet-cuisse': { w: 'poulet', art: 'le', t: 14, fam: 'poultry', prep: 'coupe-le en morceaux de 3 cm sur la planche.', done: DONE_POULTRY, note: 'cuisse : ≈ 14 min, reste moelleuse' },
+  dinde: { w: 'dinde', art: 'la', t: 8, fam: 'poultry', prep: 'coupe-la en lanières de 1 cm sur la planche.', done: DONE_POULTRY, note: 'escalopes fines, ≈ 8 min' },
+  sardines: { w: 'sardines', art: 'les', t: 0, fam: 'can', prep: 'égoutte-les dans la passoire.', done: null, note: 'déjà cuites : juste réchauffer' },
+  'sardines-dlz': { w: 'sardines', art: 'les', t: 0, fam: 'can', prep: 'égoutte-les dans la passoire.', done: null, note: 'déjà cuites : juste réchauffer' },
+  maquereau: { w: 'maquereau', art: 'le', t: 0, fam: 'can', prep: 'garde la sauce tomate de la boîte.', done: null, note: 'déjà cuit, avec sa sauce tomate' },
+  'maquereau-nat': { w: 'maquereau', art: 'le', t: 0, fam: 'can', prep: 'égoutte-le dans la passoire.', done: null, note: 'déjà cuit : juste réchauffer' },
+  'thon-nat': { w: 'thon', art: 'le', t: 0, fam: 'can', prep: 'égoutte-le dans la passoire et émiette-le à la fourchette.', done: null, note: 'déjà cuit : à ajouter à la fin' },
+  tofu: { w: 'tofu', art: 'le', t: 8, fam: 'veg', prep: 'égoutte-le, presse-le 1 min entre 2 feuilles de papier, coupe-le en cubes de 2 cm.', done: 'Le tofu est doré sur 2 faces = prêt.', note: 'cubes dorés, ≈ 8 min' },
+  'tofu-lam': { w: 'tofu', art: 'le', t: 5, fam: 'veg', prep: 'il est déjà assaisonné : coupe-le en cubes de 2 cm.', done: 'Le tofu est doré sur 2 faces = prêt.', note: 'déjà mariné, ≈ 5 min' },
+  tempeh: { w: 'tempeh', art: 'le', t: 8, fam: 'veg', prep: 'coupe-le en tranches de 1 cm.', done: 'Le tempeh est doré sur 2 faces = prêt.', note: 'tranches dorées, ≈ 8 min' }
+};
+const FAM_WORDS = { fish: ['poisson', 'filets', 'filet'], shrimp: ['crevettes'], poultry: ['viande', 'morceaux'], can: ['poisson'], veg: [] };
+function capFirst(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+function artWord(p) { return p.art === 'les' ? 'les ' + p.w : (p.art === 'la' ? 'la ' + p.w : (/^[aeiouyéè]/i.test(p.w) ? 'l\'' + p.w : 'le ' + p.w)); }
+/* pairs : [{ from, to }] — réécrit seulement les étapes qui parlent de l'aliment d'origine */
+function adaptSteps(steps, pairs) {
+  if (!pairs || !pairs.length) return steps;
+  return steps.map(st => {
+    if (st.indexOf('## ') === 0) return st;
+    let out = st, touched = false;
+    pairs.forEach(({ from, to }) => {
+      const A = COOK_PROFILES[from], B = COOK_PROFILES[to];
+      const nameFrom = A ? A.w : null; const nameTo = B ? B.w : (CAT_INDEX[to] ? CAT_INDEX[to].n.replace(/^Delhaize\s+/i, '').toLowerCase() : null);
+      if (!nameFrom || !nameTo) return;
+      const reName = new RegExp('\\b(' + ['le ', 'la ', 'les ', 'l\''].join('|') + ')?' + nameFrom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi');
+      const words = [nameFrom].concat(A ? FAM_WORDS[A.fam] || [] : []);
+      const about = words.some(w => new RegExp('\\b' + w + '\\b', 'i').test(out));
+      if (!about) return;
+      const before = out;
+      // 1) étape « contrôle de cuisson » → remplacée entièrement
+      if (A && A.done && out.indexOf(A.done.slice(0, 40)) >= 0) out = B && B.done ? B.done : (B && B.fam === 'can' ? 'Le ' + nameTo + ' est déjà cuit : vérifie juste qu\'il est bien chaud.' : out);
+      // 2) préparation propre à l'aliment
+      if (A && A.prep && out.indexOf(A.prep) >= 0) out = out.replace(A.prep, B && B.prep ? B.prep : 'prépare-le comme indiqué sur l\'emballage.');
+      // 3) nom de l'aliment (avec l'article)
+      if (B) out = out.replace(reName, (m, art) => art ? (/^[A-Z]/.test(m) ? capFirst(artWord(B)) : artWord(B)) : (/^[A-Z]/.test(m) ? capFirst(B.w) : B.w));
+      else out = out.replace(reName, (m, art) => (art || '') + nameTo);
+      // 4) temps de cuisson de cet aliment (proportionnel)
+      if (A && B && A.t && /Compte \d+ min|au bout de \d+ min|\d+ min de plus/.test(out)) {
+        if (B.t === 0) out = out.replace(/Compte (\d+) min/, 'Compte 2 min (juste pour le réchauffer, il est déjà cuit)').replace(/au bout de \d+ min/, 'au bout de 1 min');
+        else out = out.replace(/(Compte |au bout de )(\d+)( min)/g, (m, a, n, b) => a + Math.max(1, Math.round(+n * B.t / A.t)) + b);
+      }
+      if (B && A && A.fam === 'fish' && B.fam !== 'fish') out = out.replace(/les filets surgelés|les filets/gi, artWord(B)).replace(/du poisson/g, B.art === 'les' ? 'des ' + B.w : (B.art === 'la' ? 'de la ' + B.w : 'du ' + B.w));
+      if (out !== before) touched = true;
+    });
+    return touched ? '🔄 ' + out : out;
+  });
 }
 
 /* ---------- Mise en forme des quantités ---------- */
@@ -709,3 +831,4 @@ function recommendations(state) {
 if (typeof module !== 'undefined') {
   module.exports = { shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }
+if (typeof module !== 'undefined') module.exports.__v43 = { preparedSubs, adaptSteps, COOK_PROFILES, PREP_SUBS, lockFactor };
