@@ -47,6 +47,20 @@ function rng(seed) {
 /* ---------- Produits (avec corrections de l'utilisateur) ---------- */
 const CAT_INDEX = {};
 CATALOGUE.forEach(pr => { CAT_INDEX[pr.id] = pr; });
+/* V4.0 — « Mes aliments » : produits ajoutés par l'utilisateur (scanner) */
+function registerProduct(pr) {
+  const i = CATALOGUE.findIndex(c => c.id === pr.id);
+  if (i >= 0) CATALOGUE[i] = pr; else CATALOGUE.push(pr);
+  CAT_INDEX[pr.id] = pr;
+}
+function unregisterProduct(id) { const i = CATALOGUE.findIndex(c => c.id === id); if (i >= 0) CATALOGUE.splice(i, 1); delete CAT_INDEX[id]; }
+function userSubs(state) { return Object.assign({}, state.permSubs || {}, (state.week && state.week.subs) || {}); }
+/* Ajouts fixes à un repas (ex. un aliment scanné ajouté à la collation) */
+function withAddons(tpl, slot, key, state) {
+  const add = (state.addons || []).filter(a => a.slot === slot && CAT_INDEX[a.id] && (!a.days || !a.days.length || a.days.indexOf(key) >= 0));
+  if (!tpl || !add.length) return tpl;
+  return Object.assign({}, tpl, { items: tpl.items.concat(add.map(a => ({ id: a.id, role: 'X', g: a.g, label: 'ajouté par toi', addon: true }))) });
+}
 
 /* V3.3 — contraintes alimentaires : produits exclus (allergie amande, champignons, couscous classique,
  * quinoa, boulgour, Ebly) et produits riches en lactose : jamais proposés automatiquement. */
@@ -336,7 +350,7 @@ function buildDay(state, key, dinners) {
   // (les kcal des étiquettes ne suivent pas exactement 4/4/9 à cause des fibres).
   for (let pass = 0; pass < 7; pass++) {
     meals = slots.map(slot => {
-      const tpl = templateFor(state, key, slot, dinners, wk);
+      const tpl = withAddons(templateFor(state, key, slot, dinners, wk), slot, key, state);
       const share = split[slot];
       const res = solveMeal(tpl, { p: pTarget[slot], c: cTarget * share + (cTrim[slot] || 0), fatScale }, state, forcedFor(slot));
       return Object.assign(res, { slot, share });
@@ -380,7 +394,7 @@ function aggregateNeeds(days) {
   return need;
 }
 function computeAutoSubs(need, state) {
-  const user = (state.week && state.week.subs) || {};
+  const user = userSubs(state);
   const auto = {};
   if (state.profile.autoCheapest === false) return auto;
   const userTargets = new Set(Object.values(user).map(s => s && s.id).filter(Boolean));
@@ -392,7 +406,7 @@ function computeAutoSubs(need, state) {
     let best = null; let bestCost = costOf(base) * 0.97;
     CATALOGUE.forEach(c => {
       if (c.id === id) return;
-      if (!isAllowed(c)) return;
+      if (!isAllowed(c) || c.user) return;
       const alt = getProduct(c.id, state);
       if (alt.st === 'e' || !sameNutrition(base, alt)) return;
       const cost = costOf(alt);
@@ -405,11 +419,11 @@ function computeAutoSubs(need, state) {
 
 function buildWeek(state) {
   const dinners = state.week.dinners;
-  EFF_SUBS = Object.assign({}, (state.week && state.week.subs) || {});
+  EFF_SUBS = userSubs(state);
   let days = DAY_KEYS.map(k => buildDay(state, k, dinners));
   const auto = computeAutoSubs(aggregateNeeds(days), state);
   if (Object.keys(auto).length) {
-    EFF_SUBS = Object.assign({}, auto, (state.week && state.week.subs) || {});
+    EFF_SUBS = Object.assign({}, auto, userSubs(state));
     days = DAY_KEYS.map(k => buildDay(state, k, dinners));
   }
   // quantités à cuisiner le soir = portion du soir + portion du lendemain midi
@@ -450,6 +464,13 @@ function shoppingList(state, plan) {
     const cookIdx = m.slot === 'dej' ? d.idx - 1 : d.idx;
     if (cookIdx > (firstDay[it.id + '_last'] || -1)) firstDay[it.id + '_last'] = cookIdx;
   })));
+  // V4.0 : articles ajoutés à la main à la liste (ex. depuis le scanner)
+  const extra = (state.week && state.week.shopExtra) || {};
+  Object.keys(extra).forEach(id => {
+    if (!CAT_INDEX[id]) return;
+    if (!need[id]) { need[id] = 0; usedIn[id] = new Set(); firstDay[id] = 0; }
+    need[id] += +extra[id] || 0; usedIn[id].add('Ajouté à la liste');
+  });
   const inv = state.inventory || {};
   const lines = Object.keys(need).map(id => {
     const pr = getProduct(id, state);
@@ -553,7 +574,7 @@ function alternativesFor(id, needG, state) {
   const orig = getProduct(id, state);
   const groups = GROUP_ALTS[orig.g] || [orig.g];
   const used = new Set(Object.keys((state.week && state.week.subs) || {}));
-  const cands = CATALOGUE.filter(c => c.id !== id && isAllowed(c) && groups.indexOf(c.g) >= 0 && !used.has(c.id)).map(c => {
+  const cands = CATALOGUE.filter(c => c.id !== id && isAllowed(c) && (groups.indexOf(c.g) >= 0 || (c.user && orig.key !== 'w' && c.key === orig.key)) && !used.has(c.id)).map(c => {
     const alt = getProduct(c.id, state);
     const f = substitutionFactor(orig, alt);
     const g = needG * f * (orig.ed || 1) / (alt.ed || 1);
@@ -667,5 +688,5 @@ function recommendations(state) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }

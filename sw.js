@@ -1,9 +1,10 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v3.3.0';
+const VERSION = 'ma-seche-v4.0.0';
+const TILE_CACHE = 'ma-seche-tiles';
 const IMG_CACHE = 'ma-seche-img';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/app.js',
+  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/activity.js', './js/app.js',
   './assets/keepawake.mp4', './scriptable/ma-seche-widget.js',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
@@ -11,7 +12,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== IMG_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== IMG_CACHE && k !== TILE_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
@@ -23,6 +24,22 @@ self.addEventListener('fetch', e => {
       if (hit) return hit;
       try { const res = await fetch(e.request.url, { mode: 'no-cors' }); cache.put(e.request.url, res.clone()); return res; }
       catch (err) { return new Response('', { status: 504 }); }
+    }));
+    return;
+  }
+  // Fond de carte (CARTO / OpenStreetMap) : cache d'abord → les zones déjà vues restent visibles hors ligne
+  if (/basemaps\.cartocdn\.com$/.test(url.hostname)) {
+    e.respondWith(caches.open(TILE_CACHE).then(async cache => {
+      const hit = await cache.match(e.request.url);
+      if (hit) return hit;
+      try {
+        const res = await fetch(e.request);
+        if (res && (res.ok || res.type === 'opaque')) {
+          cache.put(e.request.url, res.clone());
+          if (Math.random() < 0.02) cache.keys().then(k => { if (k.length > 3000) k.slice(0, k.length - 2500).forEach(r => cache.delete(r)); });
+        }
+        return res;
+      } catch (err) { return new Response('', { status: 504 }); }
     }));
     return;
   }

@@ -1,5 +1,7 @@
 // Ma sèche — widget iPhone + rappels natifs (Scriptable, gratuit)
-// V3.3 · À coller dans Scriptable et à nommer exactement : Ma seche
+// V4.0 · À coller dans Scriptable et à nommer exactement : Ma seche
+// Pas : lit aussi iCloud Drive › Scriptable › ma-seche-pas.txt (écrit par le raccourci « Ma sèche – Pas »).
+// Option écran verrouillé : paramètre du widget = pas  → affiche tes pas au lieu du prochain repas.
 // 1) Depuis l'app « Ma sèche » : Rappels → « Envoyer vers l'iPhone » ouvre ce script avec tes données.
 //    Le script les enregistre dans iCloud Drive (dossier Scriptable) et programme les notifications.
 // 2) Ajoute un widget Scriptable (petit, moyen ou écran verrouillé) et choisis le script « Ma seche ».
@@ -18,6 +20,34 @@ async function readData() {
   if (!f.fileExists(p)) return null;
   try { if (f.isFileStoredIniCloud && f.isFileStoredIniCloud(p)) await f.downloadFileFromiCloud(p); } catch (e) { }
   try { return JSON.parse(f.readString(p)); } catch (e) { return null; }
+}
+async function readStepsFile() {
+  const f = fm(); const p = f.joinPath(f.documentsDirectory(), 'ma-seche-pas.txt');
+  if (!f.fileExists(p)) return null;
+  try { if (f.isFileStoredIniCloud && f.isFileStoredIniCloud(p)) await f.downloadFileFromiCloud(p); } catch (e) { }
+  try {
+    const m = /MS-PAS\s*;\s*(\d{4}-\d{2}-\d{2})\s*;\s*(\d{1,2})[:h.](\d{2})\s*;\s*([\d\s.,\u202f\u00a0]+?)\s*;\s*([\d\s.,\u202f\u00a0]*)/.exec(f.readString(p) || '');
+    if (!m) return null;
+    const km = parseFloat(m[5].replace(/[\s\u202f\u00a0]/g, '').replace(',', '.'));
+    return { d: m[1], at: (+m[2]) * 60 + (+m[3]), n: parseInt(m[4].replace(/[^\d]/g, ''), 10), km: isNaN(km) ? null : km };
+  } catch (e) { return null; }
+}
+/* Pas idéaux à la minute t (même calcul que l'app) */
+function idealSteps(day, t) {
+  if (!day || !day.sg || day.w == null) return null;
+  const W = day.w, B = day.b; if (t <= W) return 0; if (t >= B) return day.sg;
+  const share = day.wk ? (day.ws || 0) : 0;
+  let v = (1 - share) * day.sg * (t - W) / (B - W);
+  if (share) v += share * day.sg * Math.min(1, Math.max(0, (t - day.wk[0]) / (day.wk[1] - day.wk[0])));
+  return Math.round(v);
+}
+const fmtInt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+function stepsNow(data, day, today, fileSteps) {
+  let s = data.steps && data.steps.d === today ? data.steps : null;
+  if (fileSteps && fileSteps.d === today && (!s || fileSteps.at >= s.at)) s = fileSteps;
+  if (!s || !day) return null;
+  const ideal = idealSteps(day, s.at);
+  return { n: s.n, km: s.km, at: s.at, goal: day.sg, ideal, diff: ideal == null ? null : s.n - ideal };
 }
 function writeData(d) { const f = fm(); f.writeString(pathOf(f), JSON.stringify(d)); }
 function b64decode(s) {
@@ -85,10 +115,29 @@ function emptyWidget(fam) {
   txt(w, 'Dans l\'app : Rappels → « Envoyer vers l\'iPhone »', 12, C.dim);
   return w;
 }
-function build(data, fam) {
+function build(data, fam, fileSteps, param) {
   const now = new Date();
   const { day, snap, next } = today(data, now);
+  const st = stepsNow(data, day, iso(now), fileSteps);
+  const stTxt = st ? '👟 ' + fmtInt(st.n) + ' / ' + fmtInt(st.goal) : '👟 pas non synchronisés';
+  const diffTxt = st && st.diff != null ? (st.diff >= 0 ? '+' : '−') + fmtInt(Math.abs(st.diff)) + (st.diff >= 0 ? ' d\'avance' : ' de retard') : '';
   const w = new ListWidget();
+  w.refreshAfterDate = new Date(now.getTime() + 30 * 60000);
+  const wantSteps = String(param || '').toLowerCase().indexOf('pas') >= 0;
+  if (wantSteps && fam && fam.indexOf('accessory') === 0) {
+    if (fam === 'accessoryInline') { w.addText(st ? '👟 ' + fmtInt(st.n) + (diffTxt ? ' · ' + diffTxt : '') : '👟 —'); return w; }
+    w.addAccessoryWidgetBackground = true;
+    if (fam === 'accessoryCircular') {
+      const s = w.addStack(); s.layoutVertically(); s.centerAlignContent();
+      const a = s.addText('👟'); a.font = Font.systemFont(11); a.centerAlignText();
+      const b = s.addText(st ? Math.round(st.n / st.goal * 100) + '%' : '—'); b.font = Font.boldRoundedSystemFont(14); b.centerAlignText(); b.minimumScaleFactor = 0.6;
+      return w;
+    }
+    const t1 = w.addText(stTxt); t1.font = Font.boldRoundedSystemFont(13); t1.lineLimit = 1; t1.minimumScaleFactor = 0.7;
+    const t2 = w.addText(diffTxt ? diffTxt + ' sur ton rythme' : 'Lance le raccourci Ma sèche – Pas'); t2.font = Font.mediumRoundedSystemFont(12); t2.lineLimit = 1; t2.minimumScaleFactor = 0.7;
+    const t3 = w.addText(st ? 'à ' + hm(st.at) + (st.km ? ' · ' + String(st.km.toFixed(1)).replace('.', ',') + ' km' : '') : ''); t3.font = Font.systemFont(11);
+    return w;
+  }
   if (next) w.refreshAfterDate = new Date(Math.min(next.when.getTime() + 60000, now.getTime() + 30 * 60000));
 
   if (fam === 'accessoryInline') {
@@ -126,11 +175,11 @@ function build(data, fam) {
     txt(col, (day ? day.icon + ' ' + day.label : 'Ma sèche').toUpperCase(), 10, C.orange, true);
     txt(col, (snap ? Math.round(eatK) + ' / ' : '') + kcalT + ' kcal', 15, C.white, true);
     col.addImage(bar(kcalT ? eatK / kcalT : 0, 150, 6, C.lime));
-    txt(col, 'P ' + (snap ? Math.round(snap.p) + '/' : '') + (day ? day.p : '') + ' · G ' + (day ? day.c : '') + ' · L ' + (day ? day.f : ''), 11, C.dim);
-    txt(col, '💧 ' + (snap ? (snap.water / 1000).toFixed(1).replace('.', ',') + ' / ' : '') + (day ? (day.water / 1000).toFixed(1).replace('.', ',') : '') + ' L', 11, C.white);
-    col.addImage(bar(snap && day ? snap.water / day.water : 0, 150, 6, new Color('#3fa7d6')));
-    const sp = day && day.sport ? (day.sport.icon + ' ' + day.sport.title + ' ' + hm(day.sport.t)) : '😴 Pas de séance';
-    const st = txt(col, sp, 11, C.white, true); st.lineLimit = 1; st.minimumScaleFactor = 0.7;
+    const pl = txt(col, 'P ' + (snap ? Math.round(snap.p) + '/' : '') + (day ? day.p : '') + ' g · 💧 ' + (snap ? (snap.water / 1000).toFixed(1).replace('.', ',') + '/' : '') + (day ? (day.water / 1000).toFixed(1).replace('.', ',') : '') + ' L', 11, C.dim); pl.lineLimit = 1; pl.minimumScaleFactor = 0.7;
+    const sl = txt(col, stTxt, 12, C.white, true); sl.lineLimit = 1; sl.minimumScaleFactor = 0.7;
+    col.addImage(bar(st ? st.n / st.goal : 0, 150, 6, new Color('#3fa7d6')));
+    const sp = (diffTxt ? diffTxt : '') + (day && day.sport ? (diffTxt ? ' · ' : '') + day.sport.icon + ' ' + hm(day.sport.t) : (diffTxt ? '' : '😴 Pas de séance'));
+    const spT = txt(col, sp, 11, st && st.diff != null && st.diff < 0 ? new Color('#ffb27a') : C.lime, true); spT.lineLimit = 1; spT.minimumScaleFactor = 0.7;
     w.addSpacer();
     const f = txt(w, 'Synchro ' + (data.gen || '').slice(11, 16).replace(':', 'h') + (snap ? '' : ' · compteurs à 0 (↻ Widget dans l\'app)'), 8, C.dim); f.lineLimit = 1;
     return w;
@@ -140,11 +189,12 @@ function build(data, fam) {
   txt(top, 'MA SÈCHE', 10, C.orange, true); top.addSpacer(); txt(top, day ? day.icon : '', 12);
   w.addSpacer(4);
   txt(w, next ? 'Prochain · ' + hm(next.m.t) : 'Ce soir', 11, C.dim, true);
-  const n = txt(w, next ? next.m.n : 'Repas cochés ✓', 14, C.white, true); n.lineLimit = 2; n.minimumScaleFactor = 0.7;
+  const n = txt(w, next ? next.m.n : 'Repas cochés ✓', 14, C.white, true); n.lineLimit = st ? 1 : 2; n.minimumScaleFactor = 0.7;
   if (next) { const d = w.addDate(next.when); d.applyRelativeStyle(); d.font = Font.heavyRoundedSystemFont(16); d.textColor = C.orange; d.lineLimit = 1; d.minimumScaleFactor = 0.6; }
   w.addSpacer();
   txt(w, (snap ? Math.round(eatK) + ' / ' : '') + kcalT + ' kcal', 12, C.white, true);
   w.addImage(bar(kcalT ? eatK / kcalT : 0, 130, 5, C.lime));
+  if (st) { w.addSpacer(3); const s2 = txt(w, '👟 ' + fmtInt(st.n) + (st.diff != null ? '  ' + (st.diff >= 0 ? '+' : '−') + fmtInt(Math.abs(st.diff)) : ''), 11, st.diff != null && st.diff < 0 ? new Color('#ffb27a') : C.lime, true); s2.lineLimit = 1; s2.minimumScaleFactor = 0.7; }
   return w;
 }
 
@@ -165,7 +215,8 @@ async function main() {
   }
   const data = await readData();
   const fam = config.widgetFamily || 'medium';
-  const w = data ? build(data, fam) : emptyWidget(fam);
+  const fileSteps = await readStepsFile();
+  const w = data ? build(data, fam, fileSteps, args && args.widgetParameter) : emptyWidget(fam);
   if (config.runsInWidget) { Script.setWidget(w); }
   else if (q.list) {
     const p = await Notification.allPending();

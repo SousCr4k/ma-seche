@@ -49,7 +49,8 @@ const RAYONS = [
   { id: 'epices', n: 'Huiles, épices, condiments' },
   { id: 'petitdej', n: 'Petit-déjeuner & tartinables' },
   { id: 'noix', n: 'Noix & graines' },
-  { id: 'surgeles', n: 'Surgelés' }
+  { id: 'surgeles', n: 'Surgelés' },
+  { id: 'mesaliments', n: 'Mes aliments (scannés)' }
 ];
 
 /* Groupes d'équivalence pour le bouton « Produit en rupture » */

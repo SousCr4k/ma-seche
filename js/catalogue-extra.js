@@ -57,4 +57,4 @@ const NOVA_TXT = {
   3: 'Transformé (conserve, pain, fromage…)',
   4: 'Ultra-transformé'
 };
-const RAYON_EMOJI = { fl: '🥦', pain: '🍞', viande: '🍗', poisson: '🐟', cremerie: '🥛', vege: '🌱', feculents: '🍝', conserves: '🥫', epices: '🧂', petitdej: '🥣', noix: '🥜', surgeles: '❄️' };
+const RAYON_EMOJI = { fl: '🥦', pain: '🍞', viande: '🍗', poisson: '🐟', cremerie: '🥛', vege: '🌱', feculents: '🍝', conserves: '🥫', epices: '🧂', petitdej: '🥣', noix: '🥜', surgeles: '❄️', mesaliments: '⭐' };

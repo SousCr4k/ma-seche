@@ -1,4 +1,13 @@
-# Ma sèche — V3.3
+# Ma sèche — V4.0
+
+**V4.0** :
+- **👟 Pas en direct** : pont Apple Santé via un raccourci iOS « Ma sèche – Pas » (guide dans l'app : ⚙︎ sur la carte Pas), objectif par type de jour, rythme idéal à l'instant T (avance / retard), proposition « Grosse marche » au-delà de 16 000 pas un jour de repos. Saisie manuelle en secours.
+- **🗺 Sport → Activité** : carte (OpenStreetMap / CARTO, clair et sombre, zones vues gardées hors ligne), enregistrement GPS écran allumé, import / export **.gpx**, profil d'altitude, temps au km, calories estimées, historique, statistiques et carte de tous les trajets.
+- **▦ Scanner intelligent** : tout article scanné va dans « Mes aliments » (Open Food Facts ou saisie manuelle), analyse complète (Nutri-Score, NOVA, additifs avec niveau de risque indicatif, sucres, sel…), « Je le mange / bois maintenant » avec impact sur la journée, intégration aux recettes (remplacement avec grammage recalculé, ajout à un repas, liste de courses), produits récents en 1 toucher.
+- **📊 Bilan du jour** sur l'accueil : calories, protéines, pas, eau, dépense et déficit estimés.
+- **Widget Scriptable** : pas + avance / retard (widget moyen et petit), option écran verrouillé avec le paramètre `pas`. Recopie le nouveau script dans Scriptable (🔔 → Copier le script).
+Aucune fonction retirée, données V3.3 reprises automatiquement. Les trajets sont inclus dans la sauvegarde 💾.
+
 
 **V3.3** :
 - **Contraintes alimentaires appliquées partout** (repas, courses, catalogue, remplacements automatiques) : fromage blanc / skyr / lait **sans lactose**, zéro amande, zéro champignon, plus de couscous classique, quinoa, Ebly ni boulgour. Le **couscous perlé** entre dans la rotation (2 dîners max par semaine) ; le riz reste limité à 1 dîner + son reste.
@@ -27,9 +36,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V3.3)
+## Mettre à jour l'app (ex. passer à la V4.0)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier le nouveau dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V3.3** ; au premier lancement, une bannière « Mise à jour V3.3 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.0** ; au premier lancement, une bannière « Mise à jour V4.0 installée » s'affiche.
 
 ## Sauvegarde
 
