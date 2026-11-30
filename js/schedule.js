@@ -53,7 +53,7 @@ function buildSchedule(opts) {
     if (opts.isMarche) items.push({ t: dej + 75, end: dej + 75 + 180, kind: 'walk', icon: '🚶', title: 'Grosse marche (15–20 km)', sub: '6–7 km/h. Transverse engagé à 20–30 %, respiration fluide, sans te crisper.' });
   }
   items.push({ t: din, kind: 'meal', slot: 'din', icon: '🍽️', title: opts.isMuscu && opts.sportMode !== 'midi' ? 'Dîner post-séance' : 'Dîner' });
-  const caffeine = W + 390; // 07h30 → 14h00
+  const caffeine = 840; // arrêt caféine à 14h00 (heure fixe)
   items.push({ t: caffeine, kind: 'reminder', icon: '☕', title: 'Stop caféine', sub: 'Plus de café, thé noir ni cola après cette heure.' });
   items.push({ t: bedStart - 50, kind: 'reminder', icon: '📵', title: 'Réduis les écrans', sub: '45 à 60 min avant le coucher, lumière tamisée.' });
   items.push({ t: bedStart, end: bed, kind: 'bed', icon: '🌙', title: 'Coucher', sub: 'Pour 8 h de sommeil avant ton réveil cible de ' + hm(opts.targetWake) + '.' });

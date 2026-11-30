@@ -1,0 +1,176 @@
+// Ma sèche — widget iPhone + rappels natifs (Scriptable, gratuit)
+// V3.3 · À coller dans Scriptable et à nommer exactement : Ma seche
+// 1) Depuis l'app « Ma sèche » : Rappels → « Envoyer vers l'iPhone » ouvre ce script avec tes données.
+//    Le script les enregistre dans iCloud Drive (dossier Scriptable) et programme les notifications.
+// 2) Ajoute un widget Scriptable (petit, moyen ou écran verrouillé) et choisis le script « Ma seche ».
+// Aucune donnée ne quitte ton iPhone / ton iCloud.
+
+const FILE = 'ma-seche.json';
+const PREFIX = 'ms-';
+const C = { bg: new Color('#141414'), orange: new Color('#f26419'), ink: new Color('#1a0a00'), lime: new Color('#d4f36a'), white: Color.white(), dim: new Color('#ffffff', 0.6), track: new Color('#ffffff', 0.15) };
+
+function fm() {
+  try { const f = FileManager.iCloud(); f.documentsDirectory(); return f; } catch (e) { return FileManager.local(); }
+}
+function pathOf(f) { return f.joinPath(f.documentsDirectory(), FILE); }
+async function readData() {
+  const f = fm(); const p = pathOf(f);
+  if (!f.fileExists(p)) return null;
+  try { if (f.isFileStoredIniCloud && f.isFileStoredIniCloud(p)) await f.downloadFileFromiCloud(p); } catch (e) { }
+  try { return JSON.parse(f.readString(p)); } catch (e) { return null; }
+}
+function writeData(d) { const f = fm(); f.writeString(pathOf(f), JSON.stringify(d)); }
+function b64decode(s) {
+  s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Data.fromBase64String(s).toRawString();
+}
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const hm = m => pad(Math.floor(m / 60) % 24) + 'h' + pad(m % 60);
+const at = (dateIso, min) => { const [y, mo, d] = dateIso.split('-').map(Number); return new Date(y, mo - 1, d, Math.floor(min / 60), min % 60, 0); };
+
+/* ---------- Programmation des notifications ---------- */
+async function scheduleAll(list) {
+  const pending = await Notification.allPending();
+  const old = pending.map(n => n.identifier).filter(id => id && id.indexOf(PREFIX) === 0);
+  if (old.length) await Notification.removePending(old);
+  let n = 0;
+  for (const r of list.slice(0, 60)) {
+    const x = new Notification();
+    x.identifier = PREFIX + r.id;
+    x.threadIdentifier = 'ma-seche';
+    x.title = r.title;
+    x.body = r.body || '';
+    x.sound = 'default';
+    if (r.wd) x.setWeeklyTrigger(r.wd, r.h, r.m, true); // 1 = dimanche … 7 = samedi
+    else x.setDailyTrigger(r.h, r.m, true);
+    await x.schedule();
+    n++;
+  }
+  return n;
+}
+
+/* ---------- Données du jour ---------- */
+function today(data, now) {
+  const d = iso(now);
+  const day = (data.days || []).find(x => x.d === d) || null;
+  const snap = data.snap && data.snap.d === d ? data.snap : null;
+  let next = null;
+  const all = [];
+  (data.days || []).forEach(x => (x.meals || []).forEach(m => all.push({ day: x, m, when: at(x.d, m.t) })));
+  all.sort((a, b) => a.when - b.when);
+  next = all.find(e => e.when > now && !(snap && e.day.d === d && (snap.eaten || []).indexOf(e.m.s) >= 0)) || null;
+  return { day, snap, next };
+}
+function bar(pct, w, h, color) {
+  const dc = new DrawContext(); dc.size = new Size(w, h); dc.opaque = false; dc.respectScreenScale = true;
+  const r = h / 2;
+  const bg = new Path(); bg.addRoundedRect(new Rect(0, 0, w, h), r, r); dc.addPath(bg); dc.setFillColor(C.track); dc.fillPath();
+  const fw = Math.max(h, Math.min(1, pct) * w);
+  if (pct > 0) { const fg = new Path(); fg.addRoundedRect(new Rect(0, 0, fw, h), r, r); dc.addPath(fg); dc.setFillColor(color); dc.fillPath(); }
+  return dc.getImage();
+}
+function txt(stack, s, size, color, bold) {
+  const t = stack.addText(String(s)); t.font = bold ? Font.boldRoundedSystemFont(size) : Font.mediumRoundedSystemFont(size);
+  t.textColor = color || C.white; return t;
+}
+
+/* ---------- Widgets ---------- */
+function emptyWidget(fam) {
+  const w = new ListWidget(); w.backgroundColor = C.bg;
+  if (fam && fam.indexOf('accessory') === 0) { w.addText('Ma sèche : ouvre l\'app → Rappels'); return w; }
+  txt(w, 'MA SÈCHE', 11, C.orange, true); w.addSpacer(6);
+  txt(w, 'Pas encore de données', 15, C.white, true); w.addSpacer(4);
+  txt(w, 'Dans l\'app : Rappels → « Envoyer vers l\'iPhone »', 12, C.dim);
+  return w;
+}
+function build(data, fam) {
+  const now = new Date();
+  const { day, snap, next } = today(data, now);
+  const w = new ListWidget();
+  if (next) w.refreshAfterDate = new Date(Math.min(next.when.getTime() + 60000, now.getTime() + 30 * 60000));
+
+  if (fam === 'accessoryInline') {
+    w.addText(next ? '🍽 ' + next.m.l + ' ' + hm(next.m.t) : '🌙 Repas cochés');
+    return w;
+  }
+  if (fam === 'accessoryCircular') {
+    w.addAccessoryWidgetBackground = true;
+    const s = w.addStack(); s.layoutVertically(); s.centerAlignContent();
+    const a = s.addText('🍽'); a.font = Font.systemFont(12); a.centerAlignText();
+    const b = s.addText(next ? hm(next.m.t) : '—'); b.font = Font.boldRoundedSystemFont(13); b.centerAlignText(); b.minimumScaleFactor = 0.6;
+    return w;
+  }
+  if (fam === 'accessoryRectangular') {
+    w.addAccessoryWidgetBackground = true;
+    const t1 = w.addText(next ? '🍽 ' + next.m.l + ' · ' + hm(next.m.t) : '🌙 Journée bouclée'); t1.font = Font.boldRoundedSystemFont(13); t1.lineLimit = 1;
+    if (next) { const d = w.addDate(next.when); d.applyRelativeStyle(); d.font = Font.mediumRoundedSystemFont(13); }
+    const t3 = w.addText(next ? next.m.n : ''); t3.font = Font.systemFont(11); t3.lineLimit = 1;
+    return w;
+  }
+
+  w.backgroundColor = C.bg;
+  w.setPadding(12, 12, 12, 12);
+  const kcalT = day ? day.kcal : 0;
+  const eatK = snap ? snap.kcal : 0;
+  if (fam === 'medium' || fam === 'large') {
+    const row = w.addStack(); row.layoutHorizontally(); row.spacing = 10;
+    const tk = row.addStack(); tk.layoutVertically(); tk.backgroundColor = C.orange; tk.cornerRadius = 18; tk.setPadding(10, 10, 10, 10); tk.size = new Size(150, 0);
+    txt(tk, next ? 'PROCHAIN · ' + hm(next.m.t) : 'CE SOIR', 10, C.ink, true); tk.addSpacer(3);
+    const nm = txt(tk, next ? next.m.n : 'Tous les repas cochés', 13, C.ink, true); nm.lineLimit = 3; nm.minimumScaleFactor = 0.75;
+    tk.addSpacer();
+    if (next) { const d = tk.addDate(next.when); d.applyRelativeStyle(); d.font = Font.heavyRoundedSystemFont(17); d.textColor = C.ink; d.minimumScaleFactor = 0.6; d.lineLimit = 1; }
+    txt(tk, next ? next.m.l + (next.m.k ? ' · ' + next.m.k + ' kcal' : '') : '', 10, C.ink);
+    const col = row.addStack(); col.layoutVertically(); col.spacing = 5;
+    txt(col, (day ? day.icon + ' ' + day.label : 'Ma sèche').toUpperCase(), 10, C.orange, true);
+    txt(col, (snap ? Math.round(eatK) + ' / ' : '') + kcalT + ' kcal', 15, C.white, true);
+    col.addImage(bar(kcalT ? eatK / kcalT : 0, 150, 6, C.lime));
+    txt(col, 'P ' + (snap ? Math.round(snap.p) + '/' : '') + (day ? day.p : '') + ' · G ' + (day ? day.c : '') + ' · L ' + (day ? day.f : ''), 11, C.dim);
+    txt(col, '💧 ' + (snap ? (snap.water / 1000).toFixed(1).replace('.', ',') + ' / ' : '') + (day ? (day.water / 1000).toFixed(1).replace('.', ',') : '') + ' L', 11, C.white);
+    col.addImage(bar(snap && day ? snap.water / day.water : 0, 150, 6, new Color('#3fa7d6')));
+    const sp = day && day.sport ? (day.sport.icon + ' ' + day.sport.title + ' ' + hm(day.sport.t)) : '😴 Pas de séance';
+    const st = txt(col, sp, 11, C.white, true); st.lineLimit = 1; st.minimumScaleFactor = 0.7;
+    w.addSpacer();
+    const f = txt(w, 'Synchro ' + (data.gen || '').slice(11, 16).replace(':', 'h') + (snap ? '' : ' · compteurs à 0 (↻ Widget dans l\'app)'), 8, C.dim); f.lineLimit = 1;
+    return w;
+  }
+  // petit
+  const top = w.addStack(); top.layoutHorizontally();
+  txt(top, 'MA SÈCHE', 10, C.orange, true); top.addSpacer(); txt(top, day ? day.icon : '', 12);
+  w.addSpacer(4);
+  txt(w, next ? 'Prochain · ' + hm(next.m.t) : 'Ce soir', 11, C.dim, true);
+  const n = txt(w, next ? next.m.n : 'Repas cochés ✓', 14, C.white, true); n.lineLimit = 2; n.minimumScaleFactor = 0.7;
+  if (next) { const d = w.addDate(next.when); d.applyRelativeStyle(); d.font = Font.heavyRoundedSystemFont(16); d.textColor = C.orange; d.lineLimit = 1; d.minimumScaleFactor = 0.6; }
+  w.addSpacer();
+  txt(w, (snap ? Math.round(eatK) + ' / ' : '') + kcalT + ' kcal', 12, C.white, true);
+  w.addImage(bar(kcalT ? eatK / kcalT : 0, 130, 5, C.lime));
+  return w;
+}
+
+/* ---------- Point d'entrée ---------- */
+async function main() {
+  const q = (args && args.queryParameters) || {};
+  if (q.d) {
+    let data;
+    try { data = JSON.parse(b64decode(q.d)); } catch (e) { const a = new Alert(); a.title = 'Données illisibles'; a.message = 'Renvoie depuis l\'app (lien coupé ?). ' + e; a.addAction('OK'); await a.presentAlert(); return; }
+    writeData(data);
+    let n = 0, err = '';
+    if (q.notif !== '0') { try { n = await scheduleAll(data.notif || []); } catch (e) { err = String(e); } }
+    const a = new Alert();
+    a.title = '✓ Ma sèche synchronisée';
+    a.message = (q.notif !== '0' ? n + ' rappels programmés (ils sonnent même app fermée).\n' : 'Widget mis à jour.\n') + (err ? 'Erreur notifications : ' + err + '\n' : '') + 'Tu peux revenir dans Ma sèche.';
+    a.addAction('OK'); await a.presentAlert();
+    return;
+  }
+  const data = await readData();
+  const fam = config.widgetFamily || 'medium';
+  const w = data ? build(data, fam) : emptyWidget(fam);
+  if (config.runsInWidget) { Script.setWidget(w); }
+  else if (q.list) {
+    const p = await Notification.allPending();
+    const a = new Alert(); a.title = 'Rappels programmés'; a.message = p.filter(x => (x.identifier || '').indexOf(PREFIX) === 0).length + ' rappels Ma sèche en attente.'; a.addAction('OK'); await a.presentAlert();
+  } else { await w.presentMedium(); }
+}
+await main();
+Script.complete();

@@ -48,6 +48,11 @@ function rng(seed) {
 const CAT_INDEX = {};
 CATALOGUE.forEach(pr => { CAT_INDEX[pr.id] = pr; });
 
+/* V3.3 — contraintes alimentaires : produits exclus (allergie amande, champignons, couscous classique,
+ * quinoa, boulgour, Ebly) et produits riches en lactose : jamais proposés automatiquement. */
+function isAllowed(pr) { return !!pr && !pr.excl && pr.lac !== 'riche'; }
+function isAllowedId(id) { return isAllowed(CAT_INDEX[id]); }
+
 function getProduct(id, state) {
   const base = CAT_INDEX[id];
   if (!base) return null;
@@ -243,6 +248,7 @@ function dinnersValid(seq) {
   }
   if (count(t => t.carb === 'pdt') > 2) return false;
   if (count(t => t.carb === 'pates') > 2) return false;
+  if (count(t => t.carb === 'couscous-perle') > 2) return false;  // couscous perlé : 2 dîners max
   for (let i = 1; i < tpls.length; i++) {
     if (tpls[i].prot === tpls[i - 1].prot) return false;
     if (tpls[i].carb === tpls[i - 1].carb) return false;
@@ -386,6 +392,7 @@ function computeAutoSubs(need, state) {
     let best = null; let bestCost = costOf(base) * 0.97;
     CATALOGUE.forEach(c => {
       if (c.id === id) return;
+      if (!isAllowed(c)) return;
       const alt = getProduct(c.id, state);
       if (alt.st === 'e' || !sameNutrition(base, alt)) return;
       const cost = costOf(alt);
@@ -488,7 +495,7 @@ function shoppingList(state, plan) {
 const MONTH_CYCLE = [
   ['curry-poulet', 'colin-tomate', 'dinde-polenta', 'tofu-boulgour', 'maquereau-pates'],
   ['curry-poulet', 'sardines-pdt', 'pates-poulet', 'dahl', 'colin-puree'],
-  ['maquereau-pates', 'poulet-cuisse-pdt', 'colin-tomate', 'tofu-boulgour', 'tortilla'],
+  ['maquereau-pates', 'colin-tomate', 'poulet-cuisse-pdt', 'tofu-boulgour', 'tortilla'],
   ['pates-poulet', 'sardines-pdt', 'dinde-polenta', 'dahl', 'colin-puree']
 ];
 /* Rangement : ce qui s'achète une fois pour le mois (sec, conserves, surgelés, condiments) vs le frais de la semaine */
@@ -546,7 +553,7 @@ function alternativesFor(id, needG, state) {
   const orig = getProduct(id, state);
   const groups = GROUP_ALTS[orig.g] || [orig.g];
   const used = new Set(Object.keys((state.week && state.week.subs) || {}));
-  const cands = CATALOGUE.filter(c => c.id !== id && groups.indexOf(c.g) >= 0 && !used.has(c.id)).map(c => {
+  const cands = CATALOGUE.filter(c => c.id !== id && isAllowed(c) && groups.indexOf(c.g) >= 0 && !used.has(c.id)).map(c => {
     const alt = getProduct(c.id, state);
     const f = substitutionFactor(orig, alt);
     const g = needG * f * (orig.ed || 1) / (alt.ed || 1);
@@ -640,7 +647,7 @@ function usefulCost(pr, state) {
 const RECO_SKIP = { epice: 1, condiment: 1 };
 function recommendations(state) {
   const groups = {};
-  CATALOGUE.forEach(c => { if (!RECO_SKIP[c.g]) (groups[c.g] = groups[c.g] || []).push(c.id); });
+  CATALOGUE.forEach(c => { if (!RECO_SKIP[c.g] && isAllowed(c)) (groups[c.g] = groups[c.g] || []).push(c.id); });
   const out = {};
   Object.keys(groups).forEach(g => {
     const scored = groups[g].map(id => { const pr = getProduct(id, state); const u = usefulCost(pr, state); return { id, pr, u, score: u.v * qualityPenalty(pr) }; });
@@ -660,5 +667,5 @@ function recommendations(state) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }

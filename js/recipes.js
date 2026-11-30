@@ -1,4 +1,4 @@
-/* Recettes — version « grand débutant » (V3.2).
+/* Recettes — version « grand débutant » (V3.3 : sans lactose (ou presque), zéro amande, zéro champignon).
  * Chaque dîner est cuisiné en DOUBLE : la 2e portion = déjeuner du lendemain (boîte au frigo).
  * Rôles des ingrédients :
  *  P = source de protéines (quantité ajustée automatiquement)
@@ -24,7 +24,7 @@ const DINNERS = [
       { id: 'poulet-filet', role: 'P', g: 120, min: 80, max: 200 },
       { id: 'basmati', role: 'C', g: 60, min: 30, max: 105 },
       { id: 'hv-s', role: 'V', g: 150 },
-      { id: 'ff-maigre', role: 'X', g: 60, label: 'pour la sauce' },
+      { id: 'fb-sl', role: 'X', g: 60, label: 'pour la sauce' },
       { id: 'huile-ev', role: 'F', g: 8 },
       { id: 'curry', role: 'S', txt: '2 c. à café rases' },
       { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
@@ -36,7 +36,7 @@ const DINNERS = [
       'Pèse le riz ({basmati}) dans un bol. Rince-le : couvre-le d\'eau froide, remue avec la main, vide l\'eau trouble. Fais-le 3 fois.',
       'Laisse les haricots verts ({hv-s}) au congélateur : ils cuisent directement surgelés.',
       'Pèse le poulet ({poulet-filet}). S\'il n\'est pas déjà en cubes, coupe-le en dés de 2 cm. Lave tout de suite tes mains, la planche et le couteau au savon.',
-      'Pèse le fromage frais ({ff-maigre}) dans un bol et laisse-le à côté.',
+      'Pèse le fromage blanc sans lactose ({fb-sl}) dans un bol et laisse-le à côté.',
       '## Cuisson',
       'Taque 1 — Grande casserole : 1,5 L d\'eau + 1 c. à café rase de sel. Couvercle. Allume à {feu:vif}.',
       'Taque 1 — Attends la grosse ébullition (grosses bulles partout) : environ 8 min sur une taque électrique.',
@@ -48,7 +48,7 @@ const DINNERS = [
       'Taque 2 — Vérifie le poulet : coupe le plus gros morceau en deux. Plus aucune trace rose et jus clair = cuit. Sinon, 1 min de plus.',
       'Taque 2 — Saupoudre 2 c. à café rases de curry + 1 c. à café rase d\'ail granulé + 1 pincée de sel. Remue 30 s, pas plus : les épices brûlent vite.',
       'Taque 2 — Éteins et RETIRE le poêlon de la taque (elle reste chaude plusieurs minutes). Attends 1 min.',
-      'Ajoute le fromage frais dans le poêlon et mélange : tu obtiens une sauce crémeuse. Toujours hors du feu, sinon elle fait des grumeaux.',
+      'Ajoute le fromage blanc dans le poêlon et mélange : tu obtiens une sauce crémeuse. Toujours hors du feu, sinon elle fait des grumeaux.',
       'Taque 1 — Goûte un grain de riz : tendre, sans cœur dur = prêt. Éteins, verse riz + haricots dans la passoire au-dessus de l\'évier, secoue.',
       '## Partage & portion de demain',
       'Partage riz-haricots et poulet en 2 : {part}.',
@@ -64,14 +64,14 @@ const DINNERS = [
     leftover: 'Réchauffe à la casserole avec 3 c. à soupe d\'eau, jusqu\'à ce que ce soit brûlant au centre.'
   },
   {
-    id: 'pates-poulet', n: 'Pâtes complètes, poulet, champignons & épinards',
+    id: 'pates-poulet', n: 'Pâtes complètes, poulet, poivron & épinards',
     prot: 'volaille', carb: 'pates', time: '30 min',
     items: [
       { id: 'poulet-aig', role: 'P', g: 110, min: 70, max: 190 },
       { id: 'penne-compl', role: 'C', g: 70, min: 30, max: 110 },
-      { id: 'champi-s', role: 'V', g: 100 },
+      { id: 'poivron', role: 'V', g: 100 },
       { id: 'epinard-s', role: 'V', g: 100 },
-      { id: 'ff-maigre', role: 'X', g: 50, label: 'remplace la crème' },
+      { id: 'fb-sl', role: 'X', g: 50, label: 'remplace la crème' },
       { id: 'huile-ev', role: 'F', g: 8 },
       { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
       { id: 'poivre', role: 'S', txt: '2 pincées' },
@@ -81,20 +81,21 @@ const DINNERS = [
       '## Avant d\'allumer les taques',
       'Sors : la grande casserole + son couvercle, le poêlon + son couvercle, la passoire, la planche, un couteau, une cuillère en bois, une tasse et 1 boîte.',
       'Pèse les pâtes ({penne-compl}) dans un bol.',
-      'Pèse les champignons ({champi-s}) et les épinards ({epinard-s}) dans un autre bol. Ils restent surgelés : ils vont directement dans le poêlon.',
+      'Lave le poivron ({poivron}). Coupe-le en 2, enlève la queue, les graines et les parties blanches, puis coupe-le en lanières de 1 cm.',
+      'Pèse les épinards ({epinard-s}) dans un bol. Ils restent surgelés : ils vont directement dans le poêlon.',
       'Coupe le poulet ({poulet-aig}) en morceaux de 3 cm. Lave mains, planche et couteau au savon.',
-      'Pèse le fromage frais ({ff-maigre}) dans un petit bol.',
+      'Pèse le fromage blanc sans lactose ({fb-sl}) dans un petit bol.',
       '## Cuisson',
       'Taque 1 — Grande casserole : 2 L d\'eau + 1 c. à café rase de sel. Couvercle, {feu:vif}. L\'ébullition prend environ 9 min.',
       'Taque 1 — Verse les pâtes, remue 10 s. Sans couvercle, {feu:moyen-vif}. Compte 11 min et remue 2 fois pendant la cuisson.',
       'Taque 2 — Allume à {feu:moyen-vif}, pose le poêlon 2 min pour qu\'il chauffe. Huile ({huile-ev}), puis le poulet. N\'y touche pas pendant 2 min.',
       'Taque 2 — Retourne le poulet, encore 3 min en remuant chaque minute.',
-      'Taque 2 — Ajoute champignons et épinards surgelés. Couvercle : 3 min pour qu\'ils décongèlent.',
+      'Taque 2 — Ajoute le poivron et les épinards surgelés. Couvercle : 3 min (les épinards décongèlent, le poivron s\'attendrit).',
       'Taque 2 — Retire le couvercle. Cuis 4 min en remuant : l\'eau doit s\'évaporer (plus de liquide au fond).',
       'Taque 2 — Coupe le plus gros morceau de poulet : plus aucune trace rose = cuit. Ajoute 1 c. à café rase d\'ail + 2 pincées de poivre, remue 30 s.',
       'Taque 1 — Goûte une penne : tendre avec un tout petit cœur ferme = prête. Avant d\'égoutter, prends 4 c. à soupe d\'eau de cuisson dans la tasse.',
       'Égoutte les pâtes dans la passoire.',
-      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le fromage frais + l\'eau de cuisson de la tasse, mélange : sauce crémeuse.',
+      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le fromage blanc + l\'eau de cuisson de la tasse, mélange : sauce crémeuse.',
       'Verse les pâtes dans le poêlon et mélange 30 s.',
       '## Partage & portion de demain',
       'Partage en 2 : {part}.',
@@ -155,7 +156,7 @@ const DINNERS = [
       { id: 'pdt', role: 'C', g: 220, min: 80, max: 320, label: 'épluchées' },
       { id: 'carotte-s', role: 'V', g: 100 },
       { id: 'pois-s', role: 'V', g: 80 },
-      { id: 'lait', role: 'X', g: 60, label: 'pour la purée' },
+      { id: 'lait-sl', role: 'X', g: 60, label: 'sans lactose, pour la purée' },
       { id: 'huile-ev', role: 'F', g: 5 },
       { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' },
       { id: 'herbes', role: 'S', txt: '1 c. à café rase' }
@@ -166,7 +167,7 @@ const DINNERS = [
       'Sors le colin ({colin-s}) du congélateur. Ne le décongèle pas : il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.',
       'Épluche les pommes de terre ({pdt}), rince-les et coupe-les en cubes de 2 cm.',
       'Pèse les carottes ({carotte-s}) et les petits pois ({pois-s}) : ils restent surgelés.',
-      'Mesure le lait ({lait}) dans une tasse.',
+      'Mesure le lait ({lait-sl}) dans une tasse.',
       '## Cuisson',
       'Taque 1 — Pommes de terre + carottes surgelées dans la casserole. Eau froide 2 cm au-dessus + 1 c. à café rase de sel. Couvercle, {feu:vif}.',
       'Taque 1 — À l\'ébullition (environ 8 min), retire le couvercle, baisse à {feu:moyen}. Compte 15 min.',
@@ -188,15 +189,15 @@ const DINNERS = [
     leftover: 'Réchauffe doucement au poêlon, couvercle, feu doux.'
   },
   {
-    id: 'dahl', n: 'Dahl de lentilles corail, épinards & couscous complet',
-    prot: 'legumineuse', carb: 'couscous', time: '35 min',
+    id: 'dahl', n: 'Dahl de lentilles corail, épinards & couscous perlé',
+    prot: 'legumineuse', carb: 'couscous-perle', time: '35 min',
     items: [
       { id: 'lent-corail', role: 'X', g: 65, label: 'sèches' },
-      { id: 'couscous-compl', role: 'C', g: 30, min: 20, max: 100 },
+      { id: 'couscous-perle', role: 'C', g: 30, min: 20, max: 100 },
       { id: 'epinard-s', role: 'V', g: 100 },
       { id: 'tomates-cubes', role: 'V', g: 100 },
       { id: 'oignon-s', role: 'V', g: 50 },
-      { id: 'skyr', role: 'P', g: 100, min: 60, max: 250, label: 'sur le dessus' },
+      { id: 'fb-sl', role: 'P', g: 100, min: 60, max: 250, label: 'sans lactose, sur le dessus' },
       { id: 'huile-ev', role: 'F', g: 5 },
       { id: 'cumin', role: 'S', txt: '½ c. à café rase (facultatif)', opt: true },
       { id: 'curry', role: 'S', txt: '2 c. à café rases' },
@@ -204,9 +205,9 @@ const DINNERS = [
     ],
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : la grande casserole + son couvercle, la petite casserole, une passoire fine, une cuillère en bois, un bol qui résiste à la chaleur, une assiette (pour couvrir le bol) et 1 boîte + 1 petit pot.',
+      'Sors : la grande casserole + son couvercle, la petite casserole, une passoire fine, une cuillère en bois, un bol et 1 boîte.',
       'Pèse les lentilles ({lent-corail}). Rince-les dans la passoire sous l\'eau froide jusqu\'à ce que l\'eau soit claire (30 s) : elles moussent moins.',
-      'Pèse le couscous ({couscous-compl}) dans le bol.',
+      'Pèse le couscous perlé ({couscous-perle}) dans le bol.',
       'Laisse les oignons ({oignon-s}) et les épinards ({epinard-s}) surgelés.',
       'Ouvre la boîte de tomates et prends {tomates-cubes}. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
       '## Cuisson',
@@ -217,29 +218,29 @@ const DINNERS = [
       'Si ça devient trop épais avant la fin, ajoute 50 ml d\'eau.',
       'Taque 1 — Quand il reste 5 min : ajoute les épinards surgelés + 1 c. à café rase de sel. Remue.',
       'C\'est cuit quand les lentilles sont défaites, comme une purée épaisse. Éteins.',
-      'Taque 2 — Petite casserole : {couscous-compl*1.1} d\'eau + 1 pincée de sel. {feu:vif} jusqu\'à l\'ébullition.',
-      'Éteins. Verse l\'eau bouillante sur le couscous, couvre le bol avec l\'assiette. Compte 5 min.',
-      'Égraine le couscous à la fourchette (gratte pour séparer les grains).',
+      'Taque 2 — Petite casserole : 750 ml d\'eau + 1 pincée de sel. {feu:vif} jusqu\'à l\'ébullition (environ 6 min).',
+      'Taque 2 — Verse le couscous perlé, remue 10 s. Sans couvercle, baisse à {feu:moyen}. Compte 10 min en remuant 2 fois.',
+      'Goûte une perle : tendre avec un tout petit cœur ferme = prêt (comme des pâtes). Égoutte dans la passoire fine.',
       '## Partage & portion de demain',
-      'Partage dahl et couscous en 2 : {part}.',
-      'Ce soir : ajoute ta portion de skyr ({skyr.p}) froide par-dessus.',
-      'Demain : dahl + couscous dans la boîte. Le skyr reste dans son pot au frigo : on l\'ajoute après avoir réchauffé.',
+      'Partage dahl et couscous perlé en 2 : {part}.',
+      'Ce soir : ajoute ta portion de fromage blanc sans lactose ({fb-sl.p}) froide par-dessus.',
+      'Demain : dahl + couscous perlé dans la boîte. Le fromage blanc reste dans son pot au frigo : on l\'ajoute après avoir réchauffé.',
       'La boîte tiédit 30 min maximum, puis couvercle et frigo.'
     ],
     reheat: [
       'Vide la boîte dans la petite casserole + 4 c. à soupe d\'eau (le dahl épaissit au frigo).',
       'Taque 1 — Couvercle, {feu:moyen-doux}. Compte 6 min et remue toutes les 2 min : ça accroche au fond.',
-      'Brûlant au centre ? Verse dans l\'assiette et ajoute le skyr froid par-dessus (ta quantité est dans l\'onglet Repas).'
+      'Brûlant au centre ? Verse dans l\'assiette et ajoute le fromage blanc froid par-dessus (ta quantité est dans l\'onglet Repas).'
     ],
-    leftover: 'Réchauffe avec 4 c. à soupe d\'eau, le skyr après.',
+    leftover: 'Réchauffe avec 4 c. à soupe d\'eau, le fromage blanc après.',
     tip: 'Les lentilles corail n\'ont pas de peau : ce sont les plus digestes des légumineuses.'
   },
   {
-    id: 'tofu-boulgour', n: 'Tofu doré, poivron & brocoli, boulgour',
-    prot: 'tofu', carb: 'boulgour', time: '30 min',
+    id: 'tofu-boulgour', n: 'Tofu doré, poivron & brocoli, couscous perlé',
+    prot: 'tofu', carb: 'couscous-perle', time: '30 min',
     items: [
       { id: 'tofu', role: 'P', g: 160, min: 100, max: 220 },
-      { id: 'boulgour', role: 'C', g: 65, min: 35, max: 100 },
+      { id: 'couscous-perle', role: 'C', g: 65, min: 35, max: 100 },
       { id: 'poivron', role: 'V', g: 100 },
       { id: 'brocoli-s', role: 'V', g: 80 },
       { id: 'pois-s', role: 'V', g: 70 },
@@ -250,20 +251,20 @@ const DINNERS = [
     ],
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : la casserole + son couvercle, le poêlon + son couvercle, la planche, un couteau, de l\'essuie-tout, une cuillère en bois et 1 boîte.',
-      'Pèse le boulgour ({boulgour}).',
+      'Sors : la casserole, le poêlon + son couvercle, la passoire, la planche, un couteau, de l\'essuie-tout, une cuillère en bois et 1 boîte.',
+      'Pèse le couscous perlé ({couscous-perle}).',
       'Ouvre le tofu et jette l\'eau. Pose-le entre 2 feuilles d\'essuie-tout et appuie 30 s avec la main : plus il est sec, plus il dore. Pèse {tofu}.',
       'Coupe le tofu en dés de 2 cm.',
       'Lave le poivron ({poivron}). Coupe-le en 2, enlève la queue, les graines et les parties blanches. Coupe-le en lanières de 1 cm.',
       'Pèse le brocoli ({brocoli-s}) et les petits pois ({pois-s}) : ils restent surgelés.',
       '## Cuisson',
-      'Taque 1 — Casserole : boulgour + {boulgour*2.5} d\'eau + 1 pincée de sel. Couvercle, {feu:vif} jusqu\'à l\'ébullition (environ 5 min).',
-      'Taque 1 — Baisse à {feu:doux}, couvercle fermé. Compte 12 min sans remuer.',
+      'Taque 1 — Casserole : 1 L d\'eau + 1 pincée de sel. Couvercle, {feu:vif} jusqu\'à l\'ébullition (environ 7 min).',
+      'Taque 1 — Verse le couscous perlé, remue 10 s. Sans couvercle, baisse à {feu:moyen}. Compte 10 min en remuant 2 fois.',
       'Taque 2 — Poêlon sur {feu:moyen-vif}, 2 min. Huile ({huile-ev}), puis le tofu en une seule couche. Compte 3 min sans y toucher.',
       'Taque 2 — Quand le dessous est doré, retourne les dés. Encore 4 min en remuant toutes les minutes.',
       'Taque 2 — Ajoute poivron + brocoli + petits pois + 2 c. à soupe d\'eau. Couvercle : 4 min.',
       'Taque 2 — Retire le couvercle, 2 min en remuant. Le brocoli doit être tendre (le couteau s\'enfonce) et il ne doit plus y avoir d\'eau au fond.',
-      'Taque 1 — Boulgour : plus d\'eau au fond et grain tendre = cuit. Éteins et laisse le couvercle.',
+      'Taque 1 — Goûte une perle : tendre avec un tout petit cœur ferme = cuit. Éteins et égoutte dans la passoire.',
       'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute la sauce soja ({soja}) + 1 c. à café rase d\'ail granulé. Mélange 20 s.',
       '## Partage & portion de demain',
       'Partage en 2 : {part}.',
@@ -277,11 +278,11 @@ const DINNERS = [
     leftover: 'Réchauffe au poêlon avec 2 c. à soupe d\'eau.'
   },
   {
-    id: 'tortilla', n: 'Tortilla pommes de terre–poivron & fromage frais aux herbes',
+    id: 'tortilla', n: 'Tortilla pommes de terre–poivron & fromage blanc sans lactose aux herbes',
     prot: 'oeufs', carb: 'pdt', time: '40 min',
     items: [
       { id: 'oeufs6', role: 'X', g: 100 },
-      { id: 'ff-maigre', role: 'P', g: 150, min: 60, max: 320, label: 'à côté, aux herbes' },
+      { id: 'fb-sl', role: 'P', g: 150, min: 60, max: 320, label: 'à côté, aux herbes' },
       { id: 'pdt', role: 'C', g: 200, min: 80, max: 320, label: 'épluchées' },
       { id: 'poivron', role: 'V', g: 80 },
       { id: 'oignon-s', role: 'V', g: 60 },
@@ -306,17 +307,17 @@ const DINNERS = [
       'Bouge le poêlon : si le dessus ne tremble plus, c\'est prêt à retourner. Sinon, 2 min de plus.',
       'Retournement : éteins. Pose l\'assiette à l\'envers sur le poêlon. Tiens le manche avec l\'essuie (il est chaud) et retourne tout d\'un coup : la tortilla tombe sur l\'assiette.',
       'Taque 2 — Rallume à {feu:doux}. Fais glisser la tortilla dans le poêlon, face cuite vers le haut. Compte 3 min.',
-      'Pendant ce temps : fromage frais ({ff-maigre}) + 1 c. à café rase d\'herbes + 1 pincée de poivre dans le bol, mélange.',
+      'Pendant ce temps : fromage blanc sans lactose ({fb-sl}) + 1 c. à café rase d\'herbes + 1 pincée de poivre dans le bol, mélange.',
       '## Partage & portion de demain',
-      'Coupe la tortilla en 2 : {part}. Le fromage frais aux herbes se mange à côté.',
-      'Demain : la moitié de tortilla dans la boîte, ta part de fromage frais dans le petit pot. Tiédit 30 min maximum, puis frigo.'
+      'Coupe la tortilla en 2 : {part}. Le fromage blanc aux herbes se mange à côté.',
+      'Demain : la moitié de tortilla dans la boîte, ta part de fromage blanc dans le petit pot. Tiédit 30 min maximum, puis frigo.'
     ],
     reheat: [
       'Elle se mange froide, comme en Espagne : sors-la 15 min avant.',
       'Tu la préfères tiède ? Poêlon sans huile, {feu:doux}, couvercle : 2 min par face.'
     ],
     leftover: 'Se mange froide, ou tiède 2 min par face au poêlon.',
-    tip: 'Œufs + féculent + fromage frais maigre, sans sauce riche : ça reste léger à digérer.'
+    tip: 'Œufs + féculent + fromage blanc sans lactose, sans sauce riche : ça reste léger à digérer.'
   },
   {
     id: 'maquereau-pates', n: 'Pâtes complètes au maquereau, tomate & courgette',
@@ -365,7 +366,7 @@ const DINNERS = [
       { id: 'polenta', role: 'C', g: 55, min: 30, max: 110 },
       { id: 'hv-s', role: 'V', g: 150 },
       { id: 'moutarde', role: 'X', g: 10 },
-      { id: 'ff-maigre', role: 'X', g: 50, label: 'pour la sauce' },
+      { id: 'fb-sl', role: 'X', g: 50, label: 'pour la sauce' },
       { id: 'huile-ev', role: 'F', g: 5 },
       { id: 'herbes', role: 'S', txt: '1 c. à café rase' },
       { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
@@ -375,7 +376,7 @@ const DINNERS = [
       'Sors : la casserole + son couvercle, le poêlon + son couvercle, une fourchette (ou un fouet), une cuillère en bois, une assiette, la planche, un couteau, un verre doseur et 1 boîte.',
       'Pèse la polenta ({polenta}) dans un bol. Mesure {polenta*4} d\'eau dans le verre doseur.',
       'Sèche les escalopes ({dinde}) avec de l\'essuie-tout. Si l\'une fait plus de 1,5 cm d\'épaisseur, coupe-la en 2 dans l\'épaisseur. Lave mains, planche et couteau.',
-      'Mélange le fromage frais ({ff-maigre}) et la moutarde ({moutarde}) dans un bol.',
+      'Mélange le fromage blanc sans lactose ({fb-sl}) et la moutarde ({moutarde}) dans un bol.',
       'Laisse les haricots ({hv-s}) surgelés.',
       '## Cuisson',
       'Taque 2 — Poêlon sur {feu:moyen-vif}, 2 min. Huile ({huile-ev}), puis les escalopes. Compte 3 min sans y toucher.',
@@ -385,7 +386,7 @@ const DINNERS = [
       'Taque 1 — Baisse à {feu:doux}. Verse la polenta en pluie fine en remuant sans arrêt à la fourchette (sinon : grumeaux).',
       'Taque 1 — Compte 5 min en remuant toutes les 30 s avec la cuillère (doucement, ça éclabousse). Prête quand elle est épaisse comme une purée et se décolle des bords. Éteins.',
       'Taque 2 — Haricots tendres au couteau ? Remets la dinde dessus 1 min pour la réchauffer.',
-      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le mélange moutarde–fromage frais et retourne la dinde dedans.',
+      'Taque 2 — Éteins et retire le poêlon de la taque. Ajoute le mélange moutarde–fromage blanc et retourne la dinde dedans.',
       '## Partage & portion de demain',
       'Partage en 2 : {part}.',
       'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
@@ -399,11 +400,11 @@ const DINNERS = [
     leftover: 'Polenta en tranches au poêlon avec la dinde, couvercle, 6 min.'
   },
   {
-    id: 'colin-tomate', n: 'Colin tomate-paprika, couscous & courgette',
-    prot: 'poisson-blanc', carb: 'couscous', time: '30 min',
+    id: 'colin-tomate', n: 'Colin tomate-paprika, couscous perlé & courgette',
+    prot: 'poisson-blanc', carb: 'couscous-perle', time: '30 min',
     items: [
       { id: 'colin-s', role: 'P', g: 150, min: 100, max: 230 },
-      { id: 'couscous-compl', role: 'C', g: 60, min: 30, max: 105 },
+      { id: 'couscous-perle', role: 'C', g: 60, min: 30, max: 105 },
       { id: 'courgette', role: 'V', g: 150 },
       { id: 'tomates-cubes', role: 'V', g: 150 },
       { id: 'huile-ev', role: 'F', g: 8 },
@@ -413,10 +414,10 @@ const DINNERS = [
     ],
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : le poêlon + son couvercle, la petite casserole, un bol qui résiste à la chaleur, une assiette (pour couvrir le bol), la planche, un couteau, une fourchette, une cuillère et 1 boîte.',
+      'Sors : le poêlon + son couvercle, la petite casserole, la passoire, un bol, la planche, un couteau, une fourchette, une cuillère et 1 boîte.',
       'Sors le colin ({colin-s}) : il cuit surgelé. Passe-le 5 s sous l\'eau froide pour enlever le givre.',
       'Lave la courgette ({courgette}), coupe les bouts, puis coupe-la en dés de 1,5 cm.',
-      'Pèse le couscous ({couscous-compl}) dans le bol.',
+      'Pèse le couscous perlé ({couscous-perle}) dans le bol.',
       'Ouvre la boîte de tomates et prends {tomates-cubes}. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
       '## Cuisson',
       'Taque 2 — Poêlon sur {feu:moyen-vif}, 2 min. Huile ({huile-ev}) + courgette. Cuis 4 min en remuant.',
@@ -424,14 +425,15 @@ const DINNERS = [
       'Taque 2 — Pose les filets surgelés sur la sauce. Couvercle, {feu:moyen}. Compte 12 min sans remuer.',
       'Taque 2 — À mi-cuisson (au bout de 6 min) : arrose les filets de sauce avec la cuillère, remets le couvercle.',
       'Plante la fourchette au centre du plus gros filet : la chair s\'effeuille et est blanche partout = cuit. Sinon, 3 min de plus.',
-      'Taque 1 — Pendant la cuisson du poisson : {couscous-compl*1.1} d\'eau + 1 pincée de sel dans la petite casserole, {feu:vif} jusqu\'à l\'ébullition.',
-      'Éteins. Verse l\'eau bouillante sur le couscous, couvre avec l\'assiette. Compte 5 min, puis égraine à la fourchette.',
+      'Taque 1 — Pendant la cuisson du poisson : 750 ml d\'eau + 1 pincée de sel dans la petite casserole, {feu:vif} jusqu\'à l\'ébullition.',
+      'Taque 1 — Verse le couscous perlé, remue 10 s. Sans couvercle, {feu:moyen}. Compte 10 min en remuant 2 fois.',
+      'Goûte une perle : tendre avec un tout petit cœur ferme = prêt. Égoutte dans la passoire.',
       '## Partage & portion de demain',
       'Partage en 2 : {part}.',
       'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis couvercle et frigo.'
     ],
     reheat: [
-      'Mets poisson + sauce dans le poêlon, le couscous à côté avec 2 c. à soupe d\'eau dessus.',
+      'Mets poisson + sauce dans le poêlon, le couscous perlé à côté avec 2 c. à soupe d\'eau dessus.',
       'Taque 2 — Couvercle, {feu:doux}. Compte 7 min sans remuer (le poisson se casse).',
       'Le poisson doit être bien chaud au centre.'
     ],
@@ -480,11 +482,11 @@ const DINNERS = [
 /* Petit-déjeuner : bol flocons d'avoine + protéines + fruit */
 const BREAKFASTS = [
   {
-    id: 'porridge', n: 'Porridge avoine–skyr, banane & beurre de cacahuète', time: '8 min', kind: 'pdj',
+    id: 'porridge', n: 'Porridge avoine, fromage blanc sans lactose, banane & beurre de cacahuète', time: '8 min', kind: 'pdj',
     items: [
       { id: 'avoine', role: 'C', g: 50, min: 30, max: 90 },
-      { id: 'skyr', role: 'P', g: 150, min: 80, max: 250 },
-      { id: 'lait', role: 'X', g: 150 },
+      { id: 'fb-sl', role: 'P', g: 150, min: 80, max: 250 },
+      { id: 'lait-sl', role: 'X', g: 150, label: 'sans lactose' },
       { id: 'banane', role: 'X', g: 60 },
       { id: 'pb', role: 'F', g: 10 },
       { id: 'cannelle', role: 'S', txt: '1 pincée (facultatif)', opt: true }
@@ -492,20 +494,20 @@ const BREAKFASTS = [
     steps: [
       '## Avant d\'allumer',
       'Sors : la petite casserole, une cuillère, un bol, la balance et un couteau.',
-      'Pèse les flocons ({avoine}) directement dans la casserole. Ajoute le lait ({lait}) + 50 ml d\'eau.',
+      'Pèse les flocons ({avoine}) directement dans la casserole. Ajoute le lait ({lait-sl}) + 50 ml d\'eau.',
       'Épluche la banane et coupe {banane} en rondelles. Garde le reste dans sa peau.',
       '## Cuisson',
       'Taque 1 — {feu:moyen-doux}. Compte 4 min en remuant toutes les 30 s, sinon ça attache au fond.',
       'C\'est prêt quand ça épaissit comme une crème. Éteins et retire la casserole de la taque.',
-      'Verse dans le bol. Ajoute le skyr ({skyr}), la banane, le beurre de cacahuète ({pb}) et 1 pincée de cannelle si tu en as.',
+      'Verse dans le bol. Ajoute le fromage blanc sans lactose ({fb-sl}), la banane, le beurre de cacahuète ({pb}) et 1 pincée de cannelle si tu en as.',
       'Rince la casserole tout de suite à l\'eau chaude : les flocons sèchent et collent.'
     ]
   },
   {
-    id: 'avoine-oeufs', n: 'Porridge au skyr, 2 œufs brouillés & pomme', time: '10 min', kind: 'pdj',
+    id: 'avoine-oeufs', n: 'Porridge au fromage blanc sans lactose, 2 œufs brouillés & pomme', time: '10 min', kind: 'pdj',
     items: [
       { id: 'avoine', role: 'C', g: 40, min: 20, max: 80 },
-      { id: 'skyr', role: 'P', g: 100, min: 50, max: 220 },
+      { id: 'fb-sl', role: 'P', g: 100, min: 50, max: 220 },
       { id: 'oeufs6', role: 'X', g: 100 },
       { id: 'pomme', role: 'X', g: 130 },
       { id: 'huile-ev', role: 'F', g: 2 },
@@ -518,7 +520,7 @@ const BREAKFASTS = [
       'Casse les œufs ({oeufs6}) dans le bol, ajoute 1 pincée de sel, bats 20 s à la fourchette.',
       'Lave la pomme ({pomme}) et coupe-la en quartiers (enlève le trognon).',
       '## Cuisson',
-      'Taque 1 — Casserole sur {feu:moyen-doux}. Compte 4 min en remuant toutes les 30 s. Éteins et ajoute le skyr ({skyr}).',
+      'Taque 1 — Casserole sur {feu:moyen-doux}. Compte 4 min en remuant toutes les 30 s. Éteins et ajoute le fromage blanc sans lactose ({fb-sl}).',
       'Taque 2 — Poêlon sur {feu:doux}, 1 min. 2–3 gouttes d\'huile ({huile-ev}), étale-les avec la spatule.',
       'Taque 2 — Verse les œufs. Remue doucement et sans arrêt avec la spatule : 2 min.',
       'Retire le poêlon de la taque quand les œufs sont encore brillants et crémeux : ils finissent de cuire tout seuls.',
@@ -526,50 +528,75 @@ const BREAKFASTS = [
     ]
   },
   {
-    id: 'bol-ff', n: 'Bol fromage frais, flocons, framboises & cacahuètes', time: '5 min', kind: 'pdj',
+    id: 'bol-ff', n: 'Bol fromage blanc sans lactose, flocons, framboises & beurre de cacahuète', time: '5 min', kind: 'pdj',
     items: [
-      { id: 'ff-maigre', role: 'P', g: 220, min: 120, max: 350 },
+      { id: 'fb-sl', role: 'P', g: 220, min: 120, max: 350 },
       { id: 'avoine', role: 'C', g: 45, min: 25, max: 100 },
       { id: 'framboise-s', role: 'X', g: 70 },
-      { id: 'cacahuete', role: 'F', g: 12 }
+      { id: 'pb', role: 'F', g: 12 }
     ],
     steps: [
       '## Avant d\'allumer',
-      'Sors : la petite casserole, un bol, une cuillère, la planche et un couteau.',
+      'Sors : la petite casserole, un bol et une cuillère.',
       'Pèse les framboises surgelées ({framboise-s}).',
-      'Écrase les cacahuètes ({cacahuete}) avec le plat du couteau sur la planche : morceaux grossiers.',
+      'Pèse le beurre de cacahuète ({pb}) sur une cuillère.',
       '## Préparation',
       'Taque 1 — Framboises + 1 c. à soupe d\'eau dans la casserole, {feu:moyen}. Compte 2 min en remuant : elles décongèlent. (Astuce : mets-les la veille au soir dans un bol au frigo, plus besoin de cuire.)',
-      'Dans le bol : fromage frais ({ff-maigre}), flocons crus ({avoine}), framboises et cacahuètes.'
+      'Dans le bol : fromage blanc sans lactose ({fb-sl}), flocons crus ({avoine}), framboises et beurre de cacahuète. Mélange.'
     ]
   }
 ];
 
-/* Collation : fromage frais 0 % + fruit, 1 h 15 avant la séance */
+/* Collation : fromage blanc sans lactose + fruit, 1 h 15 avant la séance */
 const SNACKS = [
   {
-    id: 'ff-banane', n: 'Pré-séance : fromage frais maigre & banane', time: '2 min', kind: 'collation', for: 'muscu',
+    id: 'ff-banane', n: 'Pré-séance : fromage blanc sans lactose & banane', time: '2 min', kind: 'collation', for: 'muscu',
     items: [
-      { id: 'ff-maigre', role: 'P', g: 200, min: 120, max: 350 },
+      { id: 'fb-sl', role: 'P', g: 200, min: 120, max: 350 },
       { id: 'banane', role: 'C', g: 110, min: 60, max: 240 }
     ],
     steps: [
       'Sors : un bol, une cuillère et un couteau.',
-      'Pèse le fromage frais ({ff-maigre}) dans le bol.',
+      'Pèse le fromage blanc sans lactose ({fb-sl}) dans le bol.',
       'Épluche la banane et coupe {banane} en rondelles par-dessus.',
       'À manger 1 h 15 avant la séance : léger et vite digéré.'
     ]
   },
   {
-    id: 'ff-pomme', n: 'Fromage frais maigre & pomme', time: '2 min', kind: 'collation', for: 'repos',
+    id: 'ff-pomme', n: 'Fromage blanc sans lactose & pomme', time: '2 min', kind: 'collation', for: 'repos',
     items: [
-      { id: 'ff-maigre', role: 'P', g: 200, min: 120, max: 350 },
+      { id: 'fb-sl', role: 'P', g: 200, min: 120, max: 350 },
       { id: 'pomme', role: 'C', g: 150, min: 65, max: 280 }
     ],
     steps: [
       'Sors : un bol, une cuillère, la planche et un couteau.',
-      'Pèse le fromage frais ({ff-maigre}) dans le bol.',
+      'Pèse le fromage blanc sans lactose ({fb-sl}) dans le bol.',
       'Lave la pomme ({pomme}), coupe-la en 4, enlève le trognon, coupe en dés de 1 cm et ajoute-les. 1 pincée de cannelle si tu en as.'
     ]
   }
 ];
+
+/* V3.3 — « Voir sur Marmiton » : lien de RECHERCHE Marmiton (recette proche, pour les photos/avis).
+ * Les recettes de l'app restent la référence (adaptées sans lactose / sans amande / sans champignon). */
+const MARMITON_Q = {
+  'curry-poulet': 'poulet curry riz haricots verts',
+  'pates-poulet': 'pâtes poulet poivron épinards',
+  'sardines-pdt': 'salade pommes de terre sardines',
+  'colin-puree': 'colin purée maison',
+  'dahl': 'dahl lentilles corail épinards',
+  'tofu-boulgour': 'tofu poêlé poivron brocoli',
+  'tortilla': 'tortilla espagnole pommes de terre poivron',
+  'maquereau-pates': 'pâtes maquereau tomate courgette',
+  'dinde-polenta': 'escalope dinde moutarde polenta',
+  'colin-tomate': 'colin sauce tomate paprika',
+  'poulet-cuisse-pdt': 'cuisses poulet pommes de terre carottes poêle',
+  'porridge': 'porridge banane beurre de cacahuète',
+  'avoine-oeufs': 'oeufs brouillés',
+  'bol-ff': 'bol fromage blanc flocons avoine framboises',
+  'ff-banane': 'fromage blanc banane',
+  'ff-pomme': 'fromage blanc pomme cannelle'
+};
+function marmitonUrl(id) {
+  const q = MARMITON_Q[id];
+  return q ? 'https://www.marmiton.org/recettes/recherche.aspx?aqt=' + encodeURIComponent(q) : null;
+}

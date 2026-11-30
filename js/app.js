@@ -1,4 +1,4 @@
-/* Ma sèche — V3.2
+/* Ma sèche — V3.3
  * Onglets : Aujourd'hui · Repas · Courses · Sport · Réglages
  * Conserve toutes les fonctions des versions précédentes (SuperPlus, ruptures, stock, ±50 kcal, pause maintien,
  * sauvegarde 1 clic, badges vérifié/estimé, fiches produits, scanner, séance, mode cuisine…) et migre les données V1 → V3.
@@ -7,8 +7,8 @@
   'use strict';
 
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '3.2.0';
-  const APP_LABEL = 'V3.2';
+  const APP_VERSION = '3.3.0';
+  const APP_LABEL = 'V3.3';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -68,6 +68,9 @@
     s.sport.history = s.sport.history || []; s.sport.suggestions = s.sport.suggestions || [];
     s.timers = (s.timers || []).filter(t => t.end > Date.now() - 10 * 60000);
     s.flags = s.flags || {};
+    // V3.3 : contraintes alimentaires — un remplacement manuel vers un produit exclu est annulé (le plan repasse sur l'original autorisé)
+    Object.keys(s.week.subs).forEach(k => { const t = s.week.subs[k]; if (t && t.id && !isAllowedId(t.id)) delete s.week.subs[k]; });
+    if (s.rem && typeof s.rem !== 'object') delete s.rem;
     // V3 : semaine sport optimale par défaut (3 séances espacées + 1 grosse marche) si elle n'était pas déjà réglée ainsi
     if (!s.flags.v3week) {
       const dt = s.week.dayTypes; const n = Object.values(dt).filter(t => t === 'muscu').length;
@@ -132,7 +135,7 @@
     const t = state.ui.theme;
     if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
     const dark = t === 'dark' || (t !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', dark ? '#000000' : '#f2f2f7');
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', dark ? '#0f0f10' : '#f5f2ec');
   }
   function badgePrice(pr) { const s = priceStatusLabel(pr); return '<span class="b ' + s.cls + '" title="' + esc(s.txt) + '">' + (s.cls === 'ok' ? 'Prix ✓ ' + esc(fmtDayDate(pr.stDate)) : s.cls === 'user' ? 'Prix corrigé' : 'Prix ≈ estimé') + '</span>'; }
   function badgeMacro(pr) { const s = macroStatusLabel(pr); return '<span class="b ' + s.cls + '" title="' + esc(s.txt) + '">' + (s.cls === 'ok' ? 'Macros ✓ OFF' : s.cls === 'user' ? 'Macros étiquette' : 'Macros ≈') + '</span>'; }
@@ -147,9 +150,9 @@
     const pct = target ? Math.min(100, v / target * 100) : 0;
     return '<div class="pbar ' + cls + '"><div class="lab"><span>' + label + '</span><span><b>' + r0(v) + '</b> / ' + r0(target) + ' ' + unit + '</span></div><div class="track"><i style="width:' + pct + '%"></i></div></div>';
   }
-  function ring(v, target, label) {
+  function ring(v, target, label, color) {
     const pct = target ? Math.min(1, v / target) : 0; const R = 48, C = 2 * Math.PI * R;
-    return '<div class="ring"><svg width="112" height="112" viewBox="0 0 112 112"><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="var(--fill)" stroke-width="11"/><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="var(--k)" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct)) + '" style="transition:stroke-dashoffset .5s"/></svg><div class="in"><b>' + r0(v) + '</b><span>' + label + '</span></div></div>';
+    return '<div class="ring"><svg width="112" height="112" viewBox="0 0 112 112"><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="var(--fill)" stroke-width="11"/><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="' + (color || 'var(--accent)') + '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct)) + '" style="transition:stroke-dashoffset .5s"/></svg><div class="in"><b>' + r0(v) + '</b><span>' + label + '</span></div></div>';
   }
   const ICONS = {
     today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6" fill="currentColor"/></svg>',
@@ -224,12 +227,13 @@
   }
   function header(title, sub, acts) {
     const needBackup = daysSince(state.lastBackup) > 7;
-    return '<header class="head"><div class="grow"><h1>' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="acts">' + (acts || '') +
+    const TT = { Repas: 'Mes <span class="or">repas</span>', Courses: 'Mes <span class="or">courses</span>', Sport: 'Mon <span class="or">sport</span>', 'Réglages': '<span class="or">Réglages</span>' };
+    return '<header class="head grad"><div class="grow"><h1>' + (TT[title] || title) + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="acts">' + (acts || '') +
       '<button class="icon-btn ' + (needBackup ? 'warn' : '') + '" data-a="export" aria-label="Sauvegarder">💾</button></div></header>';
   }
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
-    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><div class="small">Courses du mois complet (Courses → Mois) avec liens directs delhaize.be, et recettes réécrites pas à pas pour grand débutant : taque, niveau de feu, minuteurs, repères de cuisson et réchauffage du lendemain. Toutes tes données sont conservées.</div>' +
+    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><ul><li>Plan sans lactose (ou presque), zéro amande, zéro champignon, couscous perlé.</li><li>Nouveau design, scanner avec alertes rouge/orange.</li><li>🔔 Rappels natifs + widgets iPhone (Scriptable) : touche la cloche.</li><li>Liens Delhaize revérifiés, bouton Marmiton sur chaque recette.</li></ul><div class="small">Toutes tes données sont conservées.</div>' +
       (state.flags.weekOptimized ? '<div class="small">Ta semaine sport est réglée sur lundi, mercredi, vendredi + grosse marche le samedi (modifiable dans Sport).</div>' : '') +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
@@ -244,39 +248,71 @@
     const pd = planDayFor(date);
     const tg = dayTargets(state, type);
     const targetWake = parseHM(state.sched.targetWake) || 450;
-    const wake = parseHM(rec.wake) != null ? parseHM(rec.wake) : targetWake;
+    const wake = parseHM(rec.wake) != null ? parseHM(rec.wake) : plannedWake(date, targetWake);
     const sch = buildSchedule({ wake, targetWake, sleepH: state.sched.sleepH, sportMode: rec.sportMode, isMuscu: type === 'muscu', isMarche: type === 'marche' || type === 'marche2', waterGoal: state.sched.waterGoal, vacuum: state.sched.vacuum });
-    let h = header('Aujourd\'hui', WD_NAMES[weekdayKey(date)] + ' ' + esc(fmtDayDate(date)) + ' · ' + TYPE_ICON[type] + ' ' + TYPE_NAME[type]);
-    h += '<main>' + versionBanner() + activeSessionBanner();
+    const eaten = eatenMacros(date);
+    const souple = isWeekendSouple(date);
+    const now = nowMin();
+    const needBackup = daysSince(state.lastBackup) > 7;
+    const remLeft = remindersToday(date).filter(r => r.t >= now).length;
+    const name = (state.profile.name || '').trim();
+
+    // En-tête : avatar, bonjour, cloche (rappels), sauvegarde
+    let h = '<div class="hello"><span class="avatar" aria-hidden="true">' + esc(name ? name[0].toUpperCase() : TYPE_ICON[type]) + '</span>' +
+      '<div class="who"><b>Bonjour' + (name ? ' ' + esc(name) : '') + ' 👋</b><span>' + WD_NAMES[weekdayKey(date)] + ' ' + esc(fmtDayDate(date)) + ' · ' + TYPE_ICON[type] + ' ' + TYPE_NAME[type] + '</span></div>' +
+      '<button class="icon-btn" data-a="rem-open" aria-label="Rappels et widgets">🔔' + (remLeft ? '<span class="badge">' + remLeft + '</span>' : '') + '</button>' +
+      '<button class="icon-btn ' + (needBackup ? 'warn' : '') + '" data-a="export" aria-label="Sauvegarder">💾</button></div>';
+    const left = Math.max(0, r0(tg.kcal - eaten.kcal));
+    h += '<div class="headline">' + (left > 0 ? 'Encore <span class="or">' + left.toLocaleString('fr-BE') + ' kcal</span><br>pour ta journée' : 'Journée <span class="or">bouclée</span><br>bravo ✓') + '</div>';
+    h += '<main>';
+    h += '<div class="searchrow"><button class="searchpill" data-a="gosearch">🔍 <span>Rechercher un produit…</span></button><button class="filterbtn" data-a="day-open" aria-label="Réglages du jour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>';
+
+    // Cartes jours (semaine du dimanche au samedi, aujourd'hui en noir)
+    h += '<div class="daycards">' + [0, 1, 2, 3, 4, 5, 6].map(i => {
+      const d = addDays(state.week.start, i); const k = WEEKDAY_KEYS[parseDate(d).getDay()];
+      const t = (i < DAY_KEYS.length ? state.week.dayTypes[DAY_KEYS[i]] : state.week.dayTypes[k]) || 'repos';
+      return '<button class="daycard ' + (d === date ? 'today' : '') + '" data-a="goday" data-i="' + i + '"><b>' + (WD_NAMES[k] || '').slice(0, 3) + '</b><span class="n">' + parseDate(d).getDate() + '</span><span class="e">' + (TYPE_ICON[t] || '') + '</span></button>';
+    }).join('') + '</div>';
+
+    h += versionBanner() + activeSessionBanner();
     if (state.profile.mode === 'maintien') h += '<div class="banner info"><span style="font-size:22px">⚖️</span><div class="grow"><b>Pause maintien</b><span class="small">2 050 kcal par jour</span></div><button class="btn sm" data-a="mode" data-m="seche">Reprendre</button></div>';
     if (state.profile.mode === 'reverse') h += '<div class="banner info"><span style="font-size:22px">📈</span><div class="grow"><b>Sortie de sèche</b><span class="small">Semaine ' + tg.revWeek + ' · ' + tg.kcal + ' kcal aujourd\'hui</span></div></div>';
 
-    // Résumé : 1 geste pour l'eau, lien vers les extras
-    const eaten = eatenMacros(date);
-    const souple = isWeekendSouple(date);
-    h += '<div class="card"><div class="summary">' + ring(eaten.kcal, tg.kcal, '/ ' + tg.kcal + ' kcal') + '<div class="bars">' +
-      pbar('p', 'Protéines', eaten.p, tg.p, 'g') + pbar('c', 'Glucides', eaten.c, tg.c, 'g') + pbar('f', 'Lipides', eaten.f, tg.f, 'g') + '</div></div>' +
-      pbar('w', '💧 Eau', rec.water, state.sched.waterGoal, 'ml') +
-      '<div class="row mt"><button class="btn tint sm grow" data-a="water" data-ml="250">+250 ml</button><button class="btn tint sm grow" data-a="water" data-ml="500">+500 ml</button><button class="btn gray sm" data-a="water" data-ml="-250" aria-label="Retirer 250 ml">−</button></div>' +
-      '<div class="center"><button class="link-btn mt" data-a="extra-open">＋ Extra / hors plan' + (rec.extras.length ? ' (' + rec.extras.length + ')' : '') + '</button></div></div>';
+    // Ticket orange : prochain repas + compte à rebours
+    h += nextMealTicket(date, sch, pd, rec, now);
+
+    // Carte stats noire : anneau citron vert + macros + eau
+    h += '<div class="statsb"><div class="s-row">' + ring(eaten.kcal, tg.kcal, '/ ' + tg.kcal + ' kcal', 'var(--lime)') + '<div class="side">' +
+      '<div><span><i style="background:var(--p)"></i>Protéines</span><b>' + r0(eaten.p) + ' / ' + r0(tg.p) + ' g</b></div>' +
+      '<div><span><i style="background:var(--c)"></i>Glucides</span><b>' + r0(eaten.c) + ' / ' + r0(tg.c) + ' g</b></div>' +
+      '<div><span><i style="background:var(--f)"></i>Lipides</span><b>' + r0(eaten.f) + ' / ' + r0(tg.f) + ' g</b></div></div></div>' +
+      '<div class="wlab"><span>💧 Eau (hors repas)</span><span><b>' + r0(rec.water) + '</b> / ' + r0(state.sched.waterGoal) + ' ml</span></div>' +
+      '<div class="wbar"><i style="width:' + Math.min(100, rec.water / (state.sched.waterGoal || 1) * 100) + '%"></i></div>' +
+      '<div class="row"><button class="btn lime sm grow" data-a="water" data-ml="250">+250 ml</button><button class="btn lime sm grow" data-a="water" data-ml="500">+500 ml</button><button class="btn sm" data-a="water" data-ml="-250" aria-label="Retirer 250 ml">−</button></div>' +
+      '<div class="row mt" style="justify-content:space-between"><button class="link-btn" data-a="extra-open">＋ Extra / hors plan' + (rec.extras.length ? ' (' + rec.extras.length + ')' : '') + '</button><button class="link-btn" data-a="widget-sync">↻ Widget</button></div></div>';
 
     if (souple) h += weekendCard(tg, eaten);
     h += checkinRow(date);
     h += recoCards(date, 1);
 
-    // Ma journée : une seule ligne (détails dans une fiche)
+    // Ma journée : réveil (1 ligne)
     h += '<div class="group mt2"><div class="cell"><span style="font-size:22px">☀️</span><button class="grow slim-row" style="text-align:left" data-a="day-open"><div class="grow"><div class="t">Réveil ' + hm(wake) + '</div><div class="s">' + TYPE_ICON[type] + ' ' + TYPE_NAME[type] + (type === 'muscu' ? ' · séance ' + (rec.sportMode === 'midi' ? 'le midi' : 'en fin de journée') : '') + ' ›</div></div></button><button class="btn sm tint" data-a="wakenow">Levé</button></div></div>';
     sch.warnings.forEach(w => { h += '<div class="banner warn"><span>⏰</span><div class="grow small">' + esc(w) + '</div></div>'; });
 
-    // Timeline : les étapes passées sont repliées
-    const now = nowMin();
+    // Puces de filtre (avec compteurs) + timeline : les étapes passées sont repliées
+    const F = state.ui.tlf || 'all';
+    const kindOf = it => it.kind === 'meal' ? 'meal' : it.kind === 'water' ? 'water' : (it.kind === 'sport' || it.kind === 'walk' || it.kind === 'vacuum') ? 'sport' : 'other';
+    const cnt = k => sch.items.filter(it => k === 'all' || kindOf(it) === k).length;
+    h += '<div class="sec-title"><b>Ma journée</b><span>' + hm(sch.times.wake) + ' → ' + hm(sch.times.bed) + '</span></div>';
+    h += '<div class="chips" style="margin-bottom:10px">' + [['all', 'Tout'], ['meal', 'Repas'], ['water', 'Eau'], ['sport', 'Sport'], ['other', 'Rappels']].filter(c => c[0] === 'all' || cnt(c[0])).map(c => '<button class="chip ' + (F === c[0] ? 'on' : '') + '" data-a="tlf" data-f="' + c[0] + '">' + c[1] + '<span class="cnt">' + cnt(c[0]) + '</span></button>').join('') + '</div><div class="group tl">';
     const nextIdx = sch.items.findIndex(it => (it.end || it.t) >= now);
     const isPast = (it, i) => (it.end || it.t) < now && i !== nextIdx;
-    const nPast = sch.items.filter(isPast).length;
+    const shown = (it) => F === 'all' || kindOf(it) === F;
+    const nPast = sch.items.filter((it, i) => isPast(it, i) && shown(it)).length;
     const showPast = !!state.ui._showPast;
-    h += '<div class="sec-title"><b>Ma journée</b><span>' + hm(sch.times.wake) + ' → ' + hm(sch.times.bed) + '</span></div><div class="group tl">';
     if (nPast && !showPast) h += '<button class="past-toggle" data-a="showpast">✓ ' + nPast + ' étape' + (nPast > 1 ? 's' : '') + ' passée' + (nPast > 1 ? 's' : '') + ' · afficher</button>';
     sch.items.forEach((it, i) => {
+      if (!shown(it)) return;
       const past = isPast(it, i);
       if (past && !showPast) return;
       let cls = 'tl-item ' + it.kind + (past ? ' past' : '') + (i === nextIdx ? ' now' : '');
@@ -305,10 +341,32 @@
     h += '</div>';
     return h + '</main>';
   }
+  /* Ticket orange « prochain repas » (encoches + pilule noire « J'y vais ↗ ») */
+  function nextMealTicket(date, sch, pd, rec, now) {
+    const meals = sch.items.filter(it => it.kind === 'meal');
+    const next = meals.find(it => !rec.eaten[it.slot] && it.t >= now - 45) || meals.find(it => !rec.eaten[it.slot]);
+    if (!next) {
+      return '<div class="ticket"><div class="t-top">🌙 Ce soir</div><div class="t-title">Tous tes repas sont cochés</div><div class="t-sub">Coucher prévu à ' + hm(sch.times.bed) + ' · écrans réduits 45 min avant.</div></div>';
+    }
+    const meal = pd && pd.meals.find(m => m.slot === next.slot);
+    const at = new Date(); at.setHours(Math.floor(next.t / 60), next.t % 60, 0, 0);
+    const late = next.t < now;
+    return '<div class="ticket"><div class="t-top">' + next.icon + ' Prochain repas · ' + hm(next.t) + '</div>' +
+      '<div class="t-title">' + esc(meal ? meal.tpl.n : next.title) + '</div>' +
+      '<div class="t-sub">' + esc(next.title) + (meal ? ' · ' + (meal.estimated ? '≈ ' : '') + r0(meal.mac.kcal) + ' kcal · P ' + r0(meal.mac.p) + ' g' : '') + '</div>' +
+      '<div class="t-cut"></div><div class="t-bot"><div class="t-count"><b data-until="' + at.getTime() + '">' + (late ? 'maintenant' : untilTxt(at.getTime() - Date.now())) + '</b><span>' + (late ? 'c\'est l\'heure' : 'avant le repas') + '</span></div>' +
+      (meal ? '<button class="check ' + (rec.eaten[next.slot] ? 'on' : '') + '" data-a="eat" data-date="' + date + '" data-slot="' + next.slot + '" aria-label="Mangé"></button>' : '') +
+      (meal ? '<button class="grab-pill" data-a="mealsheet" data-date="' + date + '" data-slot="' + next.slot + '">J\'y vais <i>↗</i></button>' : '') + '</div></div>';
+  }
+  function untilTxt(ms) {
+    if (ms <= 0) return 'maintenant';
+    const m = Math.ceil(ms / 60000); const hh = Math.floor(m / 60), mm = m % 60;
+    return 'dans ' + (hh ? hh + ' h ' + String(mm).padStart(2, '0') : mm + ' min');
+  }
   function openDaySheet() {
     const date = todayISO(); const rec = dayRec(date); const type = dayTypeFor(date);
     const targetWake = parseHM(state.sched.targetWake) || 450;
-    const wake = parseHM(rec.wake) != null ? parseHM(rec.wake) : targetWake;
+    const wake = parseHM(rec.wake) != null ? parseHM(rec.wake) : plannedWake(date, targetWake);
     openSheet('<button class="icon-btn sheet-close" data-a="close">✕</button><h2>Ma journée</h2>' +
       '<div class="group"><div class="cell"><span class="grow">Heure de réveil</span><input type="time" style="max-width:130px" value="' + hm(wake).replace('h', ':') + '" data-c="wake"></div>' +
       '<div class="cell"><span class="grow small muted">La journée (repas, eau, coucher) se recale sur cette heure.</span><button class="btn sm tint" data-a="wakenow">Levé maintenant</button></div></div>' +
@@ -322,7 +380,7 @@
     return '<div class="card"><div class="kicker">Week-end souple</div>' +
       '<div class="stat3"><div><b>' + tg.p + ' g</b><span>protéines</span></div><div><b>' + (tg.kcal - 100) + '–' + (tg.kcal + 100) + '</b><span>kcal</span></div><div><b>' + r0(left) + ' g</b><span>prot. restantes</span></div></div>' +
       '<details class="more"><summary>3 repères</summary><ul class="small" style="margin:6px 0 0;padding-left:18px;line-height:1.55">' +
-      '<li>Une vraie source de protéines à chaque repas : œufs, skyr, poulet, poisson, fromage frais.</li>' +
+      '<li>Une vraie source de protéines à chaque repas : œufs, poulet, poisson, fromage blanc ou skyr sans lactose.</li>' +
       '<li>Assiette : moitié légumes, un quart protéines, un poing de féculents.</li>' +
       '<li>Un seul extra plaisir sur le week-end, sans jeûne pour compenser. On reprend dimanche soir.</li></ul></details></div>';
   }
@@ -483,7 +541,12 @@
       if (meal.slot === 'pdj') h += '<button class="btn tint block" data-a="cook-open" data-date="' + day.date + '" data-slot="pdj">👨‍🍳 Mode cuisine</button>';
       h += '<details class="steps-d"><summary>Préparation · ' + countSteps(steps) + ' étapes</summary>' + stepsHTML(steps) + '</details>';
     }
+    if (meal.slot !== 'dej') h += marmitonRow(tpl.id);
     return h + '</div>';
+  }
+  function marmitonRow(id) {
+    const u = marmitonUrl(id); if (!u) return '';
+    return '<div class="row mt" style="align-items:center"><div class="grow xs muted">Photos et avis d\'une recette proche (recherche Marmiton). Ta recette ici reste la référence : sans lactose, sans amande, sans champignon.</div><a class="btn sm gray" href="' + esc(u) + '" target="_blank" rel="noopener">Voir sur Marmiton ↗</a></div>';
   }
   function openMealSheet(date, slot) {
     const pd = planDayFor(date); if (!pd) return;
@@ -508,8 +571,8 @@
   function openLeftovers() {
     const sel = state.ui._left || (state.ui._left = { day: guessLeftDay(), items: {} });
     const inv = Object.keys(state.inventory).filter(id => state.inventory[id].g > 0 && CAT_INDEX[id] && !CAT_INDEX[id].stock);
-    const common = ['poulet-filet', 'poulet-aig', 'poulet-cuisse', 'dinde', 'colin-s', 'pdt', 'courgette', 'poivron', 'champi', 'brocoli-f', 'carotte', 'ff-maigre', 'skyr', 'oeufs6', 'tofu', 'epinard-s', 'hv-s'];
-    const ids = Array.from(new Set(inv.concat(common)));
+    const common = ['poulet-filet', 'poulet-aig', 'poulet-cuisse', 'dinde', 'colin-s', 'pdt', 'courgette', 'poivron', 'brocoli-f', 'carotte', 'fb-sl', 'skyr-sl', 'oeufs6', 'tofu', 'epinard-s', 'hv-s'];
+    const ids = Array.from(new Set(inv.concat(common))).filter(id => isAllowedId(id));
     let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>🥡 Finir mes restes</h2><div class="small muted">Coche ce qu\'il te reste au frigo. L\'app choisit le dîner qui les utilise et ajuste les quantités (dîner + déjeuner du lendemain).</div>' +
       '<label class="f mt"><span>Pour le dîner de</span><select id="left-day">' + DAY_KEYS.slice(0, 5).map(k => '<option value="' + k + '" ' + (sel.day === k ? 'selected' : '') + '>' + DAY_NAMES[k] + '</option>').join('') + '</select></label>' +
       '<div class="group">' + ids.map(id => {
@@ -546,11 +609,11 @@
   function productLink(id) {
     const pr = getProduct(id, state); const own = state.urlOverrides && state.urlOverrides[id];
     if (own) return { url: own, kind: 'user', txt: 'ton lien enregistré' };
-    if (pr.url) return { url: pr.url, kind: 'direct', txt: 'page produit (lien vérifié le 30/11)' };
+    if (pr.url) return { url: pr.url, kind: 'direct', txt: '✓ Lien direct vérifié (page produit ouverte le 30/11/2026, pas de 404)' };
     const q = (pr.n + ' ' + (pr.u || '')).replace(/[~±()]/g, ' ').replace(/\s+/g, ' ').trim();
-    return { url: 'https://www.delhaize.be/fr/search?text=' + encodeURIComponent(q), kind: 'search', txt: 'recherche ciblée (pas de lien direct)' };
+    return { url: 'https://www.delhaize.be/fr/search?q=' + encodeURIComponent(q), kind: 'search', txt: '🔎 Lien de recherche exacte (marque + nom + poids) : pas de fiche directe vérifiable à 100 %' };
   }
-  function extLink(id) { return '<a class="mini ext" data-a="ext" href="' + esc(productLink(id).url) + '" target="_blank" rel="noopener" aria-label="Voir sur Delhaize.be">Delhaize ↗</a>'; }
+  function extLink(id) { return '<a class="mini ext" data-a="ext" href="' + esc(productLink(id).url) + '" target="_blank" rel="noopener" aria-label="Voir sur Delhaize.be">' + (productLink(id).kind === 'search' ? 'Delhaize 🔎' : 'Delhaize ↗') + '</a>'; }
   function spName() { return { aucune: 'pas de carte', gratuite: 'formule gratuite', familles: 'Familles' }[state.profile.superplus] || ''; }
   function viewCourses() {
     const v = state.ui.coursesView;
@@ -716,20 +779,22 @@
     const f = state.ui.catFilter;
     let h = '<div class="card"><input type="search" id="cat-search" placeholder="Rechercher (poulet, skyr, riz…)" data-c="search">' +
       '<div class="chips mt">' + [['tous', 'Tous'], ['reco', '★ Recommandés'], ['prixe', 'Prix estimés'], ['macrov', 'Vérifiés'], ['photo', 'Sans photo'], ['corr', 'Corrigés']].map(c => '<button class="chip ' + (f === c[0] ? 'on' : '') + '" data-a="catfilter" data-f="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
-      '<div class="xs muted mt">' + CATALOGUE.length + ' produits · prix du ' + esc(fmtDayDate(CATALOGUE_DATE)) + ' · ★ = meilleur choix de sa famille · ≈ = prix estimé</div></div>';
+      '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="showexcl" ' + (state.ui.showExcl ? 'checked' : '') + '><span></span></span><span class="grow">Afficher les produits exclus (allergie, champignons, riches en lactose…) : ' + CATALOGUE.filter(c => !isAllowed(c)).length + '</span></label>' +
+      '<div class="xs muted mt">' + CATALOGUE.filter(c => isAllowed(c)).length + ' produits · prix du ' + esc(fmtDayDate(CATALOGUE_DATE)) + ' · ★ = meilleur choix de sa famille · ≈ = prix estimé</div></div>';
     state.aisleOrder.forEach(rid => {
       const prods = CATALOGUE.filter(p => p.r === rid).map(p => getProduct(p.id, state)).filter(pr => {
         if (f === 'reco') return !!RECO[pr.id];
         if (f === 'prixe') return pr.st === 'e';
         if (f === 'macrov') return pr.ms !== 'e';
         if (f === 'photo') return !imgFor(pr.id);
+        if (!state.ui.showExcl && !isAllowed(pr)) return false;
         if (f === 'corr') return pr.st === 'u' || pr.ms === 'label' || pr.ms === 'off';
         return true;
       }).sort((a, b) => (!!RECO[b.id]) - (!!RECO[a.id]));
       if (!prods.length) return;
       h += '<div class="sec-title cat-sec"><span>' + (RAYON_EMOJI[rid] || '') + ' ' + esc(RAYONS.find(r => r.id === rid).n) + '</span></div><div class="group">' + prods.map(pr => {
         const ppk = pr.pr / pr.pk * 1000;
-        return '<button class="cell tap prod-row" data-a="prod" data-id="' + pr.id + '" data-s="' + esc((pr.n + ' ' + pr.id + ' ' + brandOf(pr)).toLowerCase()) + '">' + thumb(pr.id) + '<div class="grow"><div class="t">' + (RECO[pr.id] ? '<span class="star">★</span>' : '') + esc(pr.n) + '</div><div class="s">' + esc(pr.u) + ' · ' + euro(ppk) + (pr.g === 'lait' ? '/L' : '/kg') + (pr.promo ? ' · <span style="color:var(--warn)">' + esc(pr.promo) + '</span>' : '') + '</div></div><div class="right"><b>' + (pr.st === 'e' ? '≈ ' : '') + euro(pr.pr) + '</b><div>' + nsBadge(pr.ns) + '</div></div></button>';
+        return '<button class="cell tap prod-row" data-a="prod" data-id="' + pr.id + '" data-s="' + esc((pr.n + ' ' + pr.id + ' ' + brandOf(pr)).toLowerCase()) + '">' + thumb(pr.id) + '<div class="grow"><div class="t">' + (RECO[pr.id] ? '<span class="star">★</span>' : '') + esc(pr.n) + dietBadges(pr) + '</div><div class="s">' + esc(pr.u) + ' · ' + euro(ppk) + (pr.g === 'lait' ? '/L' : '/kg') + (pr.promo ? ' · <span style="color:var(--warn)">' + esc(pr.promo) + '</span>' : '') + '</div></div><div class="right"><b>' + (pr.st === 'e' ? '≈ ' : '') + euro(pr.pr) + '</b><div>' + nsBadge(pr.ns) + '</div></div></button>';
       }).join('') + '</div>';
     });
     return h;
@@ -760,7 +825,8 @@
       '<button class="btn tint sm grow" data-a="scan-open" data-id="' + id + '">▦ Scanner</button>' + (PHOTO_URLS[id] ? '<button class="btn gray sm" data-a="delphoto" data-id="' + id + '">🗑</button>' : '') + '</div>';
     h += '<h2 class="mt">' + esc(o && o.name ? o.name : pr.n) + '</h2><div class="muted small">' + esc(o && o.brand ? o.brand : brandOf(pr)) + ' · ' + esc(o && o.quantity ? o.quantity : pr.u) + '</div>';
     h += '<div>' + badgeReco(id) + badgePrice(pr) + badgeMacro(pr) + (sp ? '<span class="b sp">SuperPlus −10 %</span>' : '') + (pr.promo ? '<span class="b promo">' + esc(pr.promo) + '</span>' : '') + '</div>';
-    h += '<a class="btn block mt" data-a="ext" href="' + esc(link.url) + '" target="_blank" rel="noopener">🛒 Voir sur Delhaize.be' + (link.kind === 'search' ? ' (recherche)' : '') + '</a>';
+    h += '<a class="btn block mt" data-a="ext" href="' + esc(link.url) + '" target="_blank" rel="noopener">🛒 Voir sur Delhaize.be' + (link.kind === 'search' ? ' (recherche)' : '') + '</a>' +
+      '<div class="center xs mt">' + (link.kind === 'direct' ? '<span class="b link-d">Lien direct vérifié</span>' : link.kind === 'user' ? '<span class="b user">Ton lien</span>' : '<span class="b link-s">Recherche Delhaize</span>') + '</div>' + dietBlockCat(pr) + (o ? offDietAlert(o) : '');
     const ppk = pr.pr / pr.pk * 1000; const uc = usefulCost(pr, state);
     const nova = o && o.nova ? { v: o.nova, s: 'ok' } : (ex.nova ? { v: ex.nova, s: 'est' } : null);
     const allergens = o && o.allergens && o.allergens.length ? { v: o.allergens.join(', '), s: 'ok' } : (o ? { v: 'aucun déclaré', s: 'ok' } : (ex.al ? { v: ex.al.join(', ') + ' (probable)', s: 'est' } : { v: 'aucun connu (à vérifier)', s: 'est' }));
@@ -798,10 +864,48 @@
       (o && o.code ? '<a class="cell tap" href="https://world.openfoodfacts.org/product/' + esc(o.code) + '" target="_blank" rel="noopener"><span>🌍</span><span class="grow">Fiche Open Food Facts</span><span class="chev">›</span></a>' : '') + '</div>';
     openSheet(h);
   }
+  /* ---------- V3.3 : contraintes alimentaires (catalogue + scanner) ---------- */
+  function dietBadges(pr) {
+    let h = '';
+    if (pr.excl) h += ' <span class="b red">Exclu · ' + esc(pr.excl) + '</span>';
+    if (pr.lac === 'riche') h += ' <span class="b est">Riche en lactose</span>';
+    if (pr.lac === 'sans') h += ' <span class="b lac">Sans lactose</span>';
+    if (pr.traces) h += ' <span class="b red">Traces fruits à coque</span>';
+    return h;
+  }
+  function dietBlockCat(pr) {
+    let h = '';
+    if (pr.excl) h += '<div class="alert-red"><span>⛔</span><div><b>' + esc(pr.excl) + '</b>Ce produit n\'est jamais proposé dans tes repas ni dans tes courses.</div></div>';
+    if (pr.traces) h += '<div class="alert-red"><span>⚠️</span><div><b>Traces possibles de ' + esc(pr.traces) + '</b>La fiche ne précise pas lesquels : l\'amande n\'est pas exclue. Vérifie l\'étiquette en magasin.</div></div>';
+    if (pr.lac === 'riche') h += '<div class="alert-or"><span>🥛</span><div><b>Riche en lactose</b>Remplacé dans ton plan par une version sans lactose.</div></div>';
+    if (pr.lac === 'sans') h += '<div class="alert-ok"><span>✓</span><div>Sans lactose</div></div>';
+    return h;
+  }
+  /* Scanner : alerte ROUGE (amande, champignon, fruits à coque non précisés) / ORANGE (lait, lactose) */
+  function offDietAlert(o) {
+    if (!o) return '';
+    const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const tags = [].concat(o.allergenTags || [], o.traces || [], o.ingTags || []).map(norm).join(' ');
+    const text = norm([o.name, o.ingredients, (o.allergens || []).join(' '), tags].join(' '));
+    const traceTxt = norm((o.traces || []).join(' '));
+    const red = [];
+    if (/amande|almond|amandel|mandel|massepain|marzipan|frangipane/.test(text)) red.push(/almond|amande/.test(traceTxt) ? 'Amande (traces)' : 'Amande');
+    else if (/en:nuts|fruits a coque|fruit a coque/.test(tags + ' ' + text)) red.push('Fruits à coque' + (/en:nuts/.test(traceTxt) ? ' (traces)' : '') + ' : l\'amande n\'est pas exclue');
+    if (/champignon|mushroom|paddenstoel|cepe|bolet|girolle|morille|pleurote|shiitake/.test(text)) red.push('Champignon');
+    let h = '';
+    if (red.length) h += '<div class="alert-red"><span style="font-size:22px">⛔</span><div><b>Attention : ' + esc(red.join(' · ')) + '</b>Allergie stricte aux amandes / pas de champignons : ne le prends pas.</div></div>';
+    const lacFree = /no-lactose|lactose-free|sans lactose|lactose free|lactosevrij|laktosefrei|sin lactosa/.test(norm([o.name, (o.labels || []).join(' ')].join(' ')));
+    const milkTxt = text.replace(/(lait|boisson|creme|yaourt|beurre) (de |d')?(coco|soja|avoine|riz|amande|cacahuetes?|arachides?)/g, ' ').replace(/beurre de cacahuetes?|beurre d'arachides?|creme de coco|en:coconut-milk|en:soy-milk/g, ' ');
+    const milk = /en:milk|\blait\b|lactose|lactoserum|petit-lait|creme|beurre|fromage|yaourt|babeurre|\bmilk\b|whey|cream|butter|cheese|melk/.test(milkTxt);
+    if (milk && !lacFree) h += '<div class="alert-or"><span style="font-size:20px">🥛</span><div><b>Contient du lait (lactose possible)</b>Info : petites doses OK, évite les grosses quantités. Préfère une version sans lactose.</div></div>';
+    else if (lacFree) h += '<div class="alert-ok"><span>✓</span><div><b>Sans lactose</b></div></div>';
+    if (!red.length && !milk && !(o.ingredients || '').trim() && !(o.allergens || []).length) h += '<div class="alert-or"><span>❔</span><div>Ingrédients non renseignés sur Open Food Facts : vérifie l\'étiquette (amande, champignon, lait).</div></div>';
+    return h;
+  }
   /* ---------- Open Food Facts ---------- */
   const ALLERGEN_FR = { 'en:gluten': 'gluten', 'en:milk': 'lait', 'en:eggs': 'œufs', 'en:fish': 'poisson', 'en:soybeans': 'soja', 'en:peanuts': 'arachides', 'en:nuts': 'fruits à coque', 'en:mustard': 'moutarde', 'en:celery': 'céleri', 'en:sesame-seeds': 'sésame', 'en:sulphur-dioxide-and-sulphites': 'sulfites', 'en:crustaceans': 'crustacés', 'en:molluscs': 'mollusques', 'en:lupin': 'lupin' };
   async function fetchOFF(code) {
-    const res = await fetch('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=code,product_name,product_name_fr,brands,quantity,ingredients_text_fr,ingredients_text,allergens_tags,nova_group,origins,manufacturing_places,nutriments,nutriscore_grade,image_front_url,image_front_small_url');
+    const res = await fetch('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=code,product_name,product_name_fr,brands,quantity,ingredients_text_fr,ingredients_text,allergens_tags,traces_tags,ingredients_tags,labels_tags,nova_group,origins,manufacturing_places,nutriments,nutriscore_grade,image_front_url,image_front_small_url');
     const js = await res.json();
     if (!js || js.status !== 1 || !js.product) return null;
     const p = js.product, n = p.nutriments || {};
@@ -810,6 +914,7 @@
     return {
       code, name: p.product_name_fr || p.product_name || '', brand: p.brands || '', quantity: p.quantity || '',
       ingredients: p.ingredients_text_fr || p.ingredients_text || '', allergens: (p.allergens_tags || []).map(t => ALLERGEN_FR[t] || t.replace(/^\w+:/, '')),
+      allergenTags: p.allergens_tags || [], traces: p.traces_tags || [], ingTags: (p.ingredients_tags || []).slice(0, 80), labels: p.labels_tags || [],
       nova: p.nova_group || null, origins: p.origins || p.manufacturing_places || '', ns: p.nutriscore_grade && /^[a-e]$/.test(p.nutriscore_grade) ? p.nutriscore_grade : null,
       img: p.image_front_url || null, imgSmall: p.image_front_small_url || null,
       nutri: { kcal: num(kcal), p: num(n.proteins_100g), c: num(n.carbohydrates_100g), sugars: num(n.sugars_100g), f: num(n.fat_100g), sat: num(n['saturated-fat_100g']), fiber: num(n.fiber_100g), salt: num(n.salt_100g) },
@@ -837,7 +942,7 @@
   }
   function openExtraPortion() {
     const o = state.ui._xoff; const n = o.nutri;
-    openSheet('<h2>' + esc(o.name || 'Produit scanné') + '</h2><div class="small muted">' + esc(o.brand) + ' · ' + (n.kcal != null ? n.kcal + ' kcal / 100 g' : 'valeurs inconnues') + '</div>' +
+    openSheet('<h2>' + esc(o.name || 'Produit scanné') + '</h2><div class="small muted">' + esc(o.brand) + ' · ' + (n.kcal != null ? n.kcal + ' kcal / 100 g' : 'valeurs inconnues') + '</div>' + offDietAlert(o) +
       '<label class="f mt"><span>Quantité mangée (g)</span><input id="xg" type="number" inputmode="numeric" value="100"></label><button class="btn block" data-a="extra-off-add">Ajouter à ma journée</button><button class="btn gray block" data-a="close">Annuler</button>');
   }
   function showOffResult() {
@@ -846,7 +951,7 @@
     const target = o.target || bestCatalogueMatch(o);
     openSheet('<button class="icon-btn sheet-close" data-a="close">✕</button><h2>Trouvé sur Open Food Facts</h2>' +
       (o.imgSmall ? '<div class="ph" style="aspect-ratio:auto;height:180px"><img src="' + esc(o.img || o.imgSmall) + '" alt="" onerror="this.remove()"><span class="src">Open Food Facts</span></div>' : '') +
-      '<div class="b600 mt">' + esc(o.name || 'Sans nom') + '</div><div class="small muted">' + esc(o.brand) + ' · ' + esc(o.quantity) + ' · ' + esc(o.code) + '</div>' +
+      '<div class="b600 mt">' + esc(o.name || 'Sans nom') + '</div><div class="small muted">' + esc(o.brand) + ' · ' + esc(o.quantity) + ' · ' + esc(o.code) + '</div>' + offDietAlert(o) +
       (complete ? '<div class="small mt">Pour 100 g : ' + n.kcal + ' kcal · P ' + n.p + ' · G ' + n.c + ' · L ' + n.f + '</div>' : '<div class="small mt" style="color:var(--warn)">Valeurs incomplètes : seules la photo et les infos seront enregistrées.</div>') +
       '<label class="f mt"><span>Associer à ce produit du catalogue</span><select id="off-target">' + CATALOGUE.map(p => '<option value="' + p.id + '" ' + (p.id === target ? 'selected' : '') + '>' + esc(p.n) + '</option>').join('') + '</select></label>' +
       '<div class="xs muted">Vérifie que c\'est le même produit, et que les valeurs sont pour l\'état où tu le pèses (sec, cru, égoutté).</div>' +
@@ -1239,6 +1344,8 @@
     const dial = +pf.dial || 6;
     h += '<div class="sec-title"><b>🍳 Mes taques électriques</b></div><div class="card" style="margin-top:0"><div class="small">Le bouton de mes taques va de 1 à :</div><div class="seg mt">' + [6, 9, 12].map(v => '<button class="' + (dial === v ? 'on' : '') + '" data-a="dial" data-v="' + v + '">' + v + '</button>').join('') + '</div>' +
       '<div class="xs muted mt">Les recettes affichent alors le bon chiffre : ' + ['doux', 'moyen', 'vif'].map(l => esc(heatText(l, state))).join(' · ') + '.</div></div>';
+    h += '<div class="sec-title"><b>🔔 Rappels & widgets iPhone</b></div><div class="group"><div class="cell"><span class="grow">Ton prénom (accueil)</span><input type="text" style="max-width:150px" value="' + esc(pf.name || '') + '" placeholder="facultatif" data-c="pname"></div>' +
+      '<button class="cell tap" data-a="rem-open"><span>🔔</span><div class="grow"><div class="t">Rappels natifs, préréglages, widgets</div><div class="s">Scriptable (gratuit, sans Mac) ou calendrier .ics</div></div><span class="chev">›</span></button></div>';
     h += '<div class="sec-title"><b>⏰ Rythme & hydratation</b></div><div class="group">' +
       '<div class="cell"><span class="grow">Réveil cible</span><input type="time" style="max-width:120px" value="' + esc(sc.targetWake) + '" data-c="targetwake"></div>' +
       '<div class="cell"><span class="grow">Sommeil visé</span><select style="max-width:120px" data-c="sleeph">' + [7, 7.5, 8, 8.5, 9].map(v => '<option value="' + v + '" ' + (sc.sleepH == v ? 'selected' : '') + '>' + fmtN(v, 1) + ' h</option>').join('') + '</select></div>' +
@@ -1298,6 +1405,221 @@
   }
 
   /* =====================================================================
+   * RAPPELS & WIDGETS (V3.3)
+   * Préréglages 1 toucher, personnalisation complète, export vers Scriptable
+   * (widget + notifications natives) et fichier .ics en secours.
+   * ===================================================================== */
+  const REM_PRESETS = {
+    type: { label: 'Journée type 7h30', icon: '☀️', wake: '07:30', dt: 'repos', desc: 'Repas, eau hors repas, caféine 14h, coucher' },
+    muscu: { label: 'Jour de muscu', icon: '🏋️', wake: '07:30', dt: 'muscu', desc: '+ collation pré-séance et séance' },
+    marche: { label: 'Jour de grosse marche', icon: '🚶', wake: '07:30', dt: 'marche', desc: '+ départ marche, gourde pleine' },
+    decale: { label: 'Réveil décalé', icon: '😴', wake: '09:30', dt: 'repos', desc: 'Tout se recale sur un lever à 9h30' }
+  };
+  const REM_KEYS = ['type', 'muscu', 'marche', 'decale'];
+  const WD_SHORT = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+  const MEAL_BODY = { pdj: 'Ouvre Ma sèche : ta portion est prête dans l\'onglet Repas.', dej: 'La boîte d\'hier soir : réchauffe-la jusqu\'à ce que ce soit brûlant.', col: 'Petite collation protéinée.', din: 'C\'est l\'heure de cuisiner (dîner + boîte de demain).' };
+  /* Réveil prévu d'un jour : celui du préréglage de rappels de ce jour (sinon le réveil cible) */
+  function plannedWake(date, fallback) {
+    if (!state.rem || !state.rem.presets || !state.rem.week) return fallback;
+    const k = state.rem.week[parseDate(date).getDay()]; const P = k && state.rem.presets[k];
+    return P && parseHM(P.wake) != null ? parseHM(P.wake) : fallback;
+  }
+  function remLabel(k) { const r = remState(); return k === 'type' ? 'Journée type ' + hm(parseHM(r.presets.type.wake) || 450) : REM_PRESETS[k].label; }
+  function remGenerate(key) {
+    const P = REM_PRESETS[key]; const wakeStr = key === 'decale' ? P.wake : (state.sched.targetWake || P.wake); const wake = parseHM(wakeStr);
+    const sch = buildSchedule({ wake, targetWake: (parseHM(state.sched.targetWake) || 450), sleepH: state.sched.sleepH, sportMode: 'soir', isMuscu: P.dt === 'muscu', isMarche: P.dt === 'marche', waterGoal: state.sched.waterGoal, vacuum: state.sched.vacuum });
+    const base = buildSchedule({ wake, targetWake: (parseHM(state.sched.targetWake) || 450), sleepH: state.sched.sleepH, sportMode: 'soir', isMuscu: false, isMarche: false, waterGoal: state.sched.waterGoal });
+    const out = [];
+    sch.items.forEach(it => {
+      const off = it.t - wake;
+      if (it.kind === 'water' && !/séance/.test(it.sub || '')) { const bm = base.waterMarks[it.wi]; if (bm) it = Object.assign({}, it, { ml: bm.ml }); }
+      if (it.kind === 'wake') out.push({ id: 'wake', on: true, mode: 'rel', off, at: hm(it.t), title: '☀️ Réveil', body: 'Un grand verre d\'eau, puis 10 min de lumière du jour.' });
+      else if (it.kind === 'vacuum') out.push({ id: 'vacuum', on: true, mode: 'rel', off, at: hm(it.t), title: '🫁 Stomach vacuum', body: '4 à 5 × 15–20 s, à jeun.' });
+      else if (it.kind === 'meal') out.push({ id: it.slot, on: true, mode: 'rel', off, at: hm(it.t), title: it.icon + ' ' + it.title, body: it.sub || MEAL_BODY[it.slot] || '' });
+      else if (it.kind === 'sport') out.push({ id: 'sport', on: true, mode: 'rel', off: off - 10, at: hm(it.t - 10), title: '🏋️ Séance dans 10 min', body: 'Tenue, gourde, haltères. Échauffement d\'abord.' });
+      else if (it.kind === 'walk') out.push({ id: 'walk', on: true, mode: 'rel', off: off - 15, at: hm(it.t - 15), title: '🚶 Grosse marche dans 15 min', body: 'Gourde pleine, chaussures, 6–7 km/h.' });
+      else if (it.kind === 'water') out.push({ id: 'water' + it.wi, on: true, mode: 'rel', off, at: hm(it.t), title: '💧 Eau : ' + it.ml + ' ml', body: it.sub + ' — en dehors des repas.' });
+      else if (it.kind === 'reminder' && /caf/i.test(it.title)) out.push({ id: 'cafe', on: true, mode: 'abs', off, at: '14h00', title: '☕ Stop caféine', body: 'Plus de café, thé noir ni cola après 14h (sommeil).' });
+      else if (it.kind === 'reminder') out.push({ id: 'ecrans', on: true, mode: 'rel', off, at: hm(it.t), title: '📵 Réduis les écrans', body: it.sub || '' });
+      else if (it.kind === 'bed') out.push({ id: 'bed', on: true, mode: 'rel', off, at: hm(it.t), title: '🌙 Au lit', body: '8 h de sommeil avant le réveil.' });
+    });
+    return { wake: wakeStr, items: out };
+  }
+  function remDefaultWeek() {
+    const m = {};
+    [0, 1, 2, 3, 4, 5, 6].forEach(i => { const t = state.week.dayTypes[WEEKDAY_KEYS[i]] || 'repos'; m[i] = t === 'muscu' ? 'muscu' : t === 'marche' ? 'marche' : 'type'; });
+    return m;
+  }
+  function remState() {
+    const r = state.rem = state.rem || {};
+    r.presets = r.presets || {};
+    REM_KEYS.forEach(k => { if (!r.presets[k] || !Array.isArray(r.presets[k].items)) r.presets[k] = remGenerate(k); });
+    if (!r.week) r.week = remDefaultWeek();
+    if (!r.edit || !REM_PRESETS[r.edit]) r.edit = 'type';
+    return r;
+  }
+  function remTime(preset, it) {
+    if (it.mode === 'abs') return parseHM(it.at) != null ? parseHM(it.at) : 0;
+    return (((parseHM(preset.wake) || 450) + (+it.off || 0)) % 1440 + 1440) % 1440;
+  }
+  /* Rappels actifs d'un jour de la semaine (0 = dimanche) */
+  function remindersFor(wd) {
+    const r = remState(); const key = r.week[wd] || 'type'; const P = r.presets[key];
+    return P.items.filter(it => it.on).map(it => ({ id: it.id, t: remTime(P, it), title: it.title, body: it.body, preset: key })).sort((a, b) => a.t - b.t);
+  }
+  function remindersToday(date) { return remindersFor(parseDate(date).getDay()); }
+  /* Regroupe : identique les 7 jours → 1 rappel quotidien ; sinon → hebdomadaire par jour (limite iOS : 64) */
+  function remNotifList() {
+    const per = [0, 1, 2, 3, 4, 5, 6].map(d => remindersFor(d));
+    const keyOf = x => x.t + '|' + x.title + '|' + x.body;
+    const out = []; const daily = new Set();
+    per[0].forEach(x => { const k = keyOf(x); if (per.every(list => list.some(y => keyOf(y) === k))) { daily.add(k); out.push({ id: 'd-' + x.id + '-' + x.t, h: Math.floor(x.t / 60), m: x.t % 60, wd: 0, title: x.title, body: x.body }); } });
+    per.forEach((list, d) => list.forEach(x => { if (!daily.has(keyOf(x))) out.push({ id: 'w' + (d + 1) + '-' + x.id + '-' + x.t, h: Math.floor(x.t / 60), m: x.t % 60, wd: d + 1, title: x.title, body: x.body, water: /^💧/.test(x.title) }); }));
+    let dropped = 0;
+    const r = remState(); const freq = {}; [0, 1, 2, 3, 4, 5, 6].forEach(d => { freq[r.week[d]] = (freq[r.week[d]] || 0) + 1; });
+    const rarity = o => freq[r.week[o.wd - 1]] || 0;
+    while (out.length > 60) {
+      let best = -1;
+      out.forEach((o, i) => { if (o.water && o.wd > 0 && (best < 0 || rarity(o) < rarity(out[best]) || (rarity(o) === rarity(out[best]) && i > best))) best = i; });
+      if (best < 0) break; out.splice(best, 1); dropped++;
+    }
+    if (out.length > 60) { dropped += out.length - 60; out.length = 60; }
+    out.forEach(o => { delete o.water; });
+    return { list: out, dropped, daily: out.filter(o => !o.wd).length };
+  }
+  /* Données pour le widget : 7 jours à partir d'aujourd'hui */
+  function widgetPayload() {
+    const r = remState(); const days = [];
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(todayISO(), i); const wd = parseDate(date).getDay();
+      const type = dayTypeFor(date); const tg = dayTargets(state, type);
+      const P = r.presets[r.week[wd] || 'type'];
+      let wake = parseHM(P.wake) || 450;
+      if (i === 0 && parseHM(dayRec(date).wake) != null) wake = parseHM(dayRec(date).wake);
+      const rec = state.days[date];
+      const sch = buildSchedule({ wake, targetWake: (parseHM(state.sched.targetWake) || 450), sleepH: state.sched.sleepH, sportMode: (rec && rec.sportMode) || 'soir', isMuscu: type === 'muscu', isMarche: type === 'marche' || type === 'marche2', waterGoal: state.sched.waterGoal, vacuum: false });
+      const pd = planDayFor(date);
+      const meals = sch.items.filter(it => it.kind === 'meal').map(it => { const m = pd && pd.meals.find(x => x.slot === it.slot); return { s: it.slot, t: it.t, l: SLOT_NAMES[it.slot], n: m ? m.tpl.n : (isWeekendSouple(date) ? 'Week-end souple' : it.title), k: m ? r0(m.mac.kcal) : 0 }; });
+      const sp = sch.items.find(it => it.kind === 'sport' || it.kind === 'walk');
+      days.push({ d: date, type, icon: TYPE_ICON[type], label: TYPE_NAME[type], kcal: tg.kcal, p: r0(tg.p), c: r0(tg.c), f: r0(tg.f), water: state.sched.waterGoal, meals, sport: sp ? { t: sp.t, icon: sp.icon, title: sp.kind === 'sport' ? 'Muscu' : 'Marche' } : null });
+    }
+    const date = todayISO(); const e = eatenMacros(date); const rec = dayRec(date);
+    return { v: 1, app: 'Ma sèche', gen: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), days, snap: { d: date, kcal: r0(e.kcal), p: r0(e.p), c: r0(e.c), f: r0(e.f), water: r0(rec.water), eaten: Object.keys(rec.eaten).filter(k => rec.eaten[k]) } };
+  }
+  function b64url(str) { const bytes = new TextEncoder().encode(str); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  const SCRIPT_NAME = 'Ma seche';
+  function scriptableURL(withNotif) {
+    const data = widgetPayload();
+    if (withNotif) data.notif = remNotifList().list;
+    return 'scriptable:///run/' + encodeURIComponent(SCRIPT_NAME) + '?' + (withNotif ? '' : 'notif=0&') + 'd=' + b64url(JSON.stringify(data));
+  }
+  /* Fichier .ics (calendrier) : alarmes récurrentes, en secours */
+  function icsText() {
+    const { list } = remNotifList();
+    const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    const escI = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    const fold = l => { const out = []; let s = l; while (s.length > 70) { out.push(s.slice(0, 70)); s = ' ' + s.slice(70); } out.push(s); return out.join('\r\n'); };
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ma seche//Rappels V3.3//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Ma sèche'];
+    list.forEach(o => {
+      let d = parseDate(todayISO());
+      if (o.wd) { while (d.getDay() !== o.wd - 1) d.setDate(d.getDate() + 1); }
+      const ds = fmtISO(d).replace(/-/g, '') + 'T' + String(o.h).padStart(2, '0') + String(o.m).padStart(2, '0') + '00';
+      const end = new Date(d); end.setHours(o.h, o.m + 5, 0, 0);
+      const de = fmtISO(end).replace(/-/g, '') + 'T' + String(end.getHours()).padStart(2, '0') + String(end.getMinutes()).padStart(2, '0') + '00';
+      L.push('BEGIN:VEVENT', 'UID:' + o.id + '@ma-seche', 'DTSTAMP:' + stamp, 'DTSTART:' + ds, 'DTEND:' + de, 'RRULE:FREQ=' + (o.wd ? 'WEEKLY;BYDAY=' + BY[o.wd - 1] : 'DAILY'), fold('SUMMARY:' + escI(o.title)), fold('DESCRIPTION:' + escI(o.body)), 'TRANSP:TRANSPARENT',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', fold('DESCRIPTION:' + escI(o.title)), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+    });
+    L.push('END:VCALENDAR');
+    return L.join('\r\n') + '\r\n';
+  }
+  async function shareIcs() {
+    const txt = icsText(); const name = 'ma-seche-rappels.ics';
+    const file = new File([txt], name, { type: 'text/calendar' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Rappels Ma sèche' }); state.rem.lastIcs = new Date().toISOString(); save(); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(txt); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    state.rem.lastIcs = new Date().toISOString(); save();
+  }
+  let SCRIPT_TXT = null;
+  function preloadScript() { if (SCRIPT_TXT) return; fetch('scriptable/ma-seche-widget.js').then(r => r.ok ? r.text() : null).then(t => { if (t) { SCRIPT_TXT = t; const ta = $('#script-ta'); if (ta) ta.value = t; } }).catch(() => {}); }
+  function copyScript() {
+    if (!SCRIPT_TXT) { toast('Script en cours de chargement… réessaie dans 1 s.'); preloadScript(); return; }
+    const ta = $('#script-ta');
+    const done = () => toast('Script copié ✓ Colle-le dans Scriptable.');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SCRIPT_TXT).then(done).catch(() => { if (ta) { ta.focus(); ta.select(); document.execCommand('copy'); done(); } });
+    else if (ta) { ta.focus(); ta.select(); document.execCommand('copy'); done(); }
+  }
+  function widgetPreviewHTML() {
+    const p = widgetPayload(); const d = p.days[0]; const now = nowMin();
+    const nx = d.meals.find(m => m.t > now && p.snap.eaten.indexOf(m.s) < 0) || (p.days[1] && p.days[1].meals[0]);
+    const cd = nx ? (nx === d.meals.find(m => m === nx) ? untilTxt((nx.t - now) * 60000) : 'demain') : '';
+    const pct = d.kcal ? Math.min(100, p.snap.kcal / d.kcal * 100) : 0;
+    return '<div class="wprev">' +
+      '<div class="wg"><div class="row" style="gap:4px"><span class="k grow">Ma sèche</span><span>' + d.icon + '</span></div><div class="muted2" style="margin-top:4px">Prochain · ' + (nx ? hm(nx.t) : '—') + '</div><div class="nm">' + esc(nx ? nx.n : 'Repas cochés ✓') + '</div><div class="big" style="color:#ff7a2e;font-size:18px">' + esc(cd) + '</div><div style="margin-top:auto"><b>' + p.snap.kcal + ' / ' + d.kcal + ' kcal</b><div class="bar" style="margin-top:4px"><i style="width:' + pct + '%"></i></div></div></div>' +
+      '<div class="wg m"><div class="tk"><span style="font-size:10px;font-weight:800">PROCHAIN · ' + (nx ? hm(nx.t) : '—') + '</span><div class="nm">' + esc(nx ? nx.n : 'Repas cochés') + '</div><div class="big" style="margin-top:auto;font-size:18px">' + esc(cd) + '</div><span style="font-size:10px">' + esc(nx ? nx.l + (nx.k ? ' · ' + nx.k + ' kcal' : '') : '') + '</span></div>' +
+      '<div class="col"><span class="k">' + d.icon + ' ' + esc(d.label) + '</span><b style="font-size:15px">' + p.snap.kcal + ' / ' + d.kcal + ' kcal</b><div class="bar"><i style="width:' + pct + '%"></i></div><span class="muted2">P ' + p.snap.p + '/' + d.p + ' · G ' + d.c + ' · L ' + d.f + '</span><span>💧 ' + fmtN(p.snap.water / 1000, 1) + ' / ' + fmtN(d.water / 1000, 1) + ' L</span><div class="bar"><i style="width:' + Math.min(100, p.snap.water / d.water * 100) + '%;background:#3fa7d6"></i></div><b>' + (d.sport ? d.sport.icon + ' ' + d.sport.title + ' ' + hm(d.sport.t) : '😴 Pas de séance') + '</b></div></div>' +
+      '<div class="wg lock"><b>🍽 ' + esc(nx ? nx.l + ' · ' + hm(nx.t) : 'Journée bouclée') + '</b><span>' + esc(cd) + '</span><span class="muted2" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nx ? nx.n : '') + '</span></div></div>';
+  }
+  function openRem() {
+    preloadScript();
+    const r = remState(); const key = r.edit; const P = r.presets[key]; const today = parseDate(todayISO()).getDay();
+    const nl = remNotifList();
+    let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>🔔 Rappels & widgets</h2>' +
+      '<div class="small muted">Préréglages en 1 toucher, tout est modifiable. Les rappels sonnent app fermée via Scriptable (ou ton calendrier).</div>';
+    h += '<div class="sec-title"><b>Préréglages</b><span>1 toucher</span></div><div class="presets">' + REM_KEYS.map(k => { const p = REM_PRESETS[k]; const days = [0, 1, 2, 3, 4, 5, 6].filter(d => r.week[d] === k).map(d => WD_SHORT[d]).join(' '); return '<button class="preset ' + (key === k ? 'on' : '') + '" data-a="rem-preset" data-k="' + k + '"><span class="pi">' + p.icon + '</span><b>' + esc(remLabel(k)) + '</b><span>' + esc(p.desc) + '</span><span>' + (days ? '📅 ' + days : 'non utilisé') + '</span></button>'; }).join('') + '</div>';
+    h += '<div class="sec-title"><b>Ma semaine</b><button class="link-btn" data-a="rem-auto">Auto (planning sport)</button></div><div class="wd-pick">' + [1, 2, 3, 4, 5, 6, 0].map(d => '<button class="' + (r.week[d] === key ? 'on' : '') + '" data-a="rem-day" data-d="' + d + '" title="' + esc(REM_PRESETS[r.week[d]].label) + '">' + WD_SHORT[d] + '<br>' + REM_PRESETS[r.week[d]].icon + '</button>').join('') + '</div><div class="xs muted mt">Touche un jour pour lui appliquer « ' + esc(remLabel(key)) + ' ». Aujourd\'hui : ' + WD_SHORT[today] + '.</div>';
+    h += '<div class="sec-title"><b>' + REM_PRESETS[key].icon + ' ' + esc(remLabel(key)) + '</b><button class="link-btn" data-a="rem-reset">Réinitialiser</button></div>' +
+      '<div class="group"><div class="cell"><span class="grow">Réveil de ce préréglage</span><input type="time" style="max-width:120px" value="' + esc(P.wake) + '" data-c="rem-wake"></div><div class="cell"><span class="grow small muted">Les rappels « réveil + … » se décalent avec lui. Le stop caféine reste à 14h (heure fixe).</span></div></div>';
+    h += '<div class="group mt">' + P.items.map((it, i) => '<div class="rem-row ' + (it.on ? '' : 'off') + '"><label class="toggle"><input type="checkbox" ' + (it.on ? 'checked' : '') + ' data-c="rem-on" data-i="' + i + '"><span></span></label><button class="rt" style="text-align:left" data-a="rem-edit" data-i="' + i + '"><b>' + esc(it.title) + '</b><span>' + (it.mode === 'abs' ? 'heure fixe' : 'réveil + ' + offTxt(it.off)) + ' · ' + esc(it.body).slice(0, 60) + '</span></button><span class="tm">' + hm(remTime(P, it)) + '</span></div>').join('') + '</div>' +
+      '<div class="xs muted mt">Activer / couper un rappel s\'applique à tous les préréglages qui l\'ont.</div><button class="btn gray block" data-a="rem-add">＋ Ajouter un rappel</button>';
+    h += '<div class="sec-title"><b>📲 Sur l\'iPhone</b><span>' + nl.list.length + ' rappels · ' + nl.daily + ' quotidiens</span></div>' +
+      (nl.dropped ? '<div class="alert-or"><span>⚠️</span><div><b>Limite iOS : 64 rappels programmés</b>' + nl.dropped + ' rappels d\'eau retirés (d\'abord sur les jours au préréglage le plus rare). Un jour en « Réveil décalé » double presque le nombre de rappels : garde-le pour un seul jour, ou désactive quelques rappels d\'eau.</div></div>' : '') +
+      '<button class="btn orange block" data-a="rem-send">Envoyer vers l\'iPhone (Scriptable) ↗</button>' +
+      '<div class="xs muted mt">' + (r.lastSync ? 'Dernier envoi : ' + esc(new Date(r.lastSync).toLocaleString('fr-BE', { dateStyle: 'short', timeStyle: 'short' })) + '. ' : '') + 'À refaire après chaque changement de rappels ou nouvelle semaine.</div>' +
+      '<button class="btn gray block" data-a="ics">📅 Exporter en calendrier (.ics) — secours</button>';
+    h += '<div class="sec-title"><b>Aperçu des widgets</b><span>petit · moyen · verrouillé</span></div>' + widgetPreviewHTML();
+    h += '<details class="more card"><summary>Installer en 2 minutes (une seule fois)</summary><ol class="guide-steps">' +
+      '<li>App Store : installe <b>Scriptable</b> (gratuit, sans compte, pas besoin de Mac).</li>' +
+      '<li>Touche <b>Copier le script</b> ci-dessous.</li>' +
+      '<li>Ouvre Scriptable → <b>＋</b> en haut à droite → colle (appui long → Coller). Touche le titre « Untitled Script » et renomme-le exactement <b>Ma seche</b> (sans accent) → <b>Terminé</b>.</li>' +
+      '<li>Reviens ici → <b>Envoyer vers l\'iPhone</b>. Scriptable s\'ouvre : autorise les notifications. Message « ✓ N rappels programmés ».</li>' +
+      '<li>Widget : appui long sur l\'écran d\'accueil → <b>Modifier</b> → <b>Ajouter un widget</b> → Scriptable → petit ou moyen → Ajouter. Touche le widget → Script : <b>Ma seche</b>. Écran verrouillé : appui long → Personnaliser → widgets → Scriptable.</li>' +
+      '<li>Ensuite : le compte à rebours avance tout seul. Pour mettre à jour eau / calories sur le widget : bouton <b>↻ Widget</b> sur l\'accueil (1 toucher, ne reprogramme pas les rappels).</li></ol>' +
+      '<button class="btn block" data-a="copy-script">Copier le script</button><textarea id="script-ta" class="codebox mt" readonly rows="6" style="width:100%">' + esc(SCRIPT_TXT || 'Chargement…') + '</textarea>' +
+      '<div class="xs muted mt">Les données vont dans iCloud Drive › Scriptable › ma-seche.json (ou sur l\'iPhone si iCloud est coupé). Rien n\'est envoyé ailleurs.</div></details>';
+    h += '<details class="more card"><summary>Secours sans Scriptable : calendrier (.ics)</summary><ol class="guide-steps">' +
+      '<li>Touche <b>Exporter en calendrier</b> → Enregistrer dans Fichiers (ou ouvre-le directement).</li>' +
+      '<li>Ouvre le fichier : iOS propose « Ajouter tout » → choisis un calendrier dédié (ex. crée d\'abord un calendrier « Ma sèche » dans l\'app Calendrier).</li>' +
+      '<li>Chaque rappel est un événement répété avec une alarme à l\'heure pile.</li>' +
+      '<li>Pour modifier : supprime le calendrier « Ma sèche » puis réimporte, sinon les événements se doublent.</li></ol></details>';
+    openSheet(h, 'rem');
+  }
+  NAMED_SHEETS.rem = openRem;
+  function offTxt(off) { off = +off || 0; const s = off < 0 ? '−' : ''; off = Math.abs(off); return s + Math.floor(off / 60) + ' h ' + String(off % 60).padStart(2, '0'); }
+  function openRemEdit(i, keep) {
+    const r = remState(); const P = r.presets[r.edit]; const it = i === -1 ? { id: 'perso' + Date.now().toString(36), on: true, mode: 'abs', off: 0, at: '10h00', title: '⏰ Mon rappel', body: '' } : P.items[i];
+    if (!keep || !state.ui._remEdit) state.ui._remEdit = { i, it: Object.assign({}, it) };
+    const e = state.ui._remEdit.it;
+    openSheet('<h2>' + (i === -1 ? 'Nouveau rappel' : 'Modifier le rappel') + '</h2>' +
+      '<label class="f"><span>Titre (notification)</span><input type="text" id="re-title" value="' + esc(e.title) + '"></label>' +
+      '<label class="f"><span>Texte</span><input type="text" id="re-body" value="' + esc(e.body) + '"></label>' +
+      '<div class="seg mt"><button class="' + (e.mode === 'rel' ? 'on' : '') + '" data-a="re-mode" data-m="rel">Décalage après le réveil</button><button class="' + (e.mode === 'abs' ? 'on' : '') + '" data-a="re-mode" data-m="abs">Heure fixe</button></div>' +
+      (e.mode === 'rel' ? '<div class="grid2 mt"><label class="f"><span>Heures</span><input type="number" inputmode="numeric" id="re-oh" value="' + Math.floor(Math.abs(e.off) / 60) * (e.off < 0 ? -1 : 1) + '"></label><label class="f"><span>Minutes</span><input type="number" inputmode="numeric" id="re-om" value="' + (Math.abs(e.off) % 60) + '"></label></div><div class="xs muted">Réveil ' + esc(P.wake) + ' + décalage. Négatif = avant le réveil.</div>'
+        : '<label class="f mt"><span>Heure</span><input type="time" id="re-at" value="' + esc(hm(parseHM(e.at) || 600).replace('h', ':')) + '"></label>') +
+      '<label class="row mt small"><span class="toggle"><input type="checkbox" id="re-all" ' + (s0all() ? 'checked' : '') + '><span></span></span><span class="grow">Appliquer aussi aux autres préréglages qui ont ce rappel (recommandé : moins de notifications à programmer)</span></label>' +
+      '<button class="btn block mt" data-a="re-save">Enregistrer</button>' + (i >= 0 && /^perso/.test(e.id) ? '<button class="btn red block" data-a="re-del">Supprimer</button>' : '') + '<button class="btn gray block" data-a="rem-open">Annuler</button>');
+  }
+  function s0all() { const s = state.ui._remEdit; return !s || s.all !== false; }
+  function readRemEdit() {
+    const s = state.ui._remEdit; if (!s) return null; const e = s.it;
+    const ra = $('#re-all'); if (ra) s.all = ra.checked;
+    const t = $('#re-title'), b = $('#re-body'); if (t) e.title = t.value.trim() || e.title; if (b) e.body = b.value.trim();
+    if (e.mode === 'rel' && $('#re-oh')) { const hh = parseInt($('#re-oh').value, 10) || 0; const mm = Math.abs(parseInt($('#re-om').value, 10) || 0); e.off = hh * 60 + (hh < 0 ? -mm : mm); }
+    if (e.mode === 'abs' && $('#re-at') && $('#re-at').value) e.at = $('#re-at').value.replace(':', 'h');
+    return s;
+  }
+
+  /* =====================================================================
    * ACTIONS
    * ===================================================================== */
   const today = () => todayISO();
@@ -1319,6 +1641,42 @@
     toast(m === 'maintien' ? 'Pause maintien : 2 050 kcal/jour' : m === 'reverse' ? 'Sortie de sèche : +100 kcal par semaine' : 'Retour à la sèche');
   }
   const A = {
+    /* V3.3 : accueil, rappels & widgets */
+    gosearch: () => { state.ui.tab = 'courses'; state.ui.coursesView = 'catalogue'; save(); render(); window.scrollTo(0, 0); const i = $('#cat-search'); if (i) i.focus(); },
+    goday: el => { const i = +el.dataset.i; if (i < DAY_KEYS.length) { state.ui.day = DAY_KEYS[i]; state.ui.tab = 'repas'; save(); render(); window.scrollTo(0, 0); } else toast('Samedi : week-end souple · grosse marche 🚶'); },
+    tlf: el => { state.ui.tlf = el.dataset.f; save(); render(); },
+    'rem-open': () => { state.ui._remEdit = null; openRem(); },
+    'rem-preset': el => {
+      const r = remState(); const k = el.dataset.k; r.edit = k;
+      const dt = state.week.dayTypes; let days;
+      if (k === 'muscu') days = [0, 1, 2, 3, 4, 5, 6].filter(d => dt[WEEKDAY_KEYS[d]] === 'muscu');
+      else if (k === 'marche') days = [0, 1, 2, 3, 4, 5, 6].filter(d => dt[WEEKDAY_KEYS[d]] === 'marche');
+      else if (k === 'decale') days = [parseDate(todayISO()).getDay()];
+      else days = [0, 1, 2, 3, 4, 5, 6].filter(d => ['muscu', 'marche'].indexOf(dt[WEEKDAY_KEYS[d]]) < 0 && r.week[d] !== 'decale');
+      days.forEach(d => { r.week[d] = k; });
+      save(); render(); openRem();
+      toast(remLabel(k) + (days.length ? ' → ' + days.map(d => WD_SHORT[d]).join(', ') : '') + ' ✓');
+    },
+    'rem-day': el => { const r = remState(); const d = +el.dataset.d; r.week[d] = r.week[d] === r.edit && r.edit !== 'type' ? 'type' : r.edit; save(); render(); openRem(); },
+    'rem-auto': () => { const r = remState(); r.week = remDefaultWeek(); save(); render(); openRem(); toast('Jours calés sur ton planning sport ✓'); },
+    'rem-reset': () => { const r = remState(); r.presets[r.edit] = remGenerate(r.edit); save(); render(); openRem(); toast('Préréglage réinitialisé'); },
+    'rem-edit': el => openRemEdit(+el.dataset.i),
+    'rem-add': () => openRemEdit(-1),
+    're-mode': el => {
+      const s = readRemEdit(); const r = remState(); const P = r.presets[r.edit]; const e = s.it; const m = el.dataset.m; if (e.mode === m) return;
+      const t = remTime(P, e);
+      if (m === 'abs') e.at = hm(t); else e.off = t - (parseHM(P.wake) || 450);
+      e.mode = m; openRemEdit(s.i, true);
+    },
+    're-save': () => {
+      const s = readRemEdit(); const r = remState(); const P = r.presets[r.edit]; if (s.i === -1) P.items.push(s.it); else P.items[s.i] = s.it;
+      if (s.all !== false) REM_KEYS.forEach(k => { if (k === r.edit) return; const L = r.presets[k].items; const j = L.findIndex(x => x.id === s.it.id); const copy = Object.assign({}, s.it); if (j >= 0) L[j] = copy; else if (s.i === -1) L.push(copy); });
+      state.ui._remEdit = null; save(); render(); openRem(); toast('Rappel enregistré ✓ Pense à « Envoyer vers l\'iPhone ».'); },
+    're-del': () => { const s = state.ui._remEdit; const r = remState(); const id = r.presets[r.edit].items[s.i].id; REM_KEYS.forEach(k => { r.presets[k].items = r.presets[k].items.filter(x => x.id !== id); }); state.ui._remEdit = null; save(); render(); openRem(); },
+    'rem-send': () => { const r = remState(); r.lastSync = new Date().toISOString(); save(); location.href = scriptableURL(true); },
+    'widget-sync': () => { location.href = scriptableURL(false); toast('Ouverture de Scriptable… (installe-le via 🔔 si besoin)'); },
+    ics: () => shareIcs(),
+    'copy-script': () => copyScript(),
     tab: el => { state.ui.tab = el.dataset.t; save(); render(); window.scrollTo(0, 0); },
     seenversion: () => { state.ui.seenVersion = APP_VERSION; state.flags.weekOptimized = false; save(); render(); },
     day: el => { state.ui.day = el.dataset.k; save(); render(); },
@@ -1516,9 +1874,13 @@
       if (k === 'protG') v = Math.min(130, Math.max(125, v));
       if (k === 'fatG') v = Math.min(50, Math.max(45, v));
       state.profile[k] = v; save(); render();
-    } else if (c === 'autocheap') { state.profile.autoCheapest = el.checked; save(); render(); }
+    } else if (c === 'rem-on') { const r = remState(); const id = r.presets[r.edit].items[+el.dataset.i].id; REM_KEYS.forEach(k => r.presets[k].items.forEach(it => { if (it.id === id) it.on = el.checked; })); save(); render(); }
+    else if (c === 'rem-wake') { if (el.value) { const r = remState(); r.presets[r.edit].wake = el.value; save(); render(); } }
+    else if (c === 'showexcl') { state.ui.showExcl = el.checked; save(); render(); }
+    else if (c === 'pname') { state.profile.name = el.value.trim().slice(0, 20); save(); render(); }
+    else if (c === 'autocheap') { state.profile.autoCheapest = el.checked; save(); render(); }
     else if (c === 'wake') { if (el.value) { dayRec(today()).wake = el.value; save(); render(); } }
-    else if (c === 'targetwake') { if (el.value) { state.sched.targetWake = el.value; save(); render(); } }
+    else if (c === 'targetwake') { if (el.value) { const old = state.sched.targetWake; state.sched.targetWake = el.value; if (state.rem && state.rem.presets) ['type', 'muscu', 'marche'].forEach(k => { const P = state.rem.presets[k]; if (P && P.wake === old) P.wake = el.value; }); save(); render(); } }
     else if (c === 'sleeph') { state.sched.sleepH = parseFloat(el.value); save(); render(); }
     else if (c === 'watergoal') { state.sched.waterGoal = +el.value; save(); render(); }
     else if (c === 'vacuum') { state.sched.vacuum = el.checked; save(); render(); }
@@ -1546,6 +1908,7 @@
     const now = Date.now();
     document.querySelectorAll('[data-end]').forEach(el => { const left = (+el.dataset.end - now) / 1000; el.textContent = left > 0 ? mmss(left) : (el.dataset.kind === 'timer' ? 'Terminé !' : '0:00'); });
     document.querySelectorAll('[data-progress-end]').forEach(el => { const left = (+el.dataset.progressEnd - now) / 1000; const tot = +el.dataset.total || 1; el.style.width = Math.max(0, Math.min(100, 100 - left / tot * 100)) + '%'; });
+    document.querySelectorAll('[data-until]').forEach(el => { el.textContent = untilTxt(+el.dataset.until - now); });
     document.querySelectorAll('[data-since]').forEach(el => { el.textContent = mmss((now - +el.dataset.since) / 1000) + ' écoulées'; });
     document.querySelectorAll('[data-since-s]').forEach(el => { el.textContent = Math.floor((now - +el.dataset.sinceS) / 1000) + ' s'; });
     const s = state.sport.active;
@@ -1577,5 +1940,5 @@
       reg.addEventListener('updatefound', () => { const nw = reg.installing; if (!nw) return; nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Nouvelle version téléchargée : ferme et rouvre l\'app pour l\'activer.'); }); });
     }).catch(() => {});
   }
-  window.__app = { get state() { return state; }, render };
+  window.__app = { get state() { return state; }, render, remNotifList, scriptableURL, icsText, widgetPayload };
 })();

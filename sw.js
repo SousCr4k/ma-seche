@@ -1,10 +1,10 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v3.2.0';
+const VERSION = 'ma-seche-v3.3.0';
 const IMG_CACHE = 'ma-seche-img';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/app.js',
-  './assets/keepawake.mp4',
+  './assets/keepawake.mp4', './scriptable/ma-seche-widget.js',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
 self.addEventListener('install', e => {
