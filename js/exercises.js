@@ -114,13 +114,13 @@ function anatomySVG(primary, secondary) {
 /* ---------- Personnage au trait (vue de profil) ---------- */
 const FIG_INK = '#2b2b2e';
 function V(a, b) { return [b[0] - a[0], b[1] - a[1]]; }
-function L(v) { return Math.hypot(v[0], v[1]) || 1; }
-function U(v) { const l = L(v); return [v[0] / l, v[1] / l]; }
+function vLen(v) { return Math.hypot(v[0], v[1]) || 1; }
+function U(v) { const l = vLen(v); return [v[0] / l, v[1] / l]; }
 function P(a, v, k) { return [a[0] + v[0] * k, a[1] + v[1] * k]; }
 function f2(p) { return (Math.round(p[0] * 10) / 10) + ',' + (Math.round(p[1] * 10) / 10); }
 /* Membre effilé de a vers b : largeurs wa/wb, renflement « bul » côté normal (sgn) au point t */
 function limb(a, b, wa, wb, bul, sgn, t) {
-  const u = U(V(a, b)), n = [-u[1], u[0]]; const len = L(V(a, b));
+  const u = U(V(a, b)), n = [-u[1], u[0]]; const len = vLen(V(a, b));
   t = t == null ? 0.4 : t; bul = bul || 0; sgn = sgn || 1;
   const m = P(a, u, len * t);
   const wm = wa + (wb - wa) * t;
@@ -173,7 +173,7 @@ function head(j, fr) {
   return s;
 }
 function torso(j, fr, belly) {
-  const u = U(V(j.sh, j.hip)), len = L(V(j.sh, j.hip)), n = [-u[1] * fr, u[0] * fr]; // n = avant du buste
+  const u = U(V(j.sh, j.hip)), len = vLen(V(j.sh, j.hip)), n = [-u[1] * fr, u[0] * fr]; // n = avant du buste
   const at = (t, k) => P(P(j.sh, u, len * t), n, k);
   const waistF = 5.8 + (belly || 0) * 0.45;
   const d = 'M' + f2(at(-0.06, -1)) + ' Q' + f2(at(0.02, 6.8)) + ' ' + f2(at(0.2, 8.4)) +

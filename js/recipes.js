@@ -1,5 +1,5 @@
 /* Recettes — version « grand débutant » (V3.3 : sans lactose (ou presque), zéro amande, zéro champignon).
- * Chaque dîner est cuisiné en DOUBLE : la 2e portion = déjeuner du lendemain (boîte au frigo).
+ * Chaque souper est cuisiné en DOUBLE : la 2e portion = dîner du lendemain (boîte au frigo).
  * Rôles des ingrédients :
  *  P = source de protéines (quantité ajustée automatiquement)
  *  C = féculent (quantité ajustée automatiquement)
@@ -479,7 +479,7 @@ const DINNERS = [
   }
 ];
 
-/* Petit-déjeuner : bol flocons d'avoine + protéines + fruit */
+/* Déjeuner : bol flocons d'avoine + protéines + fruit */
 const BREAKFASTS = [
   {
     id: 'porridge', n: 'Porridge avoine, fromage blanc sans lactose, banane & beurre de cacahuète', time: '8 min', kind: 'pdj',
@@ -600,3 +600,16 @@ function marmitonUrl(id) {
   const q = MARMITON_Q[id];
   return q ? 'https://www.marmiton.org/recettes/recherche.aspx?aqt=' + encodeURIComponent(q) : null;
 }
+
+/* V4.1 — temps de préparation / cuisson (minutes) et réchauffage du lendemain midi.
+ * Sert à calculer l'heure de début : repas − (préparation + cuisson + marge réglable). */
+const PREP_TIMES = {
+  'curry-poulet': [10, 20, 7], 'pates-poulet': [10, 20, 6], 'sardines-pdt': [10, 20, 5], 'colin-puree': [10, 25, 8], 'dahl': [10, 25, 7],
+  'tofu-boulgour': [10, 20, 6], 'tortilla': [10, 30, 5], 'maquereau-pates': [10, 15, 6], 'dinde-polenta': [10, 20, 7], 'colin-tomate': [8, 22, 8],
+  'poulet-cuisse-pdt': [10, 30, 7], 'porridge': [3, 5], 'avoine-oeufs': [4, 6], 'bol-ff': [3, 2], 'ff-banane': [2, 0], 'ff-pomme': [2, 0]
+};
+[].concat(DINNERS, BREAKFASTS, SNACKS).forEach(r => {
+  const t = PREP_TIMES[r.id]; const total = parseInt(r.time, 10) || 10;
+  r.prep = t ? t[0] : Math.min(10, Math.round(total / 3)); r.cook = t ? t[1] : Math.max(0, total - r.prep);
+  if (t && t[2] != null) r.reheatMin = t[2];
+});

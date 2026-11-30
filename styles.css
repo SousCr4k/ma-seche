@@ -732,3 +732,25 @@ table.splits td, table.splits th { text-align: right; } table.splits td:first-ch
 .add-row:first-child { border-top: 0; }
 .rk { width: 12px; height: 12px; border-radius: 6px; flex: 0 0 12px; background: var(--fill2); }
 .rk.r0 { background: #2f8a3a; } .rk.r1 { background: #e2a400; } .rk.r2 { background: #f26419; } .rk.r3 { background: #d92d20; }
+
+/* =====================================================================
+ * V4.1 — préparation, historique des pas, boucles, Leaflet
+ * ===================================================================== */
+.prepline { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; background: var(--accent-soft); border-radius: 16px; padding: 10px 12px; margin-top: 10px; }
+.prepline b { font-size: 15px; } .prepline span { font-size: 13.5px; color: var(--ink2); }
+.t-prep { font-size: 14px; margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mini-pill { background: #141414; color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 700; }
+.banner.prepb { background: var(--accent-soft); flex-wrap: nowrap; }
+.banner.prepb.done { background: var(--lime); color: var(--lime-ink); }
+.banner.prepb .cart-bar i { background: var(--accent); }
+svg.stchart { width: 100%; height: auto; display: block; }
+svg.stchart .bar { fill: var(--c); } svg.stchart .bar-ok { fill: var(--ok); }
+svg.stchart .goal-tick { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; opacity: .7; }
+.card.loopc { display: block; width: 100%; text-align: left; font: inherit; color: inherit; border-left: 6px solid var(--lc); margin: 10px 0; padding: 12px 14px; }
+.card.loopc.sel { box-shadow: 0 0 0 2px var(--lc) inset; }
+.map-note { position: absolute; left: 10px; top: calc(env(safe-area-inset-top) + 70px); z-index: 500; font-size: 11px; background: rgba(0,0,0,.6); color: #fff; padding: 3px 8px; border-radius: 8px; }
+.map-wrap .leaflet-container { width: 100%; height: 100%; background: var(--bg3); font: inherit; }
+.map-wrap.osm-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9); }
+.map-wrap .leaflet-control-attribution { font-size: 10px; margin-bottom: 26px !important; }
+
+.prepline > .grow { flex: 1 1 100%; } .prepline > .btn { margin-left: auto; }

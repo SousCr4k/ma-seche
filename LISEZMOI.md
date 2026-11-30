@@ -1,4 +1,13 @@
-# Ma sèche — V4.0
+# Ma sèche — V4.1
+
+**V4.1** :
+- **Repas à la belge partout** (app, widget, notifications, calendrier) : déjeuner (matin), dîner (midi), collation, souper (soir).
+- **Préparation à l'avance** : chaque recette a un temps de préparation + cuisson ; avec ta marge (Réglages → Préparation des repas, +5 min par défaut, 0 à 15), l'app affiche « Commencer à 18h55 (35 min avec marge) pour manger à 19h30 ». Bouton « Lancer la prépa » = compte à rebours global avec l'heure de fin en direct. Les rappels du dîner et du souper sonnent au début de la préparation, avec le nom du plat de la semaine (renvoie vers l'iPhone chaque dimanche).
+- **Carte corrigée** : Leaflet 1.9.4 (chargé depuis jsDelivr, vérifié par empreinte SRI, mis en cache), fonds OpenStreetMap / CARTO clair et sombre ; carte simplifiée de secours si Leaflet ne peut pas charger.
+- **Boucles de marche** (Sport → Activité) : distance + direction, 2 à 3 boucles calculées par le serveur piéton OSRM de FOSSGIS (routing.openstreetmap.de), altitudes Open-Meteo, D+ / D−, profil, durée à 6–6,5 km/h, calories nettes et brutes ; suivre en direct ou exporter en .gpx.
+- **Pas** : kcal brûlées (nettes) sur l'app et le widget, historique 7 / 30 jours (moyenne, km, kcal, objectifs atteints), import de tout l'historique depuis Scriptable, raccourci mis à jour (action Scriptable « Exécuter le script », ligne d'hier, automatisations toutes les 2 h + 23:55).
+Recopie le nouveau script dans Scriptable (🔔 → Copier le script) et mets à jour le raccourci (guide : ⚙︎ sur la carte Pas).
+
 
 **V4.0** :
 - **👟 Pas en direct** : pont Apple Santé via un raccourci iOS « Ma sèche – Pas » (guide dans l'app : ⚙︎ sur la carte Pas), objectif par type de jour, rythme idéal à l'instant T (avance / retard), proposition « Grosse marche » au-delà de 16 000 pas un jour de repos. Saisie manuelle en secours.
@@ -36,9 +45,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V4.0)
+## Mettre à jour l'app (ex. passer à la V4.1)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.0** ; au premier lancement, une bannière « Mise à jour V4.0 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.1** ; au premier lancement, une bannière « Mise à jour V4.1 installée » s'affiche.
 
 ## Sauvegarde
 

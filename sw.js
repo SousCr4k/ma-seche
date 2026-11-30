@@ -1,5 +1,6 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v4.0.0';
+const VERSION = 'ma-seche-v4.1.0';
+const LIB_CACHE = 'ma-seche-lib';
 const TILE_CACHE = 'ma-seche-tiles';
 const IMG_CACHE = 'ma-seche-img';
 const ASSETS = [
@@ -12,7 +13,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== IMG_CACHE && k !== TILE_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== IMG_CACHE && k !== TILE_CACHE && k !== LIB_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
@@ -28,7 +29,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Fond de carte (CARTO / OpenStreetMap) : cache d'abord → les zones déjà vues restent visibles hors ligne
-  if (/basemaps\.cartocdn\.com$/.test(url.hostname)) {
+  if (/basemaps\.cartocdn\.com$|(^|\.)tile\.openstreetmap\.org$/.test(url.hostname)) {
     e.respondWith(caches.open(TILE_CACHE).then(async cache => {
       const hit = await cache.match(e.request.url);
       if (hit) return hit;
@@ -43,7 +44,15 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  if (url.origin !== location.origin) return; // API Open Food Facts : réseau direct
+  // Leaflet (CDN) : mis en cache au 1er chargement → la carte fonctionne ensuite hors ligne
+  if ((url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'unpkg.com') && /leaflet@/.test(url.pathname)) {
+    e.respondWith(caches.open(LIB_CACHE).then(async cache => {
+      const hit = await cache.match(e.request.url); if (hit) return hit;
+      const res = await fetch(e.request); if (res && res.ok) cache.put(e.request.url, res.clone()); return res;
+    }));
+    return;
+  }
+  if (url.origin !== location.origin) return; // API Open Food Facts, itinéraires, altitudes : réseau direct
   e.respondWith(caches.open(VERSION).then(async cache => {
     const cached = await cache.match(e.request, { ignoreSearch: true });
     const network = fetch(e.request).then(res => { if (res && res.ok) cache.put(e.request, res.clone()); return res; }).catch(() => null);

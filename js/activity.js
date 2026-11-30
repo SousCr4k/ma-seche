@@ -201,7 +201,7 @@ function MiniMap(el, opts) {
   const up = e => {
     ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null;
     if (ptrs.size === 1) { last = [...ptrs.values()][0]; } else last = null;
-    if (!moved && ptrs.size === 0) { const now = Date.now(); if (now - lastTap < 320) { self.zoomAround(Math.round(self.zoom) + 1, e.offsetX, e.offsetY); self.userMoved(); lastTap = 0; } else lastTap = now; }
+    if (!moved && ptrs.size === 0) { const now = Date.now(); if (self.onClick && now - lastTap >= 320) { const c0 = self.world(self.lat, self.lon, self.zoom); const ll = self.unworld(c0[0] + e.offsetX - self.w / 2, c0[1] + e.offsetY - self.h / 2, self.zoom); self.onClick(ll[0], ll[1]); } if (now - lastTap < 320) { self.zoomAround(Math.round(self.zoom) + 1, e.offsetX, e.offsetY); self.userMoved(); lastTap = 0; } else lastTap = now; }
   };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
   c.addEventListener('wheel', e => { e.preventDefault(); self.zoomAround(self.zoom - e.deltaY / 300, e.offsetX, e.offsetY); self.userMoved(); }, { passive: false });
@@ -253,7 +253,7 @@ MiniMap.prototype._draw = function () {
     if (ty < 0 || ty >= n) continue;
     const sx = (tx * 256 - x0) * k, sy = (ty * 256 - y0) * k;
     const url = this.tileURL(z, tx, ty); let img = TILE_CACHE.get(url);
-    if (!img) { img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => self.draw(); img.onerror = () => { img.failed = true; self.draw(); }; img.src = url; TILE_CACHE.set(url, img); if (TILE_CACHE.size > 600) TILE_CACHE.delete(TILE_CACHE.keys().next().value); }
+    if (!img) { img = new Image(); img.onload = () => self.draw(); img.onerror = () => { img.failed = true; self.draw(); }; img.src = url; TILE_CACHE.set(url, img); if (TILE_CACHE.size > 600) TILE_CACHE.delete(TILE_CACHE.keys().next().value); }
     if (img.complete && img.naturalWidth && !img.failed) ctx.drawImage(img, sx, sy, ts + 0.5, ts + 0.5);
     else { // repli hors ligne : tuile parente si disponible, sinon quadrillage
       let drawn = false;
@@ -295,4 +295,213 @@ MiniMap.prototype._draw = function () {
 };
 MiniMap.prototype.destroy = function () { if (this.ro) this.ro.disconnect(); this.el.innerHTML = ''; };
 
-if (typeof module !== 'undefined') module.exports = { Track };
+
+
+/* =====================================================================
+ * V4.1 — Leaflet (CDN jsDelivr, repli unpkg, intégrité SRI) + adaptateur
+ * même interface que MiniMap ; si Leaflet ne charge pas : MiniMap de secours.
+ * ===================================================================== */
+const LEAFLET = {
+  v: '1.9.4',
+  css: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=',
+  js: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=',
+  hosts: ['https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/', 'https://unpkg.com/leaflet@1.9.4/dist/'],
+  _p: null
+};
+function ensureLeaflet(timeoutMs) {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.L && window.L.map) return Promise.resolve(true);
+  if (LEAFLET._p) return LEAFLET._p;
+  const load = host => new Promise(res => {
+    if (!document.querySelector('link[data-leaflet]')) {
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = host + 'leaflet.css'; l.integrity = LEAFLET.css; l.crossOrigin = 'anonymous'; l.setAttribute('data-leaflet', '1'); document.head.appendChild(l);
+    }
+    const sc = document.createElement('script'); sc.src = host + 'leaflet.js'; sc.integrity = LEAFLET.js; sc.crossOrigin = 'anonymous';
+    sc.onload = () => res(!!(window.L && window.L.map)); sc.onerror = () => { sc.remove(); res(false); };
+    document.head.appendChild(sc);
+  });
+  LEAFLET._p = new Promise(async res => {
+    const timer = setTimeout(() => res(false), timeoutMs || 9000);
+    for (const h of LEAFLET.hosts) { if (await load(h)) { clearTimeout(timer); res(true); return; } }
+    clearTimeout(timer); res(false);
+  }).then(ok => { if (!ok) LEAFLET._p = null; return ok; });
+  return LEAFLET._p;
+}
+const TILE_PROVIDERS = {
+  light: [
+    { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', sub: 'abcd', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>', max: 20 },
+    { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', sub: '', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', max: 19 }
+  ],
+  dark: [
+    { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', sub: 'abcd', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>', max: 20 },
+    { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', sub: '', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', max: 19, invert: true }
+  ]
+};
+function LMap(el, opts) {
+  const L = window.L; const self = this; opts = opts || {};
+  this.el = el; this.dark = !!opts.dark; this.lines = []; this.markers = []; this.me = null; this.follow = false; this.onUserMove = null; this.onClick = null; this.leaflet = true;
+  this.map = L.map(el, { zoomControl: false, attributionControl: true, preferCanvas: true, tap: true }).setView([opts.lat != null ? opts.lat : 50.85, opts.lon != null ? opts.lon : 4.35], opts.zoom || 13);
+  this.map.attributionControl.setPrefix('');
+  this._pi = 0; this._setTiles();
+  this.map.on('dragstart', () => { self.follow = false; if (self.onUserMove) self.onUserMove(); });
+  this.map.on('zoomstart', e => { if (e && e.originalEvent) self.follow = false; });
+  this.map.on('click', e => { if (self.onClick) self.onClick(e.latlng.lat, e.latlng.lng); });
+  this._lineLayers = []; this._markerLayers = []; this._meLayers = [];
+  setTimeout(() => self.map.invalidateSize(), 60); setTimeout(() => self.map.invalidateSize(), 400);
+  if (window.ResizeObserver) { this.ro = new ResizeObserver(() => self.map.invalidateSize()); this.ro.observe(el); }
+}
+LMap.prototype._setTiles = function () {
+  const L = window.L; const self = this; const list = this.dark ? TILE_PROVIDERS.dark : TILE_PROVIDERS.light; const P = list[Math.min(this._pi, list.length - 1)];
+  if (this.tiles) this.map.removeLayer(this.tiles);
+  let ok = 0, ko = 0;
+  this.tiles = L.tileLayer(P.url, { subdomains: P.sub || 'abc', attribution: P.attr, maxZoom: P.max, maxNativeZoom: P.max >= 20 ? 19 : P.max, detectRetina: false, r: (window.devicePixelRatio || 1) > 1 ? '@2x' : '', crossOrigin: false });
+  this.tiles.on('tileload', () => { ok++; });
+  this.tiles.on('tileerror', () => { ko++; if (!ok && ko >= 6 && self._pi < list.length - 1) { self._pi++; self._setTiles(); } });
+  this.tiles.addTo(this.map);
+  this.el.classList.toggle('osm-dark', !!(this.dark && P.invert));
+};
+Object.defineProperty(LMap.prototype, 'zoom', { get() { return this.map.getZoom(); } });
+Object.defineProperty(LMap.prototype, 'w', { get() { return this.map.getSize().x; } });
+Object.defineProperty(LMap.prototype, 'h', { get() { return this.map.getSize().y; } });
+LMap.prototype.setView = function (lat, lon, z) { this.map.setView([lat, lon], z != null ? Math.min(19, Math.round(z)) : this.map.getZoom(), { animate: false }); this.draw(); };
+LMap.prototype.fit = function (bbox, pad) { if (!bbox) return; pad = pad == null ? 36 : pad; this.map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], { padding: [pad, pad], maxZoom: 17, animate: false }); };
+LMap.prototype.zoomAround = function (z) { this.map.setZoom(Math.max(3, Math.min(19, Math.round(z)))); };
+LMap.prototype.panBy = function (dx, dy) { this.map.panBy([dx, dy], { animate: false }); };
+LMap.prototype.setDark = function (d) { d = !!d; if (d === this.dark) return; this.dark = d; this._pi = 0; this._setTiles(); };
+LMap.prototype.draw = function () {
+  const L = window.L; const map = this.map;
+  // tracés : mise à jour en place si possible (enregistrement en direct)
+  const want = this.lines.filter(l => l.pts && l.pts.length > 1);
+  if (this._lineLayers.length !== want.length * 2) { this._lineLayers.forEach(x => map.removeLayer(x)); this._lineLayers = []; want.forEach(l => { const ll = l.pts.map(p => [p[0], p[1]]); this._lineLayers.push(L.polyline(ll, { color: l.halo || '#ffffff', weight: (l.width || 5) + 4, opacity: (l.alpha || 1) * 0.9, interactive: false }).addTo(map)); this._lineLayers.push(L.polyline(ll, { color: l.color || '#f26419', weight: l.width || 5, opacity: l.alpha || 1, dashArray: l.dash || null, interactive: false }).addTo(map)); }); }
+  else want.forEach((l, i) => { const ll = l.pts.map(p => [p[0], p[1]]); this._lineLayers[2 * i].setLatLngs(ll); this._lineLayers[2 * i + 1].setLatLngs(ll); this._lineLayers[2 * i + 1].setStyle({ color: l.color || '#f26419', weight: l.width || 5, opacity: l.alpha || 1 }); this._lineLayers[2 * i].setStyle({ weight: (l.width || 5) + 4 }); });
+  this._markerLayers.forEach(x => map.removeLayer(x));
+  this._markerLayers = this.markers.map(m => L.circleMarker([m.lat, m.lon], { radius: m.r || 7, color: '#ffffff', weight: 3, fillColor: m.color || '#141414', fillOpacity: 1, interactive: false }).addTo(map));
+  this._meLayers.forEach(x => map.removeLayer(x)); this._meLayers = [];
+  if (this.me) {
+    if (this.me.acc > 8) this._meLayers.push(L.circle([this.me.lat, this.me.lon], { radius: Math.min(300, this.me.acc), stroke: false, fillColor: '#0a84ff', fillOpacity: 0.14, interactive: false }).addTo(map));
+    this._meLayers.push(L.circleMarker([this.me.lat, this.me.lon], { radius: 8, color: '#ffffff', weight: 3, fillColor: '#0a84ff', fillOpacity: 1, interactive: false }).addTo(map));
+  }
+};
+LMap.prototype.destroy = function () { if (this.ro) this.ro.disconnect(); try { this.map.remove(); } catch (e) { } this.el.innerHTML = ''; };
+MiniMap.prototype.panBy = MiniMap.prototype.panBy || function () {};
+async function createMap(el, opts) {
+  const ok = await ensureLeaflet(9000);
+  if (ok && window.L) { try { return new LMap(el, opts); } catch (e) { /* repli */ } }
+  const m = new MiniMap(el, opts); m.fallback = true; return m;
+}
+
+/* =====================================================================
+ * V4.1 — Générateur de boucles de marche (OSRM piéton + altitudes Open-Meteo)
+ * ===================================================================== */
+const Loops = {
+  ROUTERS: ['https://routing.openstreetmap.de/routed-foot/route/v1/foot/', 'https://router.project-osrm.org/route/v1/foot/'],
+  ELEV: 'https://api.open-meteo.com/v1/elevation',
+  FACTOR: 1.3, // distance réelle sur chemins ≈ 1,3 × la boucle « à vol d'oiseau »
+  dest(lat, lon, brg, d) {
+    const R = 6371008.8, toR = Math.PI / 180, b = brg * toR, la = lat * toR, lo = lon * toR, dr = d / R;
+    const la2 = Math.asin(Math.sin(la) * Math.cos(dr) + Math.cos(la) * Math.sin(dr) * Math.cos(b));
+    const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(dr) * Math.cos(la), Math.cos(dr) - Math.sin(la) * Math.sin(la2));
+    return [la2 / toR, ((lo2 / toR + 540) % 360) - 180];
+  },
+  /* Boucle : cercle passant par le départ, centre dans la direction choisie, 3 points de passage */
+  waypoints(start, distM, brg, factor) {
+    const r = distM / (2 * Math.PI * (factor || Loops.FACTOR));
+    const c = Loops.dest(start[0], start[1], brg, r);
+    return [1, 2, 3].map(k => Loops.dest(c[0], c[1], brg + 180 + 90 * k, r));
+  },
+  async route(start, wps, fetchFn) {
+    const coords = [start].concat(wps, [start]).map(p => p[1].toFixed(6) + ',' + p[0].toFixed(6)).join(';');
+    let lastErr = null;
+    for (let i = 0; i < Loops.ROUTERS.length; i++) {
+      try {
+        const res = await fetchFn(Loops.ROUTERS[i] + coords + '?overview=full&geometries=geojson&continue_straight=true');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const js = await res.json();
+        if (!js.routes || !js.routes.length) throw new Error(js.code || 'aucun itinéraire');
+        const r = js.routes[0];
+        return { dist: r.distance, pts: r.geometry.coordinates.map(c => [c[1], c[0]]), router: i === 0 ? 'piéton' : 'routier (secours)' };
+      } catch (e) { lastErr = e; }
+    }
+    throw lastErr || new Error('routage indisponible');
+  },
+  /* Part du tracé parcourue deux fois (aller-retour sur la même route) */
+  overlap(pts) {
+    const cells = new Map(); let rep = 0; const cum = Track.cumul(pts.map(p => [p[0], p[1], null, null]));
+    const k = 1 / 0.00025;
+    for (let i = 0; i < pts.length; i++) {
+      const key = Math.round(pts[i][0] * k) + ':' + Math.round(pts[i][1] * k * Math.cos(pts[i][0] * Math.PI / 180));
+      const prev = cells.get(key);
+      if (prev != null && cum[i] - cum[prev] > 400) rep++;
+      else if (prev == null) cells.set(key, i);
+    }
+    return pts.length ? rep / pts.length : 0;
+  },
+  /* Échantillonne ≤ 100 points à distance régulière (limite Open-Meteo par requête) */
+  sample(pts, n) {
+    const P = pts.map(p => [p[0], p[1], null, null]); const cum = Track.cumul(P); const tot = cum[cum.length - 1] || 1; const out = [];
+    n = Math.min(n || 100, Math.max(2, pts.length));
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      const d = tot * i / (n - 1);
+      while (j < cum.length - 2 && cum[j + 1] < d) j++;
+      const f = cum[j + 1] > cum[j] ? (d - cum[j]) / (cum[j + 1] - cum[j]) : 0;
+      out.push([P[j][0] + f * (P[j + 1][0] - P[j][0]), P[j][1] + f * (P[j + 1][1] - P[j][1]), d]);
+    }
+    return out;
+  },
+  async elevation(samples, fetchFn) {
+    const url = Loops.ELEV + '?latitude=' + samples.map(s => s[0].toFixed(5)).join(',') + '&longitude=' + samples.map(s => s[1].toFixed(5)).join(',');
+    const res = await fetchFn(url); if (!res.ok) throw new Error('altitudes HTTP ' + res.status);
+    const js = await res.json(); if (!js || !Array.isArray(js.elevation)) throw new Error('altitudes indisponibles');
+    return js.elevation;
+  },
+  /* D+, D−, durée et calories (ACSM, avec le coût de la montée segment par segment) */
+  stats(samples, ele, kg, kmh) {
+    kmh = kmh || 6.25; const v = kmh * 1000 / 60; // m/min
+    let gain = 0, loss = 0, gross = 0, net = 0; let ref = ele[0];
+    for (let i = 1; i < samples.length; i++) {
+      const d = samples[i][2] - samples[i - 1][2]; if (d <= 0) continue;
+      const dz = ele[i] - ele[i - 1]; const grade = Math.max(0, dz / d);
+      const min = d / v; const vo2 = 0.1 * v + 1.8 * v * Math.min(grade, 0.3) + 3.5;
+      gross += vo2 * kg / 1000 * 5 * min; net += (vo2 - 3.5) * kg / 1000 * 5 * min;
+    }
+    ele.forEach(z => { if (z - ref >= 2) { gain += z - ref; ref = z; } else if (ref - z >= 2) { loss += ref - z; ref = z; } });
+    const dist = samples[samples.length - 1][2];
+    return { dist, gain: Math.round(gain), loss: Math.round(loss), min: Math.min(...ele), max: Math.max(...ele), sec: dist / (kmh / 3.6), sec60: dist / (6 / 3.6), sec65: dist / (6.5 / 3.6), kcal: { gross: Math.round(gross), net: Math.round(net) } };
+  },
+  /* Points de la boucle avec altitude interpolée (pour le profil et le .gpx) */
+  withEle(pts, samples, ele) {
+    const P = pts.map(p => [p[0], p[1], null, null]); const cum = Track.cumul(P); let j = 0;
+    return P.map((p, i) => { while (j < samples.length - 2 && samples[j + 1][2] < cum[i]) j++; const a = samples[j], b = samples[j + 1] || a; const f = b[2] > a[2] ? Math.min(1, Math.max(0, (cum[i] - a[2]) / (b[2] - a[2]))) : 0; return [p[0], p[1], Math.round((ele[j] + f * ((ele[j + 1] != null ? ele[j + 1] : ele[j]) - ele[j])) * 10) / 10, null]; });
+  },
+  /* 2 à 3 boucles proches de la distance demandée */
+  async generate(start, distM, brgChoice, kg, fetchFn, onProgress, sleep) {
+    sleep = sleep || (ms => new Promise(r => setTimeout(r, ms)));
+    const base = brgChoice == null ? Math.random() * 360 : brgChoice;
+    const brgs = brgChoice == null ? [base, base + 120, base + 240] : [base, base - 40, base + 40];
+    const out = []; let n = 0;
+    for (const b0 of brgs) {
+      let b = b0, factor = Loops.FACTOR, best = null;
+      for (let attempt = 0; attempt < 3 && out.length < 3; attempt++) {
+        if (onProgress) onProgress(++n);
+        let r;
+        try { r = await Loops.route(start, Loops.waypoints(start, distM, b, factor), fetchFn); } catch (e) { if (attempt === 0 && !out.length && b0 === brgs[0]) throw e; break; }
+        await sleep(1100); // 1 requête / seconde max (règle du serveur)
+        const ov = Loops.overlap(r.pts);
+        const err = Math.abs(r.dist - distM) / distM;
+        if (!best || (ov <= 0.35 && (best.ov > 0.35 || err < best.err))) best = Object.assign(r, { ov, err, brg: b });
+        if (err <= 0.12 && ov <= 0.35) break;
+        if (ov > 0.35) { b += 55; continue; }
+        factor = Math.max(0.7, Math.min(2.6, factor * r.dist / distM));
+      }
+      if (best && best.ov <= 0.5 && !out.some(o => Math.abs(o.dist - best.dist) < 150 && Loops.overlap(o.pts.concat(best.pts)) > 0.6)) out.push(best);
+    }
+    for (const o of out) {
+      try { const sm = Loops.sample(o.pts, 100); const ele = await Loops.elevation(sm, fetchFn); o.st = Loops.stats(sm, ele, kg); o.pts3 = Loops.withEle(o.pts, sm, ele); }
+      catch (e) { const sm = Loops.sample(o.pts, 50); o.st = Loops.stats(sm, sm.map(() => 0), kg); o.st.gain = o.st.loss = null; o.pts3 = o.pts.map(p => [p[0], p[1], null, null]); o.eleErr = true; }
+    }
+    return out;
+  }
+};
+
+if (typeof module !== 'undefined') module.exports = { Track, Loops };

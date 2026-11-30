@@ -1,4 +1,4 @@
-/* Ma sèche — V4.0
+/* Ma sèche — V4.1
  * Onglets : Aujourd'hui · Repas · Courses · Sport · Réglages
  * Conserve toutes les fonctions des versions précédentes (SuperPlus, ruptures, stock, ±50 kcal, pause maintien,
  * sauvegarde 1 clic, badges vérifié/estimé, fiches produits, scanner, séance, mode cuisine…) et migre les données V1 → V3.
@@ -7,8 +7,8 @@
   'use strict';
 
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '4.0.0';
-  const APP_LABEL = 'V4.0';
+  const APP_VERSION = '4.1.0';
+  const APP_LABEL = 'V4.1';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -73,6 +73,12 @@
     s.tracks = Array.isArray(s.tracks) ? s.tracks : []; s.addons = Array.isArray(s.addons) ? s.addons : []; s.permSubs = s.permSubs || {};
     s.steps = s.steps || {}; s.steps.log = s.steps.log || {};
     registerFoods(s);
+    if (!s.flags.be41) {
+      const be = t => String(t || '').replace(/(petit-d[ée]j(?:euner)?)|(d[ée]jeuner)|(d[îi]ner)/gi, (m, a, b, c) => { const up = m[0] === m[0].toUpperCase(); const r = a ? 'déjeuner' : b ? 'dîner' : 'souper'; return up ? r[0].toUpperCase() + r.slice(1) : r; });
+      if (s.rem && s.rem.presets) Object.keys(s.rem.presets).forEach(k => (s.rem.presets[k].items || []).forEach(it => { it.title = be(it.title); it.body = be(it.body); }));
+      s.flags.be41 = true;
+    }
+    if (s.profile.prepMargin == null) s.profile.prepMargin = 5;
     Object.keys(s.permSubs).forEach(k => { const t = s.permSubs[k]; if (!t || !t.id || !isAllowedId(t.id)) delete s.permSubs[k]; });
     // V3.3 : contraintes alimentaires — un remplacement manuel vers un produit exclu est annulé (le plan repasse sur l'original autorisé)
     Object.keys(s.week.subs).forEach(k => { const t = s.week.subs[k]; if (t && t.id && !isAllowedId(t.id)) delete s.week.subs[k]; });
@@ -239,7 +245,7 @@
   }
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
-    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><ul><li>👟 Pas d\'Apple Santé (raccourci iOS) avec rythme idéal en direct, aussi sur le widget.</li><li>🗺 Sport → Activité : carte, enregistrement GPS, import .gpx, historique.</li><li>▦ Scanner intelligent : Mes aliments, analyse complète, « je le mange », intégration aux recettes.</li><li>📊 Bilan du jour avec déficit estimé.</li></ul><div class="small">Toutes tes données sont conservées.</div>' +
+    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><ul><li>🇧🇪 Repas à la belge : déjeuner, dîner, collation, souper.</li><li>🍳 Heure de début de préparation, minuteur « Lancer la prépa » et rappels à l\'avance.</li><li>🗺 Carte corrigée (Leaflet) + générateur de boucles de marche avec dénivelé.</li><li>👟 Pas automatiques, kcal brûlées sur le widget, historique des pas.</li></ul><div class="small">Toutes tes données sont conservées.</div>' +
       (state.flags.weekOptimized ? '<div class="small">Ta semaine sport est réglée sur lundi, mercredi, vendredi + grosse marche le samedi (modifiable dans Sport).</div>' : '') +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
@@ -280,7 +286,7 @@
       return '<button class="daycard ' + (d === date ? 'today' : '') + '" data-a="goday" data-i="' + i + '"><b>' + (WD_NAMES[k] || '').slice(0, 3) + '</b><span class="n">' + parseDate(d).getDate() + '</span><span class="e">' + (TYPE_ICON[t] || '') + '</span></button>';
     }).join('') + '</div>';
 
-    h += versionBanner() + activeSessionBanner() + recBanner();
+    h += versionBanner() + activeSessionBanner() + recBanner() + prepBanner();
     if (state.profile.mode === 'maintien') h += '<div class="banner info"><span style="font-size:22px">⚖️</span><div class="grow"><b>Pause maintien</b><span class="small">2 050 kcal par jour</span></div><button class="btn sm" data-a="mode" data-m="seche">Reprendre</button></div>';
     if (state.profile.mode === 'reverse') h += '<div class="banner info"><span style="font-size:22px">📈</span><div class="grow"><b>Sortie de sèche</b><span class="small">Semaine ' + tg.revWeek + ' · ' + tg.kcal + ' kcal aujourd\'hui</span></div></div>';
 
@@ -332,7 +338,8 @@
         if (meal) {
           const done = !!rec.eaten[it.slot]; if (done) cls += ' done';
           title = '<a data-a="mealsheet" data-date="' + date + '" data-slot="' + it.slot + '">' + esc(it.title) + ' · ' + esc(meal.tpl.n) + '</a>';
-          sub = (meal.estimated ? '≈ ' : '') + r0(meal.mac.kcal) + ' kcal · P ' + r0(meal.mac.p) + ' g';
+          const pi = prepInfo(meal, date);
+          sub = (meal.estimated ? '≈ ' : '') + r0(meal.mac.kcal) + ' kcal · P ' + r0(meal.mac.p) + ' g' + (pi && pi.total > 8 ? ' · 🍳 commencer ' + hm(pi.start) : '');
           right = '<button class="check ' + (done ? 'on' : '') + '" data-a="eat" data-date="' + date + '" data-slot="' + it.slot + '" aria-label="Mangé"></button>';
         }
       } else if (it.kind === 'sport') {
@@ -361,6 +368,7 @@
     return '<div class="ticket"><div class="t-top">' + next.icon + ' Prochain repas · ' + hm(next.t) + '</div>' +
       '<div class="t-title">' + esc(meal ? meal.tpl.n : next.title) + '</div>' +
       '<div class="t-sub">' + esc(next.title) + (meal ? ' · ' + (meal.estimated ? '≈ ' : '') + r0(meal.mac.kcal) + ' kcal · P ' + r0(meal.mac.p) + ' g' : '') + '</div>' +
+      (meal ? (() => { const p = prepInfo(meal, date); return p ? '<div class="t-prep">🍳 Commencer à <b>' + hm(p.start) + '</b> (' + p.total + ' min avec marge)' + (state.prep && state.prep.date === date && state.prep.slot === next.slot ? '' : ' <button class="mini-pill" data-a="prep-start" data-date="' + date + '" data-slot="' + next.slot + '">▶ Lancer la prépa</button>') + '</div>' : ''; })() : '') +
       '<div class="t-cut"></div><div class="t-bot"><div class="t-count"><b data-until="' + at.getTime() + '">' + (late ? 'maintenant' : untilTxt(at.getTime() - Date.now())) + '</b><span>' + (late ? 'c\'est l\'heure' : 'avant le repas') + '</span></div>' +
       (meal ? '<button class="check ' + (rec.eaten[next.slot] ? 'on' : '') + '" data-a="eat" data-date="' + date + '" data-slot="' + next.slot + '" aria-label="Mangé"></button>' : '') +
       (meal ? '<button class="grab-pill" data-a="mealsheet" data-date="' + date + '" data-slot="' + next.slot + '">J\'y vais <i>↗</i></button>' : '') + '</div></div>';
@@ -473,14 +481,14 @@
     const key = currentDayKey(); const today = todayISO();
     const day = plan.days.find(d => d.key === key);
     let h = header('Repas', 'Semaine du ' + esc(fmtDayDate(state.week.start)) + ' · ' + modeLabel());
-    h += '<main>' + weekBanner();
+    h += '<main>' + prepBanner() + weekBanner();
     h += '<div class="days">' + plan.days.map(d => '<button class="day ' + (d.key === key ? 'on ' : '') + (d.date === today ? 'today' : '') + '" data-a="day" data-k="' + d.key + '"><b>' + DAY_SHORT[d.key] + '</b><span class="n">' + parseDate(d.date).getDate() + '</span><span class="e">' + (TYPE_ICON[state.week.dayTypes[d.key]] || TYPE_ICON[d.type]) + '</span></button>').join('') + '</div>';
     const t = day.targets, st = day.slotTargets, m = day.mac;
     h += '<div class="card"><h2>' + DAY_NAMES[key] + ' ' + esc(fmtDayDate(day.date)) + '</h2>' +
       '<div class="seg mt">' + ['repos', 'muscu', 'marche', 'marche2'].map(ty => '<button class="' + ((state.week.dayTypes[key] || day.type) === ty ? 'on' : '') + '" data-a="dtype" data-k="' + key + '" data-t="' + ty + '">' + TYPE_ICON[ty] + '</button>').join('') + '</div>' +
       pbar('k', 'Calories prévues', m.kcal, st.kcal, 'kcal') +
       '<div class="macro-line">Protéines <b>' + r0(m.p) + '</b>/' + r0(st.p) + ' g · Glucides <b>' + r0(m.c) + '</b> g · Lipides <b>' + r0(m.f) + '</b> g</div>';
-    if (day.partial) h += '<div class="xs muted mt">' + (key === 'dim' ? 'Dimanche : seul le dîner fait partie de ta semaine.' : 'Vendredi : petit-déjeuner et déjeuner, puis week-end souple.') + '</div>';
+    if (day.partial) h += '<div class="xs muted mt">' + (key === 'dim' ? 'Dimanche : seul le souper fait partie de ta semaine.' : 'Vendredi : déjeuner et dîner, puis week-end souple.') + '</div>';
     h += '</div>';
     if (state.week.force && Object.keys(state.week.force).length) {
       h += '<div class="banner info"><span style="font-size:22px">🥡</span><div class="grow small"><b>Restes à finir</b>' + Object.keys(state.week.force).map(k => DAY_NAMES[k] + ' soir : ' + Object.keys(state.week.force[k]).map(id => esc(getProduct(id, state).n) + ' ' + state.week.force[k][id] + ' g').join(', ')).join(' · ') + '</div><button class="btn sm gray" data-a="force-clear">Retirer</button></div>';
@@ -532,8 +540,9 @@
     let h = '<div class="card meal"><div class="meal-head"><div class="grow"><div class="slot">' + SLOT_NAMES[meal.slot] + '</div><div class="title">' + esc(tpl.n) + '</div>' +
       '<div class="mline">' + (meal.estimated ? '≈ ' : '') + r0(m.kcal) + ' kcal · P ' + r0(m.p) + ' · G ' + r0(m.c) + ' · L ' + r0(m.f) + (tpl.time && meal.slot !== 'dej' ? ' · ⏱ ' + esc(tpl.time) : '') + '</div></div>' +
       '<button class="check ' + (eaten ? 'on' : '') + '" data-a="eat" data-date="' + day.date + '" data-slot="' + meal.slot + '" aria-label="Mangé"></button></div>';
-    if (meal.slot === 'din' && meal.nextLunch) h += '<span class="tag cook">🍳 2 portions : la 2e = déjeuner de ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + '</span>';
-    if (meal.slot === 'dej') h += '<span class="tag box">📦 Restes du dîner d\'hier</span>';
+    if (meal.slot === 'din' && meal.nextLunch) h += '<span class="tag cook">🍳 2 portions : la 2e = dîner de ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + '</span>';
+    if (meal.slot === 'dej') h += '<span class="tag box">📦 Restes du souper d\'hier</span>';
+    h += prepLine(meal, day.date);
     h += '<div class="ing">' + meal.items.map(it => itemCell(it)).join('') + '</div>';
     if (meal.slot === 'din') {
       h += '<div class="row mt"><button class="btn grow" data-a="cook-open" data-date="' + day.date + '">👨‍🍳 Mode cuisine</button><button class="btn tint" data-a="swap-open" data-k="' + day.key + '">⇄ Échanger</button></div>';
@@ -563,7 +572,7 @@
   /* ---------- Échange de repas ---------- */
   function openSwap(key) {
     const idx = DAY_KEYS.indexOf(key); const cur = state.week.dinners[idx];
-    let h = '<h2>Échanger le dîner de ' + DAY_NAMES[key].toLowerCase() + '</h2><div class="small muted">Le déjeuner du lendemain (les restes) suit automatiquement. La liste de courses se recalcule.</div>';
+    let h = '<h2>Échanger le souper de ' + DAY_NAMES[key].toLowerCase() + '</h2><div class="small muted">Le dîner du lendemain (les restes) suit automatiquement. La liste de courses se recalcule.</div>';
     h += '<div class="sec-title">Avec un autre jour de la semaine</div><div class="group">' + state.week.dinners.map((id, i) => i === idx ? '' : '<button class="cell tap" data-a="swap-do" data-k="' + key + '" data-j="' + i + '"><div class="grow"><div class="t">' + DAY_NAMES[DAY_KEYS[i]] + '</div><div class="s">' + esc(DINNERS.find(d => d.id === id).n) + '</div></div><span class="chev">⇄</span></button>').join('') + '</div>';
     const others = DINNERS.filter(d => state.week.dinners.indexOf(d.id) < 0);
     h += '<div class="sec-title">Par une autre recette</div><div class="group">' + others.map(d => '<button class="cell tap" data-a="swap-tpl" data-k="' + key + '" data-id="' + d.id + '"><div class="grow"><div class="t">' + esc(d.n) + '</div><div class="s">⏱ ' + esc(d.time) + '</div></div><span class="chev">›</span></button>').join('') + '</div>';
@@ -580,8 +589,8 @@
     const inv = Object.keys(state.inventory).filter(id => state.inventory[id].g > 0 && CAT_INDEX[id] && !CAT_INDEX[id].stock);
     const common = ['poulet-filet', 'poulet-aig', 'poulet-cuisse', 'dinde', 'colin-s', 'pdt', 'courgette', 'poivron', 'brocoli-f', 'carotte', 'fb-sl', 'skyr-sl', 'oeufs6', 'tofu', 'epinard-s', 'hv-s'];
     const ids = Array.from(new Set(inv.concat(common))).filter(id => isAllowedId(id));
-    let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>🥡 Finir mes restes</h2><div class="small muted">Coche ce qu\'il te reste au frigo. L\'app choisit le dîner qui les utilise et ajuste les quantités (dîner + déjeuner du lendemain).</div>' +
-      '<label class="f mt"><span>Pour le dîner de</span><select id="left-day">' + DAY_KEYS.slice(0, 5).map(k => '<option value="' + k + '" ' + (sel.day === k ? 'selected' : '') + '>' + DAY_NAMES[k] + '</option>').join('') + '</select></label>' +
+    let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>🥡 Finir mes restes</h2><div class="small muted">Coche ce qu\'il te reste au frigo. L\'app choisit le souper qui les utilise et ajuste les quantités (souper + dîner du lendemain).</div>' +
+      '<label class="f mt"><span>Pour le souper de</span><select id="left-day">' + DAY_KEYS.slice(0, 5).map(k => '<option value="' + k + '" ' + (sel.day === k ? 'selected' : '') + '>' + DAY_NAMES[k] + '</option>').join('') + '</select></label>' +
       '<div class="group">' + ids.map(id => {
         const pr = getProduct(id, state); const on = sel.items[id] != null;
         const def = state.inventory[id] ? r0(state.inventory[id].g) : (pr.unit ? pr.unit * 2 : 200);
@@ -591,7 +600,7 @@
     const picks = Object.keys(sel.items);
     if (picks.length) {
       const ranked = rankDinnersForLeftovers(picks);
-      h += '<div class="sec-title">Dîners proposés</div>' + ranked.slice(0, 3).map(r => '<div class="card"><div class="b600">' + esc(r.tpl.n) + '</div><div class="small muted">Utilise : ' + (r.used.length ? r.used.map(id => esc(getProduct(id, state).n)).join(', ') : 'aucun de tes restes directement') + '</div><button class="btn sm mt" data-a="left-apply" data-id="' + r.tpl.id + '">Choisir</button></div>').join('');
+      h += '<div class="sec-title">Soupers proposés</div>' + ranked.slice(0, 3).map(r => '<div class="card"><div class="b600">' + esc(r.tpl.n) + '</div><div class="small muted">Utilise : ' + (r.used.length ? r.used.map(id => esc(getProduct(id, state).n)).join(', ') : 'aucun de tes restes directement') + '</div><button class="btn sm mt" data-a="left-apply" data-id="' + r.tpl.id + '">Choisir</button></div>').join('');
     }
     openSheet(h);
   }
@@ -699,8 +708,8 @@
     const wk = weeks.map((w, k) => 'S' + (k + 1) + ' ' + esc(fmtDayDate(w.start)));
     let h = '<div class="card"><div class="kicker">Mois du ' + esc(fmtDayDate(weeks[0].start)) + ' au ' + esc(fmtDayDate(end)) + '</div><div class="hero-k">' + euro(M.totals.all) + '</div>' +
       '<div class="macro-line">🫙 Stock (1 fois) ' + euro(M.totals.stock) + ' · 🥬 Frais ' + euro(M.totals.frais) + ' (≈ ' + euro(M.totals.frais / 4) + '/sem.)</div>' +
-      '<details class="more"><summary>Les dîners du mois</summary>' + weeks.map((w, k) => '<div class="small mt"><b>' + wk[k] + '</b> : ' + w.dinners.map(id => esc(DINNERS.find(d => d.id === id).n.split(',')[0])).join(' → ') + '</div>').join('') +
-      '<div class="xs muted mt">Les 11 dîners tournent sur 4 semaines. Chaque nouvelle semaine suit ce cycle automatiquement.</div></details></div>';
+      '<details class="more"><summary>Les soupers du mois</summary>' + weeks.map((w, k) => '<div class="small mt"><b>' + wk[k] + '</b> : ' + w.dinners.map(id => esc(DINNERS.find(d => d.id === id).n.split(',')[0])).join(' → ') + '</div>').join('') +
+      '<div class="xs muted mt">Les 11 soupers tournent sur 4 semaines. Chaque nouvelle semaine suit ce cycle automatiquement.</div></details></div>';
     const row = (i, isStock) => {
       const pr = i.pr; const on = !!chk[i.id];
       let sub;
@@ -1355,6 +1364,7 @@
       '<div class="grid2 mt">' + numField('Poids de référence (kg)', 'weightKg', pf.weightKg, 0.1, 40, 120) + numField('Poids objectif (kg)', 'goalWeight', pf.goalWeight || 55, 0.5, 40, 120) + '</div></div>';
     const sc = state.sched;
     const dial = +pf.dial || 6;
+    h += '<div class="sec-title"><b>⏱️ Préparation des repas</b></div><div class="group"><div class="cell"><span class="grow">Marge de sécurité<div class="xs muted">ajoutée au temps de la recette pour manger pile à l\'heure</div></span><select style="max-width:110px" data-c="pf" data-k="prepMargin">' + Array.from({ length: 16 }, (_, i) => '<option value="' + i + '" ' + (prepMargin() === i ? 'selected' : '') + '>+' + i + ' min</option>').join('') + '</select></div></div>';
     h += '<div class="sec-title"><b>🍳 Mes taques électriques</b></div><div class="card" style="margin-top:0"><div class="small">Le bouton de mes taques va de 1 à :</div><div class="seg mt">' + [6, 9, 12].map(v => '<button class="' + (dial === v ? 'on' : '') + '" data-a="dial" data-v="' + v + '">' + v + '</button>').join('') + '</div>' +
       '<div class="xs muted mt">Les recettes affichent alors le bon chiffre : ' + ['doux', 'moyen', 'vif'].map(l => esc(heatText(l, state))).join(' · ') + '.</div></div>';
     h += '<div class="sec-title"><b>🔔 Rappels & widgets iPhone</b></div><div class="group"><div class="cell"><span class="grow">Ton prénom (accueil)</span><input type="text" style="max-width:150px" value="' + esc(pf.name || '') + '" placeholder="facultatif" data-c="pname"></div>' +
@@ -1366,8 +1376,8 @@
       '<div class="cell"><span class="grow">Stomach vacuum le matin</span><label class="toggle"><input type="checkbox" data-c="vacuum" ' + (sc.vacuum ? 'checked' : '') + '><span></span></label></div></div>';
     h += '<div class="sec-title"><b>🦁 Carte SuperPlus</b></div><div class="card" style="margin-top:0"><select data-c="pf" data-k="superplus">' + [['gratuite', 'Gratuite (avec personnalisation)'], ['familles', 'Familles (payante)'], ['aucune', 'Pas de carte']].map(o => '<option value="' + o[0] + '" ' + (pf.superplus === o[0] ? 'selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
       '<div class="xs muted mt">Gratuite : −10 % sur fruits et légumes Nutri-Score A/B et gamme végétale Delhaize. Familles : −10 % sur tout A/B.</div></div>';
-    h += '<div class="sec-title"><b>📅 Semaine de repas</b></div><div class="card" style="margin-top:0"><div class="small muted">Dîners : ' + plan.dinners.map(id => esc(DINNERS.find(d => d.id === id).n.split(',')[0])).join(' → ') + '</div>' +
-      '<button class="btn gray block" data-a="reroll">🔀 Autre combinaison de dîners</button><button class="btn gray block" data-a="newweek">⏭ Passer à la semaine suivante</button>' +
+    h += '<div class="sec-title"><b>📅 Semaine de repas</b></div><div class="card" style="margin-top:0"><div class="small muted">Soupers : ' + plan.dinners.map(id => esc(DINNERS.find(d => d.id === id).n.split(',')[0])).join(' → ') + '</div>' +
+      '<button class="btn gray block" data-a="reroll">🔀 Autre combinaison de soupers</button><button class="btn gray block" data-a="newweek">⏭ Passer à la semaine suivante</button>' +
       '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="autocheap" ' + (pf.autoCheapest !== false ? 'checked' : '') + '><span></span></span><span class="grow">Choisir automatiquement le meilleur format (prix, composition, SuperPlus)</span></label></div>';
     h += '<details class="more mt2"><summary>🧭 Ordre des rayons en magasin</summary><div class="group">' + state.aisleOrder.map((rid, i) => '<div class="cell"><span class="grow">' + (RAYON_EMOJI[rid] || '') + ' ' + esc(RAYONS.find(r => r.id === rid).n) + '</span><button class="icon-btn" data-a="aisle" data-i="' + i + '" data-d="-1" ' + (i === 0 ? 'disabled' : '') + '>↑</button><button class="icon-btn" data-a="aisle" data-i="' + i + '" data-d="1" ' + (i === state.aisleOrder.length - 1 ? 'disabled' : '') + '>↓</button></div>').join('') + '</div></details>';
     h += '<div class="sec-title"><b>ℹ️ À propos</b></div><div class="card" style="margin-top:0"><div class="xs muted">Prix relevés sur delhaize.be le ' + esc(fmtDayDate(CATALOGUE_DATE)) + '. Macros moyennes tant que le produit n\'est pas scanné. Photos et infos détaillées : Open Food Facts ou tes photos. Tout fonctionne hors connexion, sauf Open Food Facts et les vidéos.</div>' +
@@ -1433,7 +1443,7 @@
   };
   const REM_KEYS = ['type', 'muscu', 'marche', 'decale'];
   const WD_SHORT = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
-  const MEAL_BODY = { pdj: 'Ouvre Ma sèche : ta portion est prête dans l\'onglet Repas.', dej: 'La boîte d\'hier soir : réchauffe-la jusqu\'à ce que ce soit brûlant.', col: 'Petite collation protéinée.', din: 'C\'est l\'heure de cuisiner (dîner + boîte de demain).' };
+  const MEAL_BODY = { pdj: 'Ouvre Ma sèche : ta portion est prête dans l\'onglet Repas.', dej: 'La boîte d\'hier soir : réchauffe-la jusqu\'à ce que ce soit brûlant.', col: 'Petite collation protéinée.', din: 'C\'est l\'heure de cuisiner (souper + boîte de demain).' };
   /* Réveil prévu d'un jour : celui du préréglage de rappels de ce jour (sinon le réveil cible) */
   function plannedWake(date, fallback) {
     if (!state.rem || !state.rem.presets || !state.rem.week) return fallback;
@@ -1481,7 +1491,20 @@
   /* Rappels actifs d'un jour de la semaine (0 = dimanche) */
   function remindersFor(wd) {
     const r = remState(); const key = r.week[wd] || 'type'; const P = r.presets[key];
-    return P.items.filter(it => it.on).map(it => ({ id: it.id, t: remTime(P, it), title: it.title, body: it.body, preset: key })).sort((a, b) => a.t - b.t);
+    const day = plan && plan.days.find(d => parseDate(d.date).getDay() === wd);
+    return P.items.filter(it => it.on).map(it => {
+      const o = { id: it.id, t: remTime(P, it), title: it.title, body: it.body, preset: key };
+      if (r.prepAlerts !== false && (it.id === 'dej' || it.id === 'din') && day) {
+        const meal = day.meals.find(m => m.slot === it.id);
+        if (meal) {
+          const pt = prepTimes(meal); const total = pt.prep + pt.cook + prepMargin(); const nm = SLOT_NAMES[it.id].toLowerCase();
+          o.t = (o.t - total + 1440) % 1440; o.prep = true;
+          o.title = '🍳 ' + (it.id === 'dej' ? 'Réchauffe ton ' + nm : 'Commence ton ' + nm) + ' maintenant (' + total + ' min avec marge)';
+          o.body = 'pour être prêt à ' + hm(remTime(P, it)) + ' : ' + meal.tpl.n;
+        }
+      }
+      return o;
+    }).sort((a, b) => a.t - b.t);
   }
   function remindersToday(date) { return remindersFor(parseDate(date).getDay()); }
   /* Regroupe : identique les 7 jours → 1 rappel quotidien ; sinon → hebdomadaire par jour (limite iOS : 64) */
@@ -1515,7 +1538,7 @@
       const rec = state.days[date];
       const sch = buildSchedule({ wake, targetWake: (parseHM(state.sched.targetWake) || 450), sleepH: state.sched.sleepH, sportMode: (rec && rec.sportMode) || 'soir', isMuscu: type === 'muscu', isMarche: type === 'marche' || type === 'marche2', waterGoal: state.sched.waterGoal, vacuum: false });
       const pd = planDayFor(date);
-      const meals = sch.items.filter(it => it.kind === 'meal').map(it => { const m = pd && pd.meals.find(x => x.slot === it.slot); return { s: it.slot, t: it.t, l: SLOT_NAMES[it.slot], n: m ? m.tpl.n : (isWeekendSouple(date) ? 'Week-end souple' : it.title), k: m ? r0(m.mac.kcal) : 0 }; });
+      const meals = sch.items.filter(it => it.kind === 'meal').map(it => { const m = pd && pd.meals.find(x => x.slot === it.slot); const pt = m ? prepTimes(m) : null; const tot = pt ? pt.prep + pt.cook + prepMargin() : 0; return { s: it.slot, t: it.t, l: SLOT_NAMES[it.slot], n: m ? m.tpl.n : (isWeekendSouple(date) ? 'Week-end souple' : it.title), k: m ? r0(m.mac.kcal) : 0, ps: tot > 8 ? it.t - tot : null, pm: tot }; });
       const sp = sch.items.find(it => it.kind === 'sport' || it.kind === 'walk');
       const wk = sch.items.find(it => it.kind === 'walk');
       days.push({ d: date, type, icon: TYPE_ICON[type], label: TYPE_NAME[type], kcal: tg.kcal, p: r0(tg.p), c: r0(tg.c), f: r0(tg.f), water: state.sched.waterGoal, meals, sport: sp ? { t: sp.t, icon: sp.icon, title: sp.kind === 'sport' ? 'Muscu' : 'Marche' } : null,
@@ -1523,7 +1546,7 @@
     }
     const date = todayISO(); const e = eatenMacros(date); const rec = dayRec(date);
     const stl = stepsState().log[date];
-    return { v: 2, app: 'Ma sèche', steps: stl ? { d: date, n: stl.n, km: stl.km, at: stl.at } : null, gen: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), days, snap: { d: date, kcal: r0(e.kcal), p: r0(e.p), c: r0(e.c), f: r0(e.f), water: r0(rec.water), eaten: Object.keys(rec.eaten).filter(k => rec.eaten[k]) } };
+    return { v: 3, app: 'Ma sèche', kpp: Math.round(kcalPerStep() * 10000) / 10000, steps: stl ? { d: date, n: stl.n, km: stl.km, at: stl.at } : null, gen: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19), days, snap: { d: date, kcal: r0(e.kcal), p: r0(e.p), c: r0(e.c), f: r0(e.f), water: r0(rec.water), eaten: Object.keys(rec.eaten).filter(k => rec.eaten[k]) } };
   }
   function b64url(str) { const bytes = new TextEncoder().encode(str); let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   const SCRIPT_NAME = 'Ma seche';
@@ -1590,6 +1613,7 @@
     h += '<div class="sec-title"><b>' + REM_PRESETS[key].icon + ' ' + esc(remLabel(key)) + '</b><button class="link-btn" data-a="rem-reset">Réinitialiser</button></div>' +
       '<div class="group"><div class="cell"><span class="grow">Réveil de ce préréglage</span><input type="time" style="max-width:120px" value="' + esc(P.wake) + '" data-c="rem-wake"></div><div class="cell"><span class="grow small muted">Les rappels « réveil + … » se décalent avec lui. Le stop caféine reste à 14h (heure fixe).</span></div></div>';
     h += '<div class="group mt">' + P.items.map((it, i) => '<div class="rem-row ' + (it.on ? '' : 'off') + '"><label class="toggle"><input type="checkbox" ' + (it.on ? 'checked' : '') + ' data-c="rem-on" data-i="' + i + '"><span></span></label><button class="rt" style="text-align:left" data-a="rem-edit" data-i="' + i + '"><b>' + esc(it.title) + '</b><span>' + (it.mode === 'abs' ? 'heure fixe' : 'réveil + ' + offTxt(it.off)) + ' · ' + esc(it.body).slice(0, 60) + '</span></button><span class="tm">' + hm(remTime(P, it)) + '</span></div>').join('') + '</div>' +
+      '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="rem-prep" ' + (r.prepAlerts !== false ? 'checked' : '') + '><span></span></span><span class="grow">Dîner et souper : sonner au <b>début de la préparation</b> (avec le nom du plat de la semaine et ta marge de ' + prepMargin() + ' min). Renvoie vers l\'iPhone chaque dimanche.</span></label>' +
       '<div class="xs muted mt">Activer / couper un rappel s\'applique à tous les préréglages qui l\'ont.</div><button class="btn gray block" data-a="rem-add">＋ Ajouter un rappel</button>';
     h += '<div class="sec-title"><b>📲 Sur l\'iPhone</b><span>' + nl.list.length + ' rappels · ' + nl.daily + ' quotidiens</span></div>' +
       (nl.dropped ? '<div class="alert-or"><span>⚠️</span><div><b>Limite iOS : 64 rappels programmés</b>' + nl.dropped + ' rappels d\'eau retirés (d\'abord sur les jours au préréglage le plus rare). Un jour en « Réveil décalé » double presque le nombre de rappels : garde-le pour un seul jour, ou désactive quelques rappels d\'eau.</div></div>' : '') +
@@ -1674,18 +1698,19 @@
     const si = stepsInfo(date); const rec = dayRec(date);
     let h = '<div class="card stepcard"><div class="row"><div class="grow"><div class="kicker">👟 Pas · objectif ' + fmtInt(si.goal) + '</div>';
     if (si.n == null) {
-      h += '<div class="hero-k">— <span class="muted small">pas encore synchronisés</span></div></div><button class="btn sm orange" data-a="steps-sync">↻ Pas</button></div>' +
-        '<div class="small muted mt">Synchronise depuis Apple Santé (raccourci iOS) ou saisis-les à la main.</div>';
+      h += '<div class="hero-k">0 <span class="muted" style="font-size:16px;font-weight:600">/ ' + fmtInt(si.goal) + '</span></div></div><button class="btn sm orange" data-a="steps-sync">↻ Pas</button></div>' +
+        '<div class="stbar"><i style="width:0%"></i></div><div class="small muted mt">Nouveau jour : compteur à 0. Pas pas encore synchronisés depuis Apple Santé aujourd\'hui.</div>';
     } else {
       const pct = Math.min(100, si.n / si.goal * 100), ip = Math.min(100, si.ideal / si.goal * 100);
       const ahead = si.diff >= 0;
       h += '<div class="hero-k">' + fmtInt(si.n) + ' <span class="muted" style="font-size:16px;font-weight:600">/ ' + fmtInt(si.goal) + '</span></div></div><button class="btn sm orange" data-a="steps-sync">↻ Pas</button></div>' +
         '<div class="stbar"><i style="width:' + pct + '%"></i><b style="left:' + ip + '%" title="rythme idéal"></b></div>' +
         '<div class="small mt"><b class="' + (ahead ? 'okc' : 'warnc') + '">' + (ahead ? '+' : '−') + fmtInt(Math.abs(si.diff)) + ' pas ' + (ahead ? 'd\'avance' : 'de retard') + '</b> sur ton rythme idéal (' + fmtInt(si.ideal) + ' à ' + hm(si.at) + ')' + (si.km ? ' · ' + fmtN(si.km, 1) + ' km' : '') + '</div>' +
+        '<div class="small"><b>≈ ' + fmtInt(stepsKcal(si.n)) + ' kcal brûlées</b> <span class="muted">(nettes, en plus du repos)</span></div>' +
         '<div class="xs muted">' + (si.src === 'manuel' ? 'Saisie manuelle' : 'Apple Santé via Raccourcis') + ' · mis à jour à ' + hm(si.at) + '</div>';
       if (si.type === 'repos' && si.n > 16000 && !rec.stepsNoMarche) h += '<div class="alert-or mt"><span>🚶</span><div><b>Plus de 16 000 pas un jour de repos</b>Passer la journée en « Grosse marche » ? Tu gagnes les glucides d\'un jour de marche (' + dayTargets(state, 'marche').kcal + ' kcal).<div class="row mt"><button class="btn sm" data-a="dtype-date" data-date="' + date + '" data-t="marche">Passer en Grosse marche</button><button class="btn sm gray" data-a="steps-nomarche">Non merci</button></div></div></div>';
     }
-    h += '<div class="row mt"><button class="btn sm tint grow" data-a="steps-paste">↓ Coller</button><button class="btn sm gray grow" data-a="steps-manual">✎ Saisir</button><button class="btn sm gray" data-a="steps-guide" aria-label="Configurer le raccourci">⚙︎</button></div></div>';
+    h += '<div class="row mt"><button class="btn sm tint grow" data-a="steps-paste">↓ Coller</button><button class="btn sm gray grow" data-a="steps-manual">✎ Saisir</button><button class="btn sm gray" data-a="steps-hist" aria-label="Historique des pas">📈</button><button class="btn sm gray" data-a="steps-guide" aria-label="Configurer le raccourci">⚙︎</button></div></div>';
     return h;
   }
   function parseStepsLine(txt) {
@@ -1696,17 +1721,19 @@
     return { date: m[1], at: (+m[2]) * 60 + (+m[3]), n, km: isNaN(km) ? null : Math.round(km * 100) / 100 };
   }
   function saveSteps(date, n, km, at, src) {
-    stepsState().log[date] = { n: Math.round(n), km: km == null ? null : km, at, src };
-    const keep = addDays(todayISO(), -120); Object.keys(state.steps.log).forEach(k => { if (k < keep) delete state.steps.log[k]; });
+    stepsState().log[date] = { n: Math.round(n), km: km == null ? null : km, at, src, g: stepGoal(date) };
+    const keep = addDays(todayISO(), -400); Object.keys(state.steps.log).forEach(k => { if (k < keep) delete state.steps.log[k]; });
     save(); render();
   }
   async function pasteSteps() {
     try {
       if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no clipboard');
-      const txt = await navigator.clipboard.readText(); const r = parseStepsLine(txt);
-      if (!r) { toast('Rien à coller : lance d\'abord le raccourci « ' + SHORTCUT_NAME + ' ».'); return; }
-      saveSteps(r.date, r.n, r.km, r.at, 'raccourci'); closeSheet();
-      toast('👟 ' + fmtInt(r.n) + ' pas enregistrés (' + hm(r.at) + ')');
+      const txt = await navigator.clipboard.readText(); const list = parseStepsHist(txt);
+      if (!list.length) { toast('Rien à coller : lance d\'abord le raccourci « ' + SHORTCUT_NAME + ' ».'); return; }
+      const res = mergeSteps(list, 'raccourci'); save(); closeSheet(); render();
+      const t = list.find(x => x.date === todayISO());
+      toast(list.length > 1 ? '👟 Historique : ' + res.added + ' jour(s) ajouté(s), ' + res.updated + ' mis à jour' : '👟 ' + fmtInt(list[0].n) + ' pas enregistrés (' + hm(list[0].at) + ')');
+      if (state.ui._sheet === 'stepshist' || list.length > 2) openStepsHist();
     } catch (e) { openStepsManual('Le presse-papiers n\'est pas accessible : saisis tes pas ici (ou colle la ligne « MS-PAS… »).'); }
   }
   function openStepsManual(msg) {
@@ -1721,18 +1748,20 @@
     openSheet('<button class="icon-btn sheet-close" data-a="close">✕</button><h2>👟 Pas depuis Apple Santé</h2>' +
       '<div class="small muted">Une app web ne peut pas lire Apple Santé : l\'app <b>Raccourcis</b> d\'iOS fait le pont. À créer une fois (3 min), il s\'appelle exactement <b>' + esc(SHORTCUT_NAME) + '</b>.</div>' +
       '<div class="sec-title"><b>Créer le raccourci</b></div><ol class="guide-steps">' +
-      '<li>Raccourcis → <b>＋</b> → renomme-le <b>' + esc(SHORTCUT_NAME) + '</b> (avec le tiret long « – » ; ou change le nom ici en dessous).</li>' +
-      '<li>Ajoute <b>Rechercher des échantillons de santé</b> : Type = <b>Nombre de pas</b>, filtre <b>Date de début</b> = <b>Aujourd\'hui</b>.</li>' +
-      '<li>Ajoute <b>Calculer les statistiques</b> → <b>Somme</b>. Puis <b>Définir une variable</b> : <b>Pas</b>.</li>' +
-      '<li>Encore <b>Rechercher des échantillons de santé</b> : Type = <b>Distance (marche et course)</b>, Aujourd\'hui → <b>Calculer les statistiques</b> Somme → variable <b>Km</b>.</li>' +
-      '<li>Ajoute <b>Date actuelle</b> puis <b>Formater la date</b> : format <b>Personnalisé</b> = <code>yyyy-MM-dd;HH:mm</code>.</li>' +
-      '<li>Ajoute <b>Texte</b> : <code>MS-PAS;</code>[Date formatée]<code>;</code>[Pas]<code>;</code>[Km]</li>' +
-      '<li>Ajoute <b>Enregistrer le fichier</b> : touche « Demander où enregistrer » pour le couper, chemin <b>/Scriptable/ma-seche-pas.txt</b> dans iCloud Drive, et active <b>Remplacer s\'il existe</b>. (C\'est ce que lit le widget.)</li>' +
-      '<li>Ajoute <b>Si</b> : <b>Entrée du raccourci</b> · <b>a une valeur</b> → dedans <b>Copier dans le presse-papiers</b> (le Texte). Ainsi les automatisations n\'écrasent pas ton presse-papiers.</li></ol>' +
-      '<div class="sec-title"><b>Automatique (recommandé)</b></div><ol class="guide-steps">' +
-      '<li>Raccourcis → <b>Automatisation</b> → <b>＋</b> → <b>Heure de la journée</b> → 10:00, Tous les jours → <b>Exécuter immédiatement</b> → action <b>Exécuter le raccourci</b> : ' + esc(SHORTCUT_NAME) + '.</li>' +
-      '<li>Répète pour 12:00, 14:00, 16:00, 18:00, 20:00, 22:00 : le widget suit tes pas tout seul.</li></ol>' +
-      '<div class="sec-title"><b>Dans l\'app</b></div><div class="small">Touche <b>↻ Pas</b> : le raccourci s\'exécute et copie tes pas, reviens dans Ma sèche (en haut à gauche « ◀ ») et touche <b>Coller</b>. iOS demande « Coller » : accepte.</div>' +
+      '<li>Raccourcis → <b>＋</b> → renomme-le <b>' + esc(SHORTCUT_NAME) + '</b> (tiret long « – », ou change le nom plus bas).</li>' +
+      '<li><b>Rechercher des échantillons de santé</b> : Type = <b>Nombre de pas</b>, filtre <b>Date de début</b> = <b>Aujourd\'hui</b> → <b>Calculer les statistiques</b> : <b>Somme</b> → <b>Définir une variable</b> <b>Pas</b>.</li>' +
+      '<li>Pareil avec Type = <b>Distance (marche et course)</b> → Somme → variable <b>Km</b>.</li>' +
+      '<li>Pareil pour <b>hier</b> (filtre Date de début = <b>Hier</b>) : variables <b>PasHier</b> et <b>KmHier</b>. Ainsi la journée d\'hier est toujours complète, même si un passage a échoué.</li>' +
+      '<li><b>Date actuelle</b> → <b>Formater la date</b> personnalisé <code>yyyy-MM-dd;HH:mm</code> ; puis <b>Ajuster la date</b> −1 jour → format <code>yyyy-MM-dd</code> (variable <b>Hier</b>).</li>' +
+      '<li><b>Texte</b> sur 2 lignes : <code>MS-PAS;</code>[Date formatée]<code>;</code>[Pas]<code>;</code>[Km] puis <code>MS-PAS;</code>[Hier]<code>;23:59;</code>[PasHier]<code>;</code>[KmHier]</li>' +
+      '<li><b>Exécuter le script</b> (action de l\'app <b>Scriptable</b>) : Script = <b>' + esc(SCRIPT_NAME) + '</b>, Paramètre = le <b>Texte</b>, <b>Exécuter dans l\'app : désactivé</b>. Le script écrit tes pas et l\'historique (iCloud Drive › Scriptable › ma-seche-pas-historique.json) pour le widget.</li>' +
+      '<li><b>Si</b> <b>Entrée du raccourci</b> · <b>a une valeur</b> → <b>Copier dans le presse-papiers</b> (le Texte). Les automatisations n\'y touchent donc jamais.</li></ol>' +
+      '<div class="sec-title"><b>100 % automatique, même verrouillé</b></div><ol class="guide-steps">' +
+      '<li>Raccourcis → <b>Automatisation</b> → <b>＋</b> → <b>Heure de la journée</b> (ex. 08:00, Tous les jours) → <b>Exécuter immédiatement</b> et coupe <b>Me notifier lors de l\'exécution</b> → <b>Exécuter le raccourci</b> : ' + esc(SHORTCUT_NAME) + '.</li>' +
+      '<li>Répète toutes les 2 h (10:00, 12:00, 14:00, 16:00, 18:00, 20:00, 22:00) et une dernière à <b>23:55</b> pour figer la journée.</li>' +
+      '<li>À minuit, le compteur du jour repart à 0 ; la veille est archivée dans l\'historique (📈).</li>' +
+      '<li>Limite iOS : quand l\'iPhone est verrouillé, iOS peut refuser l\'accès aux données Santé (elles sont chiffrées). Le passage échoue alors en silence, le suivant rattrape ; la ligne « hier » complète la veille au 1er passage du lendemain.</li></ol>' +
+      '<div class="sec-title"><b>Dans l\'app</b></div><div class="small">Touche <b>↻ Pas</b> : le raccourci s\'exécute et copie tes pas, reviens dans Ma sèche (en haut à gauche « ◀ ») et touche <b>Coller</b>. Pour tout l\'historique d\'un coup : 📈 → <b>Importer l\'historique</b>.</div>' +
       '<label class="f mt"><span>Nom du raccourci</span><input type="text" id="st-sc" value="' + esc(stepsState().scName || SHORTCUT_NAME) + '"></label>' +
       '<div class="sec-title"><b>Objectifs de pas</b></div><div class="grid2">' + [['repos', 'Repos'], ['muscu', 'Muscu'], ['marche', 'Grosse marche'], ['marche2', 'Marche modérée']].map(t => '<label class="f"><span>' + TYPE_ICON[t[0]] + ' ' + t[1] + '</span><input type="number" inputmode="numeric" step="500" id="sg-' + t[0] + '" value="' + g[t[0]] + '"></label>').join('') + '</div>' +
       '<button class="btn block" data-a="steps-goals">Enregistrer</button>', 'stepsguide');
@@ -1757,7 +1786,7 @@
   function recStart() {
     if (!navigator.geolocation) { toast('GPS indisponible sur cet appareil.'); return; }
     if (REC.on) { openOverlay({ type: 'map', mode: 'rec' }); return; }
-    Object.assign(REC, { on: true, paused: false, pts: [], start: Date.now(), pausedMs: 0, gaps: 0, err: null, me: null, sum: null, hiddenAt: 0 });
+    const guide = REC.guide; Object.assign(REC, { on: true, paused: false, pts: [], start: Date.now(), pausedMs: 0, gaps: 0, err: null, me: null, sum: null, hiddenAt: 0, guide: guide || null });
     REC.watch = navigator.geolocation.watchPosition(recPos, recErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     KeepAwake.on().then(() => mapPanel());
     recPersist(true);
@@ -1780,10 +1809,10 @@
     try { localStorage.removeItem(REC_KEY); } catch (e) { }
     if (pts.length < 2) { REC.pts = []; closeOverlay(); toast('Trace trop courte : rien n\'a été enregistré.'); return; }
     const meta = await saveTrack(pts, null, 'gps', { gaps: REC.gaps });
-    REC.pts = []; openOverlay({ type: 'map', mode: 'track', id: meta.id });
+    REC.pts = []; REC.guide = null; openOverlay({ type: 'map', mode: 'track', id: meta.id });
     toast('Trajet enregistré ✓ ' + fmtKm(meta.dist));
   }
-  function recCancel() { recStopWatch(); REC.on = false; REC.pts = []; KeepAwake.off(); try { localStorage.removeItem(REC_KEY); } catch (e) { } closeOverlay(); toast('Enregistrement supprimé'); }
+  function recCancel() { recStopWatch(); REC.on = false; REC.pts = []; REC.guide = null; KeepAwake.off(); try { localStorage.removeItem(REC_KEY); } catch (e) { } closeOverlay(); toast('Enregistrement supprimé'); }
   function recPending() { try { const r = JSON.parse(localStorage.getItem(REC_KEY) || 'null'); return r && Array.isArray(r.pts) && !REC.on ? r : null; } catch (e) { return null; } }
   function recBanner() {
     if (REC.on) return '<div class="banner info"><span style="font-size:22px">🔴</span><div class="grow"><b>Enregistrement GPS en cours</b><span class="small">' + fmtKm(REC.sum ? REC.sum.dist : 0) + ' · garde l\'écran allumé</span></div><button class="btn sm" data-a="rec-open">Voir</button></div>';
@@ -1841,7 +1870,9 @@
     h += '<div class="statsb"><div class="kicker" style="color:var(--lime)">7 derniers jours</div><div class="row" style="align-items:flex-end"><div class="grow"><div class="hero-k" style="color:#fff">' + fmtKm(S.week) + '</div><div class="small" style="color:rgba(255,255,255,.65)">' + S.weekN + ' trajet' + (S.weekN > 1 ? 's' : '') + ' · ≈ ' + fmtInt(S.kcalWeek) + ' kcal nettes</div></div></div>' +
       '<div class="act3"><div><b>' + fmtKm(S.month) + '</b><span>ce mois (' + S.monthN + ')</span></div><div><b>' + fmtKm(S.total) + '</b><span>au total (' + S.n + ')</span></div><div><b>' + (S.best ? fmtPace(S.best.pace).replace(' /km', '') : '—') + '</b><span>meilleure allure</span></div></div></div>';
     h += '<div class="row"><button class="btn orange grow" data-a="rec-start">● Enregistrer</button><label class="btn gray grow" style="position:relative">⇪ Importer .gpx<input type="file" data-c="gpx" style="position:absolute;inset:0;opacity:0"></label></div>';
+    h += '<button class="btn block" data-a="loop-open">🔁 Générer une boucle de marche</button>';
     if (T.length) h += '<button class="btn tint block" data-a="map-all">🗺 Carte de tous mes trajets</button>';
+    h += '<button class="card slim-row" style="width:100%;text-align:left;font:inherit;color:inherit" data-a="steps-hist"><span style="font-size:24px">👟</span><div class="grow"><div class="t">Historique des pas</div><div class="s">7 et 30 jours, moyenne, km, kcal, objectifs atteints</div></div><span class="arrow-btn">↗</span></button>';
     h += '<details class="more card"><summary>GPS écran verrouillé : comment avoir tes vraies grosses marches</summary><div class="small" style="line-height:1.5">iOS met l\'app en pause dès que l\'écran se verrouille : l\'enregistrement direct ici marche <b>écran allumé</b> (l\'app le garde allumé). Pour 15–20 km poche, enregistre avec <b>Forme</b> (Apple Watch), <b>Strava</b>, <b>Komoot</b> ou <b>WorkOutDoors</b>, puis exporte le <b>.gpx</b> (Strava : ⋯ → Exporter GPX ; Komoot : ⋯ → Télécharger GPX ; Forme : via une app comme « HealthFit » ou « RunGap ») → « Enregistrer dans Fichiers » → ici <b>Importer .gpx</b>.</div></details>';
     if (!T.length) return h + '<div class="card center"><div style="font-size:40px">🗺️</div><b>Aucun trajet pour l\'instant</b><div class="small muted">Enregistre une marche ou importe un fichier .gpx.</div></div>';
     let cur = '';
@@ -1863,7 +1894,13 @@
     const root = $('#overlay'); if (MAP) { MAP.destroy(); MAP = null; }
     root.innerHTML = mapOverlayHTML();
     const last = tracks()[0]; const c = REC.me || (last && last.bbox ? { lat: (last.bbox[0] + last.bbox[2]) / 2, lon: (last.bbox[1] + last.bbox[3]) / 2 } : null);
-    MAP = new MiniMap($('#map-wrap'), { dark: isDark(), lat: c ? c.lat : 50.85, lon: c ? c.lon : 4.35, zoom: c ? 15 : 8 });
+    const LS = ov.mode === 'loop' ? loopState() : null;
+    const c0 = LS && LS.start ? { lat: LS.start[0], lon: LS.start[1] } : c;
+    const m = await createMap($('#map-wrap'), { dark: isDark(), lat: c0 ? c0.lat : 50.85, lon: c0 ? c0.lon : 4.35, zoom: c0 ? 14 : 8 });
+    if (!state.ui._overlay || state.ui._overlay !== ov || !$('#map-wrap')) { m.destroy(); return; }
+    MAP = m;
+    if (MAP.fallback) { const w = $('#map-wrap'); if (w && !w.querySelector('.map-note')) { const d = document.createElement('div'); d.className = 'map-note'; d.textContent = 'Carte simplifiée (Leaflet non chargé : hors ligne ?)'; w.appendChild(d); } }
+    if (ov.mode === 'loop') { MAP.onClick = (lat, lon) => { const L = loopState(); L.start = [lat, lon]; L.res = []; L.msg = ''; loopDraw(false); mapPanel(); }; loopDraw(true); }
     if (ov.mode === 'rec') { MAP.follow = true; mapLive(); }
     else if (ov.mode === 'track') {
       const m = tracks().find(t => t.id === ov.id); const pts = await TrackDB.get(ov.id);
@@ -1881,7 +1918,7 @@
   }
   function mapLive() {
     const ov = state.ui._overlay; if (!MAP || !ov || ov.type !== 'map' || ov.mode !== 'rec') return;
-    MAP.lines = [{ pts: REC.pts, color: '#f26419', width: 6 }];
+    MAP.lines = (REC.guide && REC.guide.length > 1 ? [{ pts: REC.guide, color: '#0a84ff', width: 6, alpha: 0.75 }] : []).concat([{ pts: REC.pts, color: '#f26419', width: 6 }]);
     MAP.markers = REC.pts.length ? [{ lat: REC.pts[0][0], lon: REC.pts[0][1], color: '#2f8a3a', r: 7 }] : [];
     MAP.me = REC.me;
     if (MAP.follow && REC.me) MAP.setView(REC.me.lat, REC.me.lon, Math.max(MAP.zoom, 15)); else MAP.draw();
@@ -1913,6 +1950,9 @@
         (sp.length ? '<div class="sec-title"><b>Temps de passage</b><span>au km</span></div><table class="nut splits"><tr><th>km</th><th>temps</th><th>allure</th><th>dénivelé</th></tr>' + sp.map(x => '<tr><td>' + (x.partial ? fmtN(x.km, 2) : x.km) + '</td><td>' + fmtDur(x.sec) + '</td><td>' + fmtPace(x.partial ? x.sec / (x.km % 1 || 1) : x.sec) + '</td><td>' + (x.dEle != null ? (x.dEle >= 0 ? '+' : '') + Math.round(x.dEle) + ' m' : '—') + '</td></tr>').join('') + '</table>' : (m.timed ? '' : '<div class="xs muted mt">Fichier sans horaires : distance et dénivelé seulement.</div>')) +
         '<div class="sec-title"><b>Ma journée du ' + esc(fmtDayDate(m.date)) + '</b></div><div class="card" style="margin-top:0"><div class="small">' + TYPE_ICON[dt] + ' ' + TYPE_NAME[dt] + (L.w ? ' · ' + fmtN(L.w, 1) + ' kg' : '') + (st ? ' · 👟 ' + fmtInt(st.n) + ' pas' : '') + (L.energy ? ' · énergie ' + L.energy + '/5' : '') + '</div>' +
         (m.dist >= 12000 && dt !== 'marche' && daysBetween(state.week.start, m.date) >= 0 && daysBetween(state.week.start, m.date) < 7 ? '<button class="btn sm mt" data-a="dtype-date" data-date="' + m.date + '" data-t="marche">Passer ce jour en « Grosse marche »</button>' : '') + '</div>';
+    } else if (ov.mode === 'loop') {
+      T.innerHTML = '<b>🔁 Boucle de marche</b><span>autour de ' + (loopState().start ? 'ton départ' : 'ta position') + ' · ' + loopState().dist + ' km</span>';
+      P.innerHTML = loopPanelHTML();
     } else if (ov.mode === 'all') {
       const S = actStats();
       T.innerHTML = '<b>Tous mes trajets</b><span>' + S.n + ' trajets · ' + fmtKm(S.total) + '</span>';
@@ -2133,7 +2173,7 @@
         Object.keys(ids).map(k => '<button class="cell tap" data-a="food-sub" data-from="' + k + '" data-code="' + code + '">' + thumb(ids[k].cur) + '<div class="grow"><div class="t small">' + esc(CAT_INDEX[ids[k].cur].n) + '</div><div class="s">' + esc(Array.from(ids[k].uses).slice(0, 2).join(' · ')) + '</div></div><span class="chev">⇄</span></button>').join('') + '</div>';
     } else h += '<div class="small muted mt">' + (role ? 'Aucun ingrédient de la même famille cette semaine.' : 'Ce type de produit ne remplace pas un ingrédient : ajoute-le plutôt à un repas.') + '</div>';
     const unit = isDrinkFood(f) ? 'ml' : 'g';
-    h += '<div class="sec-title"><b>Ajouter à un repas</b><span>les autres quantités s\'ajustent</span></div><div class="seg" id="int-slot">' + [['pdj', 'Petit-déj'], ['col', 'Collation'], ['dej', 'Déjeuner'], ['din', 'Dîner']].map(s => '<button class="' + ((state.ui._intSlot || 'col') === s[0] ? 'on' : '') + '" data-a="int-slot" data-v="' + s[0] + '">' + s[1] + '</button>').join('') + '</div>' +
+    h += '<div class="sec-title"><b>Ajouter à un repas</b><span>les autres quantités s\'ajustent</span></div><div class="seg" id="int-slot">' + [['pdj', 'Déjeuner'], ['col', 'Collation'], ['dej', 'Dîner'], ['din', 'Souper']].map(s => '<button class="' + ((state.ui._intSlot || 'col') === s[0] ? 'on' : '') + '" data-a="int-slot" data-v="' + s[0] + '">' + s[1] + '</button>').join('') + '</div>' +
       '<div class="grid2 mt"><label class="f"><span>Quantité (' + unit + ')</span><input type="number" inputmode="numeric" id="int-g" value="' + (portionsFor(f)[0] ? portionsFor(f)[0][1] : 100) + '"></label><label class="f"><span>Jours</span><select id="int-days"><option value="all">Tous les jours</option>' + DAY_KEYS.map(k => '<option value="' + k + '">' + DAY_NAMES[k] + ' seulement</option>').join('') + '</select></label></div>' +
       '<button class="btn block" data-a="food-addon" data-code="' + code + '">Ajouter au repas</button>';
     const ad = (state.addons || []).filter(a => a.id === id);
@@ -2178,10 +2218,181 @@
     const b = dayBalance(date); const tile = (ic, lab, v, goal, unit, cls) => { const pct = goal ? Math.min(100, v / goal * 100) : 0; return '<div class="bal-t"><span>' + ic + ' ' + lab + '</span><b>' + (v == null ? '—' : fmtInt(v)) + '<small> / ' + fmtInt(goal) + unit + '</small></b><i class="' + (cls || '') + '"><u style="width:' + pct + '%"></u></i></div>'; };
     const late = nowMin() >= 19 * 60 || ['pdj', 'dej', 'col', 'din'].every(s => dayRec(date).eaten[s]);
     return '<details class="card bal" ' + (late ? 'open' : '') + '><summary><b>📊 Bilan du jour</b><span>' + (b.si.n != null || b.e.kcal ? 'déficit estimé ≈ ' + fmtInt(b.deficit) + ' kcal' : 'se remplit au fil de la journée') + '</span></summary>' +
-      '<div class="bal-g">' + tile('🔥', 'Calories', r0(b.e.kcal), b.tg.kcal, '') + tile('🥩', 'Protéines', r0(b.e.p), b.tg.p, ' g') + tile('👟', 'Pas', b.si.n, b.si.goal, '') + tile('💧', 'Eau', b.water, state.sched.waterGoal, ' ml') + '</div>' +
+      '<div class="bal-g">' + tile('🔥', 'Calories', r0(b.e.kcal), b.tg.kcal, '') + tile('🥩', 'Protéines', r0(b.e.p), b.tg.p, ' g') + tile('👟', 'Pas' + (b.si.n ? ' · ≈ ' + fmtInt(stepsKcal(b.si.n)) + ' kcal' : ''), b.si.n, b.si.goal, '') + tile('💧', 'Eau', b.water, state.sched.waterGoal, ' ml') + '</div>' +
       '<div class="bal-d"><div class="row"><span class="grow">Dépense estimée</span><b>≈ ' + fmtInt(b.spend) + ' kcal</b></div><div class="row"><span class="grow">Mangé</span><b>' + fmtInt(b.e.kcal) + ' kcal</b></div><div class="row"><span class="grow"><b>Déficit réel estimé</b></span><b class="' + (b.deficit >= 0 ? 'okc' : 'warnc') + '">' + (b.deficit >= 0 ? '−' : '+') + fmtInt(Math.abs(b.deficit)) + ' kcal</b></div></div>' +
       (b.trk.length ? '<div class="small mt">🗺 ' + b.trk.length + ' trajet' + (b.trk.length > 1 ? 's' : '') + ' · ' + fmtN(b.trkKm, 1) + ' km <button class="link-btn" data-a="trk-open" data-id="' + b.trk[0].id + '">voir</button></div>' : '') +
       '<div class="xs muted mt">Estimation : maintien ' + fmtInt(state.profile.maintenanceKcal || 2100) + ' kcal (≈ 8 000 pas, sans séance) ' + (b.basis === 'pas' ? '± pas réels' : b.basis === 'trajets' ? '+ trajets enregistrés' : '(pas non synchronisés)') + (b.muscu ? ' + séance ≈ 150 kcal' : '') + '. À ±10–15 % près : ton poids moyen sur 2 semaines reste le vrai juge.</div></details>';
+  }
+
+  /* =====================================================================
+   * V4.1 — PRÉPARATION À L'AVANCE : heure de début, marge, minuteur global
+   * ===================================================================== */
+  function prepMargin() { const m = +state.profile.prepMargin; return isNaN(m) ? 5 : Math.max(0, Math.min(15, m)); }
+  /* Temps de la recette (préparation + cuisson) ; un dîner (midi) = réchauffer le reste de la veille */
+  function prepTimes(meal) {
+    const tpl = meal.tpl || {};
+    if (meal.slot === 'dej') return { prep: 2, cook: tpl.reheatMin || 7, label: 'réchauffage' };
+    const t = parseInt(tpl.time, 10) || 10;
+    const prep = tpl.prep != null ? tpl.prep : Math.min(10, Math.round(t / 3));
+    const cook = tpl.cook != null ? tpl.cook : Math.max(0, t - prep);
+    return { prep, cook, label: 'préparation' };
+  }
+  function mealTimeFor(date, slot) { const { sch } = daySchedule(date); const it = sch.items.find(i => i.kind === 'meal' && i.slot === slot); return it ? it.t : null; }
+  function prepInfo(meal, date) {
+    const pt = prepTimes(meal); const margin = prepMargin(); const total = pt.prep + pt.cook + margin;
+    const at = mealTimeFor(date, meal.slot); if (at == null) return null;
+    return { prep: pt.prep, cook: pt.cook, margin, total, at, start: at - total, label: pt.label };
+  }
+  function prepLine(meal, date) {
+    const p = prepInfo(meal, date); if (!p) return '';
+    const run = state.prep && state.prep.date === date && state.prep.slot === meal.slot && state.prep.end > Date.now() - 30 * 60000;
+    return '<div class="prepline"><div class="grow"><b>🍳 Commencer à ' + hm(p.start) + '</b> <span>(' + p.total + ' min avec marge) pour manger à ' + hm(p.at) + '</span><div class="xs muted">' + p.prep + ' min de ' + (p.label === 'réchauffage' ? 'mise en place' : 'préparation') + ' + ' + p.cook + ' min de ' + (p.label === 'réchauffage' ? 'réchauffage' : 'cuisson') + ' + ' + p.margin + ' min de marge</div></div>' +
+      (run ? '<button class="btn sm gray" data-a="prep-stop">■ Arrêter</button>' : '<button class="btn sm orange" data-a="prep-start" data-date="' + date + '" data-slot="' + meal.slot + '">▶ Lancer la prépa (' + p.total + ' min)</button>') + '</div>';
+  }
+  function prepBanner() {
+    const P = state.prep; if (!P) return '';
+    const now = Date.now(); if (now > P.end + 30 * 60000) return '';
+    const done = now >= P.end;
+    const late = P.end - P.planned;
+    return '<div class="banner prepb ' + (done ? 'done' : '') + '"><span style="font-size:24px">' + (done ? '🍽️' : '🍳') + '</span><div class="grow"><b>' + (done ? esc(P.label) + ' : à table !' : 'Prépa ' + esc(P.label.toLowerCase()) + ' · reste <span data-end="' + P.end + '">' + mmss((P.end - now) / 1000) + '</span>') + '</b>' +
+      '<span class="small">' + esc(P.dish) + ' · prêt vers ' + new Date(P.end).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h') + (Math.abs(late) >= 60000 ? ' (prévu ' + new Date(P.planned).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h') + ', ' + (late > 0 ? '+' : '−') + Math.round(Math.abs(late) / 60000) + ' min)' : ' (pile à l\'heure)') + '</span>' +
+      (done ? '' : '<div class="cart-bar"><i data-progress-end="' + P.end + '" data-total="' + (P.total * 60) + '" style="width:' + Math.min(100, (now - P.start) / (P.end - P.start) * 100) + '%"></i></div>') + '</div>' +
+      '<button class="btn sm ' + (done ? '' : 'gray') + '" data-a="prep-stop">' + (done ? 'OK' : '■') + '</button></div>';
+  }
+  function startPrep(date, slot) {
+    const pd = planDayFor(date); const meal = pd && pd.meals.find(m => m.slot === slot); if (!meal) return;
+    const p = prepInfo(meal, date); if (!p) return;
+    const now = Date.now(); const planned = new Date(parseDate(date)); planned.setHours(Math.floor(p.at / 60), p.at % 60, 0, 0);
+    const end = now + p.total * 60000;
+    state.timers = (state.timers || []).filter(t => t.id !== 'prep');
+    state.timers.push({ id: 'prep', label: SLOT_NAMES[slot] + ' prêt', end, total: p.total * 60 });
+    state.prep = { date, slot, start: now, end, planned: planned.getTime(), total: p.total, label: SLOT_NAMES[slot], dish: meal.tpl.n };
+    Beep.unlock(); save(); render();
+    toast('🍳 Prépa lancée : prêt vers ' + new Date(end).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h'));
+  }
+
+  /* =====================================================================
+   * V4.1 — HISTORIQUE DES PAS (import Scriptable, graphiques 7 / 30 jours)
+   * ===================================================================== */
+  function stepsKcal(n) { return Math.round((n || 0) * kcalPerStep()); }
+  function parseStepsHist(txt) {
+    const out = [];
+    String(txt || '').split(/[\n\r]+/).forEach(line => { const r = parseStepsLine(line); if (r) out.push(r); });
+    const m = /MS-HIST\s*;(.*)$/m.exec(String(txt || ''));
+    if (m) m[1].split(';').forEach(e => {
+      const p = e.split(','); if (p.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(p[0].trim())) return;
+      const at = p[3] ? parseHM(p[3].trim().replace('h', ':')) : 1439;
+      const n = parseInt(p[1], 10); const km = parseFloat(p[2]);
+      if (n >= 0) out.push({ date: p[0].trim(), n, km: isNaN(km) ? null : km, at: at == null ? 1439 : at });
+    });
+    return out;
+  }
+  function mergeSteps(list, src) {
+    const log = stepsState().log; let added = 0, updated = 0;
+    list.forEach(r => {
+      const cur = log[r.date];
+      if (!cur) { log[r.date] = { n: r.n, km: r.km, at: r.at, src, g: stepGoal(r.date) }; added++; return; }
+      const newer = (r.at || 0) >= (cur.at || 0) || (cur.src === 'manuel' && src !== 'manuel'); // Apple Santé prime sur une saisie manuelle
+      if (newer || (r.date < todayISO() && r.n > cur.n)) { log[r.date] = { n: r.n, km: r.km != null ? r.km : cur.km, at: (cur.src === 'manuel' && src !== 'manuel') ? r.at : Math.max(r.at || 0, cur.at || 0), src, g: cur.g || stepGoal(r.date) }; updated++; }
+    });
+    const keep = addDays(todayISO(), -400); Object.keys(log).forEach(k => { if (k < keep) delete log[k]; });
+    return { added, updated };
+  }
+  function stepsHistData(days) {
+    const out = []; const log = stepsState().log;
+    for (let i = days - 1; i >= 0; i--) { const d = addDays(todayISO(), -i); const L = log[d]; out.push({ d, n: L ? L.n : null, km: L ? L.km : null, g: (L && L.g) || stepGoal(d) }); }
+    return out;
+  }
+  function stepsChartSVG(rows) {
+    const W = 340, H = 150, padL = 4, padR = 30, padB = 18, padT = 14; const n = rows.length;
+    const max = Math.max(1000, ...rows.map(r => Math.max(r.n || 0, r.g || 0))) * 1.08;
+    const bw = (W - padL - padR) / n; const y = v => padT + (H - padT - padB) * (1 - v / max);
+    let s = '<svg class="stchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Pas par jour">';
+    [0.5, 1].forEach(f => { const v = Math.round(max * f / 1000) * 1000; s += '<line x1="0" x2="' + (W - padR + 4) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="ch-grid"/><text x="' + W + '" y="' + (y(v) + 3) + '" class="ch-axis" text-anchor="end">' + (v / 1000) + ' k</text>'; });
+    rows.forEach((r, i) => {
+      const x = padL + i * bw + bw * 0.18, w = Math.max(2, bw * 0.64);
+      if (r.n != null && r.n > 0) { const top = y(r.n); s += '<rect x="' + x.toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(1, (H - padB) - top).toFixed(1) + '" rx="' + Math.min(4, w / 2).toFixed(1) + '" class="' + (r.n >= r.g ? 'bar-ok' : 'bar') + '"><title>' + esc(fmtDayDate(r.d)) + ' : ' + fmtInt(r.n) + ' pas (objectif ' + fmtInt(r.g) + ')</title></rect>'; }
+      s += '<line x1="' + (x - 1).toFixed(1) + '" x2="' + (x + w + 1).toFixed(1) + '" y1="' + y(r.g).toFixed(1) + '" y2="' + y(r.g).toFixed(1) + '" class="goal-tick"/>';
+      if (n <= 7 || i % 5 === 4 || i === n - 1) s += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 4) + '" class="ch-axis" text-anchor="middle">' + (n <= 7 ? (WD_NAMES[WEEKDAY_KEYS[parseDate(r.d).getDay()]] || '').slice(0, 3) : parseDate(r.d).getDate()) + '</text>';
+    });
+    return s + '</svg>';
+  }
+  function openStepsHist() {
+    const days = state.ui.stepsHistDays === 30 ? 30 : 7; const rows = stepsHistData(days); const withData = rows.filter(r => r.n != null);
+    const tot = withData.reduce((s, r) => s + r.n, 0); const km = withData.reduce((s, r) => s + (r.km || 0), 0);
+    const ok = withData.filter(r => r.n >= r.g).length; const avg = withData.length ? tot / withData.length : 0;
+    const all = Object.keys(stepsState().log).length;
+    let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>👟 Historique des pas</h2><div class="small muted">' + all + ' jour' + (all > 1 ? 's' : '') + ' enregistré' + (all > 1 ? 's' : '') + '. Chaque jour repart de 0 à minuit ; la veille est archivée.</div>' +
+      '<div class="seg mt"><button class="' + (days === 7 ? 'on' : '') + '" data-a="sthist-days" data-v="7">7 jours</button><button class="' + (days === 30 ? 'on' : '') + '" data-a="sthist-days" data-v="30">30 jours</button></div>' +
+      '<div class="card" style="margin-top:10px">' + stepsChartSVG(rows) + '<div class="mkey"><span><i style="background:var(--c)"></i>pas du jour</span><span><i style="background:var(--ok)"></i>objectif atteint</span><span><i style="background:var(--ink);height:3px;vertical-align:3px"></i>objectif</span></div></div>' +
+      '<div class="bal-g"><div class="bal-t"><span>Moyenne / jour</span><b>' + fmtInt(avg) + '</b></div><div class="bal-t"><span>Objectif atteint</span><b>' + ok + '<small> / ' + withData.length + ' jours</small></b></div><div class="bal-t"><span>Total km</span><b>' + fmtN(km, 1) + '<small> km</small></b></div><div class="bal-t"><span>Kcal brûlées (nettes)</span><b>≈ ' + fmtInt(stepsKcal(tot)) + '</b></div></div>' +
+      '<div class="row mt"><button class="btn orange grow" data-a="sthist-import">⇩ Importer l\'historique (Scriptable)</button><button class="btn gray" data-a="steps-paste">↓ Coller</button></div>' +
+      '<div class="xs muted mt">« Importer » ouvre Scriptable, qui copie tout l\'historique enregistré par ton raccourci ; reviens ici et touche « Coller ».</div>' +
+      '<div class="sec-title"><b>Jour par jour</b></div><div class="group">' + rows.slice().reverse().map(r => '<div class="cell"><div class="grow"><div class="t small">' + esc(WD_NAMES[WEEKDAY_KEYS[parseDate(r.d).getDay()]]) + ' ' + esc(fmtDayDate(r.d)) + '</div><div class="s">' + (r.n == null ? 'pas de données' : (r.km ? fmtN(r.km, 1) + ' km · ' : '') + '≈ ' + fmtInt(stepsKcal(r.n)) + ' kcal · objectif ' + fmtInt(r.g)) + '</div></div><b class="' + (r.n != null && r.n >= r.g ? 'okc' : '') + '">' + (r.n == null ? '—' : fmtInt(r.n) + (r.n >= r.g ? ' ✓' : '')) + '</b></div>').join('') + '</div>';
+    openSheet(h, 'stepshist');
+  }
+  NAMED_SHEETS.stepshist = openStepsHist;
+
+  /* =====================================================================
+   * V4.1 — GÉNÉRATEUR DE BOUCLES DE MARCHE
+   * ===================================================================== */
+  const LOOP_COLORS = ['#0a84ff', '#8e5cf7', '#14a3a3'];
+  function loopState() { return state.ui._loop = state.ui._loop || { dist: 12, dir: null, start: null, busy: false, res: [], sel: 0, msg: '' }; }
+  function openLoops() { loopState(); openOverlay({ type: 'map', mode: 'loop' }); locateForLoop(); }
+  function locateForLoop() {
+    const L = loopState(); if (!navigator.geolocation) { L.msg = 'GPS indisponible : touche la carte pour choisir le départ.'; mapPanel(); return; }
+    L.msg = 'Recherche de ta position…'; mapPanel();
+    navigator.geolocation.getCurrentPosition(p => { L.start = [p.coords.latitude, p.coords.longitude]; L.msg = ''; loopDraw(true); mapPanel(); }, () => { L.msg = 'Position introuvable : touche la carte pour choisir le départ.'; mapPanel(); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+  function loopDraw(center) {
+    if (!MAP) return; const L = loopState();
+    MAP.lines = L.res.map((o, i) => ({ pts: o.pts, color: LOOP_COLORS[i % 3], width: i === L.sel ? 6 : 4, alpha: i === L.sel ? 1 : 0.45 }));
+    if (L.res[L.sel]) MAP.lines.push(MAP.lines.splice(L.sel, 1)[0]); // la boucle choisie au-dessus
+    MAP.markers = L.start ? [{ lat: L.start[0], lon: L.start[1], color: '#2f8a3a', r: 9 }] : [];
+    MAP.draw();
+    if (center && L.res[L.sel]) { const b = L.res[L.sel].pts; const la = b.map(p => p[0]), lo = b.map(p => p[1]); MAP.fit([Math.min(...la), Math.min(...lo), Math.max(...la), Math.max(...lo)], 40); }
+    else if (center && L.start) MAP.setView(L.start[0], L.start[1], 14);
+  }
+  async function runLoops() {
+    const L = loopState(); if (L.busy) return;
+    if (!L.start) { toast('Choisis d\'abord le départ (GPS ou touche la carte).'); return; }
+    if (!navigator.onLine) { L.msg = 'Pas de connexion : le calcul des boucles a besoin d\'internet.'; mapPanel(); return; }
+    L.busy = true; L.res = []; L.msg = 'Calcul des itinéraires…'; mapPanel();
+    try {
+      const res = await Loops.generate(L.start, L.dist * 1000, L.dir, state.profile.weightKg || 60, (u, o) => fetch(u, o), n => { L.msg = 'Calcul des itinéraires… (' + n + ')'; mapPanel(); });
+      L.res = res; L.sel = 0; L.msg = res.length ? '' : 'Aucune boucle trouvée ici : essaie une autre direction ou distance.';
+    } catch (e) { L.msg = 'Service d\'itinéraires indisponible (' + (e && e.message ? e.message : 'erreur') + '). Réessaie dans un instant.'; }
+    L.busy = false; loopDraw(true); mapPanel();
+  }
+  function loopPanelHTML() {
+    const L = loopState();
+    let h = '<div class="row wrap" style="gap:6px">' + [5, 8, 12, 15, 20].map(d => '<button class="chip ' + (L.dist === d ? 'on' : '') + '" data-a="loop-dist" data-v="' + d + '">' + d + ' km</button>').join('') +
+      '<input type="number" inputmode="decimal" min="2" max="40" step="0.5" value="' + L.dist + '" data-c="loop-km" style="max-width:84px;min-height:40px" aria-label="Distance libre (km)"></div>' +
+      '<div class="seg mt">' + [[null, 'Aléatoire'], [0, 'Nord'], [90, 'Est'], [180, 'Sud'], [270, 'Ouest']].map(d => '<button class="' + (L.dir === d[0] ? 'on' : '') + '" data-a="loop-dir" data-v="' + (d[0] == null ? '' : d[0]) + '">' + d[1] + '</button>').join('') + '</div>' +
+      '<div class="row mt"><button class="btn gray" data-a="loop-gps">📍 Ma position</button><button class="btn orange grow" data-a="loop-go" ' + (L.busy ? 'disabled' : '') + '>' + (L.busy ? 'Calcul…' : '🔁 Proposer des boucles') + '</button></div>' +
+      '<div class="xs muted mt">' + (L.start ? 'Départ : ' + L.start[0].toFixed(4) + ', ' + L.start[1].toFixed(4) + ' · touche la carte pour le déplacer.' : 'Touche la carte pour choisir un départ.') + '</div>' +
+      (L.msg ? '<div class="small mt">' + esc(L.msg) + '</div>' : '');
+    L.res.forEach((o, i) => {
+      const s = o.st; const sel = i === L.sel;
+      h += '<button class="card loopc ' + (sel ? 'sel' : '') + '" data-a="loop-sel" data-i="' + i + '" style="--lc:' + LOOP_COLORS[i % 3] + '"><div class="row"><b class="grow">Boucle ' + 'ABC'[i] + ' · ' + fmtKm(o.dist) + '</b><span class="small muted">' + fmtDur(s.sec65) + '–' + fmtDur(s.sec60) + '</span></div>' +
+        '<div class="trk-k"><span>↗ ' + (s.gain != null ? s.gain + ' m' : '—') + '</span><span>↘ ' + (s.loss != null ? s.loss + ' m' : '—') + '</span><span>≈ ' + s.kcal.net + ' kcal nettes</span><span>' + s.kcal.gross + ' brutes</span></div>' +
+        (o.router !== 'piéton' ? '<div class="xs" style="color:var(--warn)">Serveur piéton indisponible : itinéraire calculé sur le réseau routier, vérifie les trottoirs.</div>' : '') +
+        (o.eleErr ? '<div class="xs muted">Altitudes indisponibles pour cette boucle.</div>' : '') + '</button>';
+    });
+    const o = L.res[L.sel];
+    if (o) {
+      h += (o.pts3 && !o.eleErr ? '<div class="sec-title"><b>Profil de la boucle ' + 'ABC'[L.sel] + '</b><span>' + Math.round(o.st.min) + '–' + Math.round(o.st.max) + ' m</span></div>' + Track.profileSVG(o.pts3, 340, 110) : '') +
+        '<div class="row mt"><button class="btn grow" data-a="loop-follow">▶ Suivre en direct</button><button class="btn gray grow" data-a="loop-gpx">⇩ .gpx</button></div>' +
+        '<div class="xs muted mt">Durée à 6–6,5 km/h. Calories : équation de marche ACSM avec le coût de la montée (D+), pour ' + fmtN(state.profile.weightKg || 60, 1) + ' kg. Itinéraires © OpenStreetMap (FOSSGIS OSRM), altitudes Open-Meteo.</div>';
+    }
+    return h;
+  }
+  async function loopGPX() {
+    const L = loopState(); const o = L.res[L.sel]; if (!o) return;
+    const name = 'Boucle ' + fmtN(o.dist / 1000, 1) + ' km'; const fname = 'boucle-' + Math.round(o.dist / 100) / 10 + 'km.gpx';
+    const file = new File([Track.toGPX(name, o.pts3 || o.pts.map(p => [p[0], p[1], null, null]))], fname, { type: 'application/gpx+xml' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = fname; document.body.appendChild(a); a.click(); a.remove();
   }
 
   /* =====================================================================
@@ -2206,6 +2417,20 @@
     toast(m === 'maintien' ? 'Pause maintien : 2 050 kcal/jour' : m === 'reverse' ? 'Sortie de sèche : +100 kcal par semaine' : 'Retour à la sèche');
   }
   const A = {
+    /* V4.1 : préparation, historique des pas, boucles */
+    'prep-start': el => startPrep(el.dataset.date, el.dataset.slot),
+    'prep-stop': () => { state.prep = null; state.timers = (state.timers || []).filter(t => t.id !== 'prep'); save(); render(); },
+    'steps-hist': () => openStepsHist(),
+    'sthist-days': el => { state.ui.stepsHistDays = +el.dataset.v; save(); openStepsHist(); },
+    'sthist-import': () => { state.ui._awaitPaste = Date.now(); location.href = 'scriptable:///run/' + encodeURIComponent(SCRIPT_NAME) + '?export=pas'; },
+    'loop-open': () => openLoops(),
+    'loop-dist': el => { loopState().dist = +el.dataset.v; mapPanel(); },
+    'loop-dir': el => { loopState().dir = el.dataset.v === '' ? null : +el.dataset.v; mapPanel(); },
+    'loop-gps': () => locateForLoop(),
+    'loop-go': () => runLoops(),
+    'loop-sel': el => { loopState().sel = +el.dataset.i; loopDraw(true); mapPanel(); },
+    'loop-gpx': () => loopGPX(),
+    'loop-follow': () => { const L = loopState(); const o = L.res[L.sel]; if (!o) return; REC.guide = o.pts; recStart(); },
     /* V4.0 : pas */
     'steps-sync': () => { const name = stepsState().scName || SHORTCUT_NAME; state.ui._awaitPaste = Date.now(); location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(name) + '&input=text&text=app'; },
     'steps-paste': () => { pasteSteps(); },
@@ -2221,7 +2446,7 @@
     'steps-goals': () => { const s = stepsState(); ['repos', 'muscu', 'marche', 'marche2'].forEach(k => { const v = parseInt($('#sg-' + k).value, 10); if (v >= 1000 && v <= 60000) s.goals[k] = v; }); const sc = ($('#st-sc').value || '').trim(); s.scName = sc && sc !== SHORTCUT_NAME ? sc : undefined; save(); closeSheet(); render(); toast('Objectifs de pas enregistrés ✓'); },
     'steps-nomarche': () => { dayRec(todayISO()).stepsNoMarche = true; save(); render(); },
     /* V4.0 : activité / carte */
-    'rec-start': () => recStart(),
+    'rec-start': () => { if (!REC.on) REC.guide = null; recStart(); },
     'rec-open': () => openOverlay({ type: 'map', mode: 'rec' }),
     'rec-pause': () => { const now = Date.now(); if (REC.paused) { REC.pausedMs += now - REC.pauseAt; REC.paused = false; } else { REC.paused = true; REC.pauseAt = now; } mapPanel(); },
     'rec-finish': () => recFinish(),
@@ -2344,8 +2569,8 @@
     trim: el => { const r = dayRec(today()); r.trim = +el.dataset.v; save(); render(); openExtra(); toast(r.trim ? 'Repas restants allégés' : 'Ajustement annulé'); },
     // Repas : échange & restes
     'swap-open': el => openSwap(el.dataset.k),
-    'swap-do': el => { const i = DAY_KEYS.indexOf(el.dataset.k), j = +el.dataset.j; const d = state.week.dinners; [d[i], d[j]] = [d[j], d[i]]; save(); closeSheet(); render(); const w = swapWarnings(); toast(w ? 'Échangé. ' + w : 'Dîners échangés ✓ Liste recalculée.'); },
-    'swap-tpl': el => { const i = DAY_KEYS.indexOf(el.dataset.k); state.week.dinners[i] = el.dataset.id; save(); closeSheet(); render(); const w = swapWarnings(); toast(w ? 'Remplacé. ' + w : 'Dîner remplacé ✓ Liste recalculée.'); },
+    'swap-do': el => { const i = DAY_KEYS.indexOf(el.dataset.k), j = +el.dataset.j; const d = state.week.dinners; [d[i], d[j]] = [d[j], d[i]]; save(); closeSheet(); render(); const w = swapWarnings(); toast(w ? 'Échangé. ' + w : 'Soupers échangés ✓ Liste recalculée.'); },
+    'swap-tpl': el => { const i = DAY_KEYS.indexOf(el.dataset.k); state.week.dinners[i] = el.dataset.id; save(); closeSheet(); render(); const w = swapWarnings(); toast(w ? 'Remplacé. ' + w : 'Souper remplacé ✓ Liste recalculée.'); },
     leftovers: () => { state.ui._left = null; openLeftovers(); },
     'left-toggle': el => { const s = state.ui._left; const id = el.dataset.id; if (s.items[id] != null) delete s.items[id]; else s.items[id] = +el.dataset.def; s.day = $('#left-day').value; openLeftovers(); },
     'left-apply': el => {
@@ -2354,7 +2579,7 @@
       if (cur >= 0 && cur !== idx) [d[cur], d[idx]] = [d[idx], d[cur]]; else d[idx] = tplId;
       const tpl = DINNERS.find(x => x.id === tplId); const force = {};
       Object.keys(s.items).forEach(id => { const pr = CAT_INDEX[id]; if (tpl.items.some(i => i.role !== 'S' && (i.id === id || (CAT_INDEX[i.id] && CAT_INDEX[i.id].g === pr.g)))) force[id] = s.items[id]; });
-      state.week.force[day] = force; state.ui.day = day; save(); closeSheet(); render(); toast('Dîner de ' + DAY_NAMES[day].toLowerCase() + ' ajusté pour finir tes restes ✓');
+      state.week.force[day] = force; state.ui.day = day; save(); closeSheet(); render(); toast('Souper de ' + DAY_NAMES[day].toLowerCase() + ' ajusté pour finir tes restes ✓');
     },
     'force-clear': () => { state.week.force = {}; save(); render(); },
     // Courses
@@ -2469,7 +2694,7 @@
     export: () => doExport(),
     import: () => { const f = $('#import-file'); f.value = ''; f.click(); },
     confirmimport: () => confirmImport(),
-    reroll: () => { state.week.seed = (state.week.seed + 7919) % 1e9; state.week.dinners = generateDinners(state.week.seed); state.week.subs = {}; state.week.force = {}; save(); render(); toast('Nouvelle combinaison de dîners'); },
+    reroll: () => { state.week.seed = (state.week.seed + 7919) % 1e9; state.week.dinners = generateDinners(state.week.seed); state.week.subs = {}; state.week.force = {}; save(); render(); toast('Nouvelle combinaison de soupers'); },
     newweek: () => {
       let next = upcomingSunday(today()); if (daysBetween(state.week.start, next) < 7) next = addDays(state.week.start, 7);
       const nextCycle = state.week.cycle != null ? (state.week.cycle + 1) % 4 : 0;
@@ -2499,6 +2724,8 @@
       if (k === 'fatG') v = Math.min(50, Math.max(45, v));
       state.profile[k] = v; save(); render();
     } else if (c === 'rem-on') { const r = remState(); const id = r.presets[r.edit].items[+el.dataset.i].id; REM_KEYS.forEach(k => r.presets[k].items.forEach(it => { if (it.id === id) it.on = el.checked; })); save(); render(); }
+    else if (c === 'rem-prep') { remState().prepAlerts = el.checked; save(); render(); }
+    else if (c === 'loop-km') { const v = parseFloat(String(el.value).replace(',', '.')); if (v >= 2 && v <= 40) { loopState().dist = v; mapPanel(); } }
     else if (c === 'rem-wake') { if (el.value) { const r = remState(); r.presets[r.edit].wake = el.value; save(); render(); } }
     else if (c === 'gpx') { const f = el.files && el.files[0]; el.value = ''; if (f) importGPXFile(f); }
     else if (c === 'showexcl') { state.ui.showExcl = el.checked; save(); render(); }
@@ -2570,6 +2797,7 @@
   save();
   render();
   loadPhotos().then(() => { if (Object.keys(PHOTO_URLS).length) render(); });
+  setTimeout(() => { if (navigator.onLine !== false) ensureLeaflet(20000); }, 5000); // précharge la carte (mise en cache pour l'usage hors ligne)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').then(reg => {
       reg.addEventListener('updatefound', () => { const nw = reg.installing; if (!nw) return; nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Nouvelle version téléchargée : ferme et rouvre l\'app pour l\'activer.'); }); });

@@ -5,7 +5,7 @@
 const DAY_KEYS = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven'];
 const DAY_NAMES = { dim: 'Dimanche', lun: 'Lundi', mar: 'Mardi', mer: 'Mercredi', jeu: 'Jeudi', ven: 'Vendredi' };
 const DAY_SHORT = { dim: 'Dim', lun: 'Lun', mar: 'Mar', mer: 'Mer', jeu: 'Jeu', ven: 'Ven' };
-const SLOT_NAMES = { pdj: 'Petit-déjeuner', dej: 'Déjeuner', col: 'Collation', din: 'Dîner' };
+const SLOT_NAMES = { pdj: 'Déjeuner', dej: 'Dîner', col: 'Collation', din: 'Souper' };
 
 /* Répartition de la journée par type de jour */
 const SPLITS = {
@@ -239,7 +239,7 @@ function solveMeal(tpl, target, state, forced) {
 }
 function roundFixed(pr, g) { return g < 20 ? Math.round(g) : Math.round(g / 5) * 5; }
 
-/* ---------- Choix des dîners de la semaine ---------- */
+/* ---------- Choix des soupers de la semaine ---------- */
 function freshProtein(tpl) {
   const P = tpl.items.find(i => i.role === 'P');
   const X = tpl.items.filter(i => i.role === 'X');
@@ -251,7 +251,7 @@ function dinnersValid(seq) {
   const tpls = seq.map(id => DINNERS.find(d => d.id === id));
   if (tpls.some(t => !t)) return false;
   const count = f => tpls.filter(f).length;
-  if (count(t => t.rice) > 1) return false;                       // riz ≤ 2 repas / semaine (dîner + reste)
+  if (count(t => t.rice) > 1) return false;                       // riz ≤ 2 repas / semaine (souper + reste)
   if (count(t => t.prot === 'poisson-gras') < 1) return false;     // petit poisson gras / saumon
   if (count(t => t.prot === 'poisson-blanc') < 1) return false;    // poisson blanc maigre
   if (count(t => t.prot === 'legumineuse' || t.prot === 'tofu') < 1) return false;
@@ -262,7 +262,7 @@ function dinnersValid(seq) {
   }
   if (count(t => t.carb === 'pdt') > 2) return false;
   if (count(t => t.carb === 'pates') > 2) return false;
-  if (count(t => t.carb === 'couscous-perle') > 2) return false;  // couscous perlé : 2 dîners max
+  if (count(t => t.carb === 'couscous-perle') > 2) return false;  // couscous perlé : 2 soupers max
   for (let i = 1; i < tpls.length; i++) {
     if (tpls[i].prot === tpls[i - 1].prot) return false;
     if (tpls[i].carb === tpls[i - 1].carb) return false;
@@ -323,7 +323,7 @@ function buildDay(state, key, dinners) {
   const kcalGoal0 = tg.kcal * shareSum;
   let cTarget = tg.c;
   let fatScale = 1;
-  // Restes à finir (dîner du jour + déjeuner du lendemain) et extras hors plan (on retire des glucides aux repas pas encore mangés)
+  // Restes à finir (souper du jour + dîner du lendemain) et extras hors plan (on retire des glucides aux repas pas encore mangés)
   const force = (state.week && state.week.force) || {};
   const prevKey = DAY_KEYS[idx - 1];
   const forcedFor = slot => {
@@ -460,7 +460,7 @@ function shoppingList(state, plan) {
     if (!need[it.id]) { need[it.id] = 0; usedIn[it.id] = new Set(); firstDay[it.id] = d.idx; }
     if (it.role !== 'S') need[it.id] += (it.g || 0) / (pr.ed || 1);
     usedIn[it.id].add(m.tpl.n);
-    // jour de cuisson réel : un déjeuner = reste du dîner de la veille
+    // jour de cuisson réel : un dîner = reste du souper de la veille
     const cookIdx = m.slot === 'dej' ? d.idx - 1 : d.idx;
     if (cookIdx > (firstDay[it.id + '_last'] || -1)) firstDay[it.id + '_last'] = cookIdx;
   })));
@@ -512,7 +512,7 @@ function shoppingList(state, plan) {
   return { lines, totals };
 }
 
-/* ---------- Mois complet : cycle de 4 semaines (les 11 dîners, chacun 1 à 2 fois) ---------- */
+/* ---------- Mois complet : cycle de 4 semaines (les 11 soupers, chacun 1 à 2 fois) ---------- */
 const MONTH_CYCLE = [
   ['curry-poulet', 'colin-tomate', 'dinde-polenta', 'tofu-boulgour', 'maquereau-pates'],
   ['curry-poulet', 'sardines-pdt', 'pates-poulet', 'dahl', 'colin-puree'],
