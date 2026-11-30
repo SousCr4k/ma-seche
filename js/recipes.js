@@ -528,6 +528,31 @@ const BREAKFASTS = [
     ]
   },
   {
+    id: 'pdj-placard', n: 'Déjeuner du lundi (placard) : porridge au lait sans lactose, 2 œufs & framboises', time: '10 min', kind: 'pdj', stockOnly: true,
+    items: [
+      { id: 'oeufs6', role: 'P', g: 110, min: 100, max: 165, label: '2 à 3 œufs' },
+      { id: 'avoine', role: 'C', g: 50, min: 30, max: 90 },
+      { id: 'lait-sl', role: 'X', g: 200, label: 'UHT sans lactose' },
+      { id: 'framboise-s', role: 'X', g: 70 },
+      { id: 'huile-ev', role: 'F', g: 2 },
+      { id: 'sel', role: 'S', txt: '1 pincée' }
+    ],
+    steps: [
+      '## Pourquoi ce déjeuner',
+      'Lundi matin, tu n\'as pas encore fait les courses : tout vient du placard, du frigo (œufs) et du congélateur.',
+      '## Avant d\'allumer',
+      'Sors : la petite casserole, le poêlon, une spatule, un bol, une fourchette et une cuillère.',
+      'Pèse les flocons ({avoine}) dans la casserole et ajoute le lait sans lactose ({lait-sl}).',
+      'Casse les œufs ({oeufs6}) dans le bol, ajoute 1 pincée de sel, bats 20 s à la fourchette.',
+      'Pèse les framboises surgelées ({framboise-s}) : elles vont directement dans le porridge.',
+      '## Cuisson',
+      'Taque 1 — Casserole sur {feu:moyen-doux}. Compte 5 min en remuant toutes les 30 s : le porridge épaissit. Ajoute les framboises la dernière minute.',
+      'Taque 2 — Poêlon sur {feu:doux}, 1 min. 2–3 gouttes d\'huile ({huile-ev}), étale-les avec la spatule.',
+      'Taque 2 — Verse les œufs. Remue doucement et sans arrêt avec la spatule : 2 min.',
+      'Retire le poêlon de la taque quand les œufs sont encore brillants : ils finissent de cuire tout seuls.'
+    ]
+  },
+  {
     id: 'bol-ff', n: 'Bol fromage blanc sans lactose, flocons, framboises & beurre de cacahuète', time: '5 min', kind: 'pdj',
     items: [
       { id: 'fb-sl', role: 'P', g: 220, min: 120, max: 350 },
@@ -593,6 +618,7 @@ const MARMITON_Q = {
   'porridge': 'porridge banane beurre de cacahuète',
   'avoine-oeufs': 'oeufs brouillés',
   'bol-ff': 'bol fromage blanc flocons avoine framboises',
+  'pdj-placard': 'porridge lait framboises oeufs brouillés',
   'ff-banane': 'fromage blanc banane',
   'ff-pomme': 'fromage blanc pomme cannelle'
 };
@@ -606,7 +632,7 @@ function marmitonUrl(id) {
 const PREP_TIMES = {
   'curry-poulet': [10, 20, 7], 'pates-poulet': [10, 20, 6], 'sardines-pdt': [10, 20, 5], 'colin-puree': [10, 25, 8], 'dahl': [10, 25, 7],
   'tofu-boulgour': [10, 20, 6], 'tortilla': [10, 30, 5], 'maquereau-pates': [10, 15, 6], 'dinde-polenta': [10, 20, 7], 'colin-tomate': [8, 22, 8],
-  'poulet-cuisse-pdt': [10, 30, 7], 'porridge': [3, 5], 'avoine-oeufs': [4, 6], 'bol-ff': [3, 2], 'ff-banane': [2, 0], 'ff-pomme': [2, 0]
+  'poulet-cuisse-pdt': [10, 30, 7], 'porridge': [3, 5], 'avoine-oeufs': [4, 6], 'bol-ff': [3, 2], 'ff-banane': [2, 0], 'ff-pomme': [2, 0], 'pdj-placard': [4, 6]
 };
 [].concat(DINNERS, BREAKFASTS, SNACKS).forEach(r => {
   const t = PREP_TIMES[r.id]; const total = parseInt(r.time, 10) || 10;

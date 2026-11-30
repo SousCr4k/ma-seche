@@ -1,4 +1,4 @@
-/* Fiches exercices : planche anatomique (face/dos), personnage au trait en volume (départ → arrivée),
+/* Fiches exercices : planche anatomique (face/dos), silhouette pleine stylisée (V4.2 : zones de travail en orange, départ → arrivée),
  * placement, posture, erreurs. Tout est dessiné en SVG : net sur l'écran Retina, léger, disponible hors ligne.
  */
 
@@ -132,13 +132,13 @@ function circ(c, r) { return 'M' + f2([c[0] - r, c[1]]) + ' a' + r + ',' + r + '
 /* Couche : contour (trait épais) puis remplissage → une seule silhouette propre */
 function layer(paths, fill, extra) {
   const d = [].concat.apply([], paths.map(x => Array.isArray(x) ? x : [x])).filter(Boolean);
-  return '<g stroke="' + FIG_INK + '" stroke-width="2" stroke-linejoin="round" fill="' + FIG_INK + '">' + d.map(x => '<path d="' + x + '"/>').join('') + '</g>' +
+  return '<g  fill="' + FIG_INK + '">' + d.map(x => '<path d="' + x + '"/>').join('') + '</g>' +
     '<g fill="' + fill + '">' + d.map(x => '<path d="' + x + '"/>').join('') + '</g>' + (extra || '');
 }
 function hem(a, b, t, w) {
   // trait d'ourlet en travers du segment a→b, au point t
   const u = U(V(a, b)), n = [-u[1], u[0]], m = P(a, V(a, b), t);
-  return '<path d="M' + f2(P(m, n, w / 2 + 0.4)) + ' L' + f2(P(m, n, -w / 2 - 0.4)) + '" stroke="' + FIG_INK + '" stroke-width="0.9" fill="none" stroke-linecap="round"/>';
+  return '<path d="M' + f2(P(m, n, w / 2 + 0.4)) + ' L' + f2(P(m, n, -w / 2 - 0.4)) + '"  fill="none" stroke-linecap="round"/>';
 }
 function shoe(ankle, knee, fr, toeDir) {
   // chaussure : du talon vers les orteils, perpendiculaire au tibia, côté avant du corps
@@ -168,7 +168,7 @@ function head(j, fr) {
   s += '<path d="M' + f2(h1) + ' Q' + f2(P(P(c, up, 9.2), back, 3.2)) + ' ' + f2(h2) + ' Q' + f2(P(P(c, back, 7.4), up, 0.6)) + ' ' + f2(h3) + ' Q' + f2(P(P(c, back, 3), up, 0)) + ' ' + f2(h4) + ' Q' + f2(P(P(c, up, 3.6), face, 1)) + ' ' + f2(h1) + ' Z" fill="' + FIG_INK + '"/>';
   // oreille + œil
   const ear = P(P(c, back, 1.2), up, -0.6);
-  s += '<path d="' + circ(ear, 1.5) + '" fill="#fff" stroke="' + FIG_INK + '" stroke-width="0.7"/>';
+  s += '<path d="' + circ(ear, 1.5) + '" fill="#fff" />';
   s += '<path d="' + circ(P(P(c, face, 3.8), up, 1.2), 0.55) + '" fill="' + FIG_INK + '"/>';
   return s;
 }
@@ -182,48 +182,62 @@ function torso(j, fr, belly) {
     ' Q' + f2(at(0.66, -4)) + ' ' + f2(at(0.45, -5.2)) + ' Q' + f2(at(0.18, -7.2)) + ' ' + f2(at(0.02, -5.4)) + ' Q' + f2(at(-0.08, -3.6)) + ' ' + f2(at(-0.06, -1)) + ' Z';
   return { d, at };
 }
-function figureSVG(j, fr) {
-  fr = fr || 1;
+/* V4.2 — silhouette pleine, courbes fluides, sans contours : corps noir doux, membres arrière gris chaud,
+ * zones qui travaillent en orange (selon les muscles principaux de l'exercice). */
+const FIG = { body: '#262422', far: '#a39c92', hot: '#f26419', hotFar: '#f6a06b', skin: '#262422', bg: '#f7f3ec', floor: '#ebe4d8', line: '#d8cfc1' };
+function hlFromMuscles(mus) {
+  const p = (mus && mus.p) || []; const has = l => l.some(m => p.indexOf(m) >= 0);
+  return {
+    torso: has(['pecs', 'abs', 'obliques', 'transverse', 'serratus', 'lats', 'traps', 'rhomboids', 'lower_back']),
+    arms: has(['triceps', 'biceps', 'forearms', 'delt_front', 'delt_rear']),
+    upper: has(['delt_front', 'delt_rear', 'triceps', 'biceps', 'lats']),
+    legs: has(['quads', 'hamstrings', 'calves']),
+    hips: has(['glutes', 'hamstrings', 'lower_back'])
+  };
+}
+function blob(paths, fill) { const d = [].concat.apply([], paths.map(x => Array.isArray(x) ? x : [x])).filter(Boolean); return '<path d="' + d.join(' ') + '" fill="' + fill + '"/>'; }
+function figureSVG(j, fr, hl) {
+  fr = fr || 1; hl = hl || {};
   const T = torso(j, fr, j.belly);
-  const shoulder = circ(j.sh, 4.2);
   let s = '';
-  // membres arrière (gris clair)
-  if (j.kn2 && j.ft2) s += layer([limb(j.hip, j.kn2, 10, 7.4, 1.2, fr, 0.35), limb(j.kn2, j.ft2, 7, 4.4, 1.6, -fr, 0.3), shoe(j.ft2, j.kn2, fr, j.toe2)], '#e9e9ec');
-  if (j.el2 && j.ha2) s += layer([limb(j.sh, j.el2, 6.4, 5, 0.8, fr, 0.4), limb(j.el2, j.ha2, 5, 3.8, 0.8, fr, 0.3), handPath(j.el2, j.ha2)], '#e9e9ec') + (j.db2 ? dumbbellSVG(j.ha2) : '');
-  // buste + short + tête
-  const shortsTop = T.at(0.8, 0);
-  s += layer([T.d, shoulder], '#ffffff');
-  s += head(j, fr);
-  // jambe avant (short gris sur le haut de la cuisse)
-  const thigh = limb(j.hip, j.kn, 10.6, 7.6, 1.4, fr, 0.35), calf = limb(j.kn, j.ft, 7.4, 4.6, 1.8, -fr, 0.3);
-  s += layer([thigh, calf, shoe(j.ft, j.kn, fr, j.toe)], '#ffffff');
-  const kneeMid = P(j.hip, V(j.hip, j.kn), 0.5);
+  // membres arrière (gris chaud, ou orange clair s'ils travaillent)
+  if (j.kn2 && j.ft2) s += blob([limb(j.hip, j.kn2, 10.4, 7.2, 1.4, fr, 0.35), limb(j.kn2, j.ft2, 7, 4.2, 1.8, -fr, 0.3), shoe(j.ft2, j.kn2, fr, j.toe2)], hl.legs ? FIG.hotFar : FIG.far);
+  if (j.el2 && j.ha2) s += blob([limb(j.sh, j.el2, 6.6, 5, 1, fr, 0.4), limb(j.el2, j.ha2, 5, 3.6, 1, fr, 0.3), handPath(j.el2, j.ha2)], hl.arms ? FIG.hotFar : FIG.far) + (j.db2 ? dumbbellSVG(j.ha2) : '');
+  // bassin + cuisse avant
   const pelvis = P(j.hip, U(V(j.hip, j.sh)), 6.5);
-  s += layer([limb(pelvis, j.hip, 13.6, 12.4, 0.4, -fr, 0.5), limb(j.hip, kneeMid, 11.8, 9.8, 0.8, fr, 0.4)], '#dcdde2');
-  s += shoe(j.ft, j.kn, fr, j.toe).map(d => '<path d="' + d + '" fill="#45464c"/>').join('');
-  // bras avant (manche courte)
-  const upper = limb(j.sh, j.el, 6.8, 5.2, 0.9, fr, 0.42), fore = limb(j.el, j.ha, 5.4, 3.9, 0.9, fr, 0.3);
+  const thigh = limb(j.hip, j.kn, 11, 7.6, 1.6, fr, 0.35), calf = limb(j.kn, j.ft, 7.4, 4.4, 2, -fr, 0.3);
+  s += blob([limb(pelvis, j.hip, 13.4, 12.4, 0.6, -fr, 0.5)], hl.hips ? FIG.hot : FIG.body);
+  s += blob([thigh, calf], hl.legs ? FIG.hot : FIG.body);
+  s += blob([shoe(j.ft, j.kn, fr, j.toe)], FIG.body);
+  // buste
+  s += blob([T.d, circ(j.sh, 4.6)], hl.torso ? FIG.hot : FIG.body);
+  // tête : cou + crâne lisse
+  const neckBase = P(j.sh, V(j.sh, j.head), 0.28); const up = U(V(neckBase, j.head)); const face = [up[1] * fr, -up[0] * fr];
+  s += blob([limb(neckBase, P(j.head, up, -2), 5.4, 4.6, 0, 1, 0.5), circ(P(j.head, face, -0.2), 6.6), limb(P(j.head, up, 0.6), P(P(j.head, face, 4.2), up, -3.4), 6.2, 3.4, 0, 1, 0.5)], FIG.body);
+  // bras avant
   if (j.db) s += dumbbellSVG(j.ha);
-  s += layer([upper, fore, handPath(j.el, j.ha)], '#ffffff');
-  s += layer([limb(P(j.sh, U(V(j.el, j.sh)), 1.5), P(j.sh, V(j.sh, j.el), 0.42), 8.4, 7.4, 0.4, fr, 0.5)], '#ffffff');
+  s += blob([limb(j.sh, j.el, 7, 5.2, 1.1, fr, 0.42)], hl.upper || hl.arms ? FIG.hot : FIG.body);
+  s += blob([limb(j.el, j.ha, 5.4, 3.8, 1, fr, 0.3), handPath(j.el, j.ha)], hl.arms ? FIG.hot : FIG.body);
+  // liseré clair pour détacher le bras du buste (lisibilité sans contour noir)
+  s += '<path d="' + limb(j.sh, j.el, 7, 5.2, 1.1, fr, 0.42)[0] + '" fill="none" stroke="' + FIG.bg + '" stroke-width="0.9" opacity=".9"/>';
   return s;
 }
 function dumbbellSVG(p) {
   // haltère vu de bout : plaque hexagonale
   let pts = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; pts.push(f2([p[0] + Math.cos(a) * 6.2, p[1] + Math.sin(a) * 6.2])); }
   let pi = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; pi.push(f2([p[0] + Math.cos(a) * 3.6, p[1] + Math.sin(a) * 3.6])); }
-  return '<path d="M' + pts.join(' L') + ' Z" fill="#55565c" stroke="' + FIG_INK + '" stroke-width="1" stroke-linejoin="round"/><path d="M' + pi.join(' L') + ' Z" fill="#76777e"/>';
+  return '<path d="M' + pts.join(' L') + ' Z" fill="#4a4743"/><path d="M' + pi.join(' L') + ' Z" fill="#6d6964"/>';
 }
 
 const FLOOR = 104;
-const WOOD = 'fill="#d9b88f" stroke="' + FIG_INK + '" stroke-width="1.1" stroke-linejoin="round"';
-const METAL = 'fill="#9a9ca3" stroke="' + FIG_INK + '" stroke-width="1" stroke-linejoin="round"';
+const WOOD = 'fill="#dccbb0"';
+const METAL = 'fill="#b5afa6"';
 const PROPS = {
   chair: { box: [6, 44, 38, 104], back: '<rect x="7.5" y="44" width="3.2" height="60" rx="1" ' + WOOD + '/><rect x="33" y="72" width="3" height="32" rx="1" ' + WOOD + '/><rect x="7" y="69" width="30.5" height="4.6" rx="1.6" ' + WOOD + '/><rect x="11" y="73" width="3" height="31" rx="1" ' + WOOD + '/>' },
   chairBack: { box: [18, 36, 52, 104], back: '<rect x="19.5" y="36" width="3.2" height="68" rx="1" ' + WOOD + '/><rect x="45" y="64" width="3" height="40" rx="1" ' + WOOD + '/><rect x="19" y="61" width="31" height="4.6" rx="1.6" ' + WOOD + '/><rect x="23" y="65" width="3" height="39" rx="1" ' + WOOD + '/>' },
   table: { box: [58, 34, 148, 104], back: '<rect x="63" y="40" width="3.6" height="64" rx="1" ' + WOOD + '/><rect x="140" y="40" width="3.6" height="64" rx="1" ' + WOOD + '/><rect x="58" y="34.5" width="90" height="5.5" rx="1.8" ' + WOOD + '/>' },
-  bed: { box: [100, 64, 150, 104], back: '<rect x="104" y="76" width="3" height="28" rx="1" ' + WOOD + '/><rect x="144" y="76" width="3" height="28" rx="1" ' + WOOD + '/><rect x="101" y="72" width="49" height="5" rx="1.4" ' + WOOD + '/><rect x="101" y="64.5" width="49" height="8" rx="3.5" fill="#e3e7f0" stroke="' + FIG_INK + '" stroke-width="1.1"/>' },
-  bedLow: { box: [94, 68, 150, 104], back: '<rect x="98" y="80" width="3" height="24" rx="1" ' + WOOD + '/><rect x="144" y="80" width="3" height="24" rx="1" ' + WOOD + '/><rect x="95" y="76" width="55" height="5" rx="1.4" ' + WOOD + '/><rect x="95" y="68.5" width="55" height="8" rx="3.5" fill="#e3e7f0" stroke="' + FIG_INK + '" stroke-width="1.1"/>' },
+  bed: { box: [100, 64, 150, 104], back: '<rect x="104" y="76" width="3" height="28" rx="1" ' + WOOD + '/><rect x="144" y="76" width="3" height="28" rx="1" ' + WOOD + '/><rect x="101" y="72" width="49" height="5" rx="1.4" ' + WOOD + '/><rect x="101" y="64.5" width="49" height="8" rx="3.5" fill="#e3e7f0" />' },
+  bedLow: { box: [94, 68, 150, 104], back: '<rect x="98" y="80" width="3" height="24" rx="1" ' + WOOD + '/><rect x="144" y="80" width="3" height="24" rx="1" ' + WOOD + '/><rect x="95" y="76" width="55" height="5" rx="1.4" ' + WOOD + '/><rect x="95" y="68.5" width="55" height="8" rx="3.5" fill="#e3e7f0" />' },
   bar: { box: [36, 6, 114, 20], back: '<rect x="38" y="8" width="3" height="10" ' + METAL + '/><rect x="109" y="8" width="3" height="10" ' + METAL + '/>', front: '<rect x="36" y="12.4" width="78" height="3.4" rx="1.7" ' + METAL + '/>' }
 };
 function poseBox(m) {
@@ -243,21 +257,28 @@ function arrowSVG(from, to) {
   if (!from || !to) return '';
   const mx = (from[0] + to[0]) / 2 + (to[1] - from[1]) * 0.35, my = (from[1] + to[1]) / 2 - (to[0] - from[0]) * 0.35;
   const u = U(V([mx, my], to)), n = [-u[1], u[0]];
-  const tip = to, b1 = P(P(to, u, -4.2), n, 2.4), b2 = P(P(to, u, -4.2), n, -2.4);
-  return '<path d="M' + f2(from) + ' Q' + f2([mx, my]) + ' ' + f2(P(to, u, -2)) + '" fill="none" stroke="#0a84ff" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3 2.4"/><path d="M' + f2(tip) + ' L' + f2(b1) + ' L' + f2(b2) + ' Z" fill="#0a84ff"/>';
+  const tip = P(to, u, 1), b1 = P(P(to, u, -4.6), n, 3), b2 = P(P(to, u, -4.6), n, -3);
+  return '<path d="M' + f2(from) + ' Q' + f2([mx, my]) + ' ' + f2(P(to, u, -3)) + '" fill="none" stroke="#ffffff" stroke-width="4.4" stroke-linecap="round" opacity=".85"/>' +
+    '<path d="M' + f2(from) + ' Q' + f2([mx, my]) + ' ' + f2(P(to, u, -3)) + '" fill="none" stroke="' + FIG.hot + '" stroke-width="2.2" stroke-linecap="round"/>' +
+    '<path d="M' + f2(tip) + ' L' + f2(b1) + ' Q' + f2(P(to, u, -3.2)) + ' ' + f2(b2) + ' Z" fill="' + FIG.hot + '" stroke="#ffffff" stroke-width=".8" stroke-linejoin="round"/>' +
+    '<circle cx="' + from[0] + '" cy="' + from[1] + '" r="1.8" fill="' + FIG.hot + '" stroke="#fff" stroke-width=".8"/>';
 }
-function panelSVG(m, pose, title, arrowPts) {
+function panelSVG(m, pose, title, arrowPts, hl, ghost) {
   const b = m._box || (m._box = poseBox(m));
   const props = (m.props || []).map(p => PROPS[p]).filter(Boolean);
   return '<svg class="pose" viewBox="' + b.map(v => Math.round(v * 10) / 10).join(' ') + '" role="img" aria-label="' + title + '">' +
-    '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" fill="#f6f6f8"/>' +
-    '<rect x="' + b[0] + '" y="' + FLOOR + '" width="' + b[2] + '" height="' + (b[1] + b[3] - FLOOR) + '" fill="#e7e7eb"/><line x1="' + b[0] + '" x2="' + (b[0] + b[2]) + '" y1="' + FLOOR + '" y2="' + FLOOR + '" stroke="#b4b4bb" stroke-width="1"/>' +
-    props.map(p => p.back || '').join('') + figureSVG(pose, m.fr) + props.map(p => p.front || '').join('') + arrowSVG(arrowPts && arrowPts[0], arrowPts && arrowPts[1]) + '</svg>';
+    '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" fill="' + FIG.bg + '"/>' +
+    '<ellipse cx="' + (b[0] + b[2] / 2) + '" cy="' + (FLOOR + 1.5) + '" rx="' + (b[2] * 0.42) + '" ry="2.2" fill="' + FIG.floor + '"/>' +
+    '<line x1="' + b[0] + '" x2="' + (b[0] + b[2]) + '" y1="' + FLOOR + '" y2="' + FLOOR + '" stroke="' + FIG.line + '" stroke-width="0.8"/>' +
+    props.map(p => p.back || '').join('') +
+    (ghost ? '<g opacity=".16">' + figureSVG(ghost, m.fr, {}) + '</g>' : '') +
+    figureSVG(pose, m.fr, hl) + props.map(p => p.front || '').join('') + arrowSVG(arrowPts && arrowPts[0], arrowPts && arrowPts[1]) + '</svg>';
 }
-function movementSVG(m) {
+function movementSVG(m, muscles) {
   if (!m) return '';
-  return '<div class="moves"><figure>' + panelSVG(m, m.start, 'Position de départ', null) + '<figcaption><b>1</b> ' + (m.l1 || 'Départ') + '</figcaption></figure><figure>' +
-    panelSVG(m, m.end, 'Position d\'arrivée', m.arrow) + '<figcaption><b>2</b> ' + (m.l2 || 'Arrivée') + '</figcaption></figure></div>';
+  const hl = hlFromMuscles(muscles);
+  return '<div class="moves"><figure>' + panelSVG(m, m.start, 'Position de départ', null, hl) + '<figcaption><b>1</b> ' + (m.l1 || 'Départ') + '</figcaption></figure><figure>' +
+    panelSVG(m, m.end, 'Position d\'arrivée', m.arrow, hl, m.start) + '<figcaption><b>2</b> ' + (m.l2 || 'Arrivée') + '</figcaption></figure></div>';
 }
 
 /* ---------- Poses ---------- */

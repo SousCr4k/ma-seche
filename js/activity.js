@@ -176,8 +176,8 @@ const TrackDB = {
  * MOTEUR DE CARTE (canvas) : tuiles raster, glisser, pincer, double-tap
  * ===================================================================== */
 const MAP_TILES = {
-  light: { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png', bg: '#eef0ea', grid: 'rgba(0,0,0,.06)' },
-  dark: { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png', bg: '#1d1f22', grid: 'rgba(255,255,255,.06)' }
+  light: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', bg: '#eef0ea', grid: 'rgba(0,0,0,.06)' },
+  dark: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', bg: '#1d1f22', grid: 'rgba(255,255,255,.06)' }
 };
 const TILE_CACHE = new Map(); // url → Image (en mémoire)
 function MiniMap(el, opts) {
@@ -327,15 +327,11 @@ function ensureLeaflet(timeoutMs) {
   }).then(ok => { if (!ok) LEAFLET._p = null; return ok; });
   return LEAFLET._p;
 }
+/* V4.2 : fond de carte OpenStreetMap officiel uniquement (sans clé API). Mode sombre = même fond, inversé en CSS. */
+const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>';
 const TILE_PROVIDERS = {
-  light: [
-    { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', sub: 'abcd', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>', max: 20 },
-    { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', sub: '', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', max: 19 }
-  ],
-  dark: [
-    { url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', sub: 'abcd', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · © <a href="https://carto.com/attributions">CARTO</a>', max: 20 },
-    { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', sub: '', attr: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', max: 19, invert: true }
-  ]
+  light: [{ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', sub: '', attr: OSM_ATTR, max: 19 }],
+  dark: [{ url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', sub: '', attr: OSM_ATTR, max: 19, invert: true }]
 };
 function LMap(el, opts) {
   const L = window.L; const self = this; opts = opts || {};
@@ -354,7 +350,7 @@ LMap.prototype._setTiles = function () {
   const L = window.L; const self = this; const list = this.dark ? TILE_PROVIDERS.dark : TILE_PROVIDERS.light; const P = list[Math.min(this._pi, list.length - 1)];
   if (this.tiles) this.map.removeLayer(this.tiles);
   let ok = 0, ko = 0;
-  this.tiles = L.tileLayer(P.url, { subdomains: P.sub || 'abc', attribution: P.attr, maxZoom: P.max, maxNativeZoom: P.max >= 20 ? 19 : P.max, detectRetina: false, r: (window.devicePixelRatio || 1) > 1 ? '@2x' : '', crossOrigin: false });
+  this.tiles = L.tileLayer(P.url, { subdomains: P.sub || 'abc', attribution: P.attr, maxZoom: P.max, maxNativeZoom: P.max >= 20 ? 19 : P.max, detectRetina: false, crossOrigin: false, referrerPolicy: 'strict-origin-when-cross-origin' });
   this.tiles.on('tileload', () => { ok++; });
   this.tiles.on('tileerror', () => { ko++; if (!ok && ko >= 6 && self._pi < list.length - 1) { self._pi++; self._setTiles(); } });
   this.tiles.addTo(this.map);

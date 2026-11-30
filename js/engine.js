@@ -240,6 +240,20 @@ function solveMeal(tpl, target, state, forced) {
 function roundFixed(pr, g) { return g < 20 ? Math.round(g) : Math.round(g / 5) * 5; }
 
 /* ---------- Choix des soupers de la semaine ---------- */
+/* V4.2 — durée de conservation réaliste après achat (jours), pour l'anti-gaspillage */
+const SHELF_ID = { banane: 5, pomme: 21, gala: 21, mandarine: 10, orange: 14, citron: 21, courgette: 6, poivron: 7, tomcerise: 6, concombre: 6, carotte: 21, 'brocoli-f': 4, 'poireau-f': 7,
+  pdt: 21, 'pdt-nicola': 21, 'haricot-pr': 4, aubergine: 6, oignon: 30, ail: 45, tofu: 10, 'tofu-lam': 10, tempeh: 10, 'fb-sl': 10, 'skyr-sl': 10, 'soja-yaourt': 10 };
+const SHELF_G = { volaille: 2, 'poisson-blanc': 2, 'poisson-gras': 2, oeufs: 15, pain: 4, 'laitier-sl': 10, 'laitier-maigre': 10, yaourt: 10, fruit: 7, 'legume-frais': 6, condiment: 30 };
+function shelfDays(pr) {
+  if (!pr) return 365;
+  if (SHELF_ID[pr.id] != null) return SHELF_ID[pr.id];
+  if (pr.r === 'surgeles' || pr.r === 'conserves' || pr.r === 'feculents' || pr.r === 'epices' || pr.r === 'petitdej' || pr.r === 'noix') return 180;
+  if (pr.g === 'lait') return 90; // UHT fermé
+  if (SHELF_G[pr.g] != null) return SHELF_G[pr.g];
+  return pr.stock ? 120 : 5;
+}
+/* Repas faisable sans courses (souper du dimanche soir) : uniquement des aliments qui se gardent ≥ 2 semaines */
+function stockDinner(tpl) { return !!tpl && tpl.items.every(i => !CAT_INDEX[i.id] || shelfDays(CAT_INDEX[i.id]) >= 14); }
 function freshProtein(tpl) {
   const P = tpl.items.find(i => i.role === 'P');
   const X = tpl.items.filter(i => i.role === 'X');
@@ -267,8 +281,10 @@ function dinnersValid(seq) {
     if (tpls[i].prot === tpls[i - 1].prot) return false;
     if (tpls[i].carb === tpls[i - 1].carb) return false;
   }
-  // mercredi (index 3) et jeudi (index 4) : pas de viande/poisson frais (conservation)
-  if (freshProtein(tpls[3]) || freshProtein(tpls[4])) return false;
+  // V4.2 — retour au kot le dimanche soir, courses le lundi : souper du dimanche 100 % placard / congélateur
+  if (!stockDinner(tpls[0])) return false;
+  // viande / poisson frais seulement lundi et mardi (achetés lundi, 2–3 jours de conservation)
+  if (freshProtein(tpls[0]) || freshProtein(tpls[3]) || freshProtein(tpls[4])) return false;
   return true;
 }
 
@@ -301,7 +317,10 @@ function templateFor(state, key, slot, dinners, wk) {
   const idx = DAY_KEYS.indexOf(key);
   if (slot === 'din') return DINNERS.find(d => d.id === dinners[idx]);
   if (slot === 'dej') return DINNERS.find(d => d.id === dinners[idx - 1]);
-  if (slot === 'pdj') { const rot = BREAKFASTS; return rot[(idx - 1 + wk) % rot.length]; }
+  if (slot === 'pdj') {
+    if (key === 'lun') return BREAKFASTS.find(b => b.id === 'pdj-placard'); // pas encore fait les courses
+    const rot = BREAKFASTS.filter(b => !b.stockOnly); return rot[(idx - 1 + wk) % rot.length];
+  }
   if (slot === 'col') {
     const cfg = dayConfig(state, key);
     return SNACKS.find(s => s.id === (cfg.type === 'repos' ? 'ff-pomme' : 'ff-banane'));
@@ -513,11 +532,11 @@ function shoppingList(state, plan) {
 }
 
 /* ---------- Mois complet : cycle de 4 semaines (les 11 soupers, chacun 1 à 2 fois) ---------- */
-const MONTH_CYCLE = [
-  ['curry-poulet', 'colin-tomate', 'dinde-polenta', 'tofu-boulgour', 'maquereau-pates'],
-  ['curry-poulet', 'sardines-pdt', 'pates-poulet', 'dahl', 'colin-puree'],
-  ['maquereau-pates', 'colin-tomate', 'poulet-cuisse-pdt', 'tofu-boulgour', 'tortilla'],
-  ['pates-poulet', 'sardines-pdt', 'dinde-polenta', 'dahl', 'colin-puree']
+const MONTH_CYCLE = [ // V4.2 : souper du dimanche = placard/congélateur (retour au kot), viande/poisson frais lundi-mardi
+  ['sardines-pdt', 'dinde-polenta', 'colin-tomate', 'tortilla', 'tofu-boulgour'],
+  ['colin-puree', 'pates-poulet', 'sardines-pdt', 'dahl', 'maquereau-pates'],
+  ['sardines-pdt', 'dahl', 'curry-poulet', 'colin-puree', 'maquereau-pates'],
+  ['colin-puree', 'tofu-boulgour', 'poulet-cuisse-pdt', 'maquereau-pates', 'dahl']
 ];
 /* Rangement : ce qui s'achète une fois pour le mois (sec, conserves, surgelés, condiments) vs le frais de la semaine */
 function monthKind(pr) {
@@ -688,5 +707,5 @@ function recommendations(state) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }

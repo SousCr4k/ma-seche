@@ -1,4 +1,20 @@
-# Ma sèche — V4.1
+# Ma sèche — V4.2
+
+**V4.2** :
+- **Plein écran iPhone** : barre d'état translucide (`black-translucent` + `viewport-fit=cover`), contenu sous l'encoche / Dynamic Island avec les marges `safe-area`, plus de bande noire. Un léger voile garde l'heure lisible en thème clair.
+- **Carte OpenStreetMap réparée** : fond officiel `tile.openstreetmap.org` (sans clé API, attribution « © OpenStreetMap contributors »), mode sombre par inversion des couleurs. L'ancien cache de tuiles (tuiles grises « API key required ») est supprimé automatiquement ; une tuile en erreur n'est plus jamais mise en cache.
+- **Fenêtre de navigation refaite** : 3 zones qui ne se chevauchent jamais — barre du haut avec gros bouton « ✕ Quitter » (ou « ■ Terminer » pendant un enregistrement, ⌄ pour réduire), la carte, puis le panneau durée / distance / allure / D+.
+- **Coches des courses sauvegardées à chaque clic** : écriture immédiate + copie miroir dans IndexedDB (reprise automatique si iOS a perdu la dernière écriture), copie de secours si les données sont illisibles au démarrage (bannière « Restaurer » dans Réglages).
+- **Courses à pied** (Courses → Semaine) : 1. À acheter maintenant (quantité exacte, poids par article, poids de l'Eastpak et du cabas), 2. Déjà en stock (repliable), 3. Liste du mois. Priorité **Urgent / Réserve**. Option **« Diviser en 2 courses »** : course 1 le lundi (sec, conserves, surgelés + frais lundi–mercredi), course 2 le jeudi (frais jeudi–vendredi + complément), équilibrage du poids, bouton « → jeudi / → lundi » par article, taille des sacs réglable (⚙︎).
+- **📲 Envoyer vers l'app Delhaize** : un article à la fois en grand avec son lien direct ; tu l'ajoutes dans l'app Delhaize, tu reviens, l'article suivant s'affiche tout seul.
+- **Rythme kot** : souper du dimanche et déjeuner du lundi faits avec le placard (sardines / colin surgelé, porridge au lait UHT), durée de conservation réaliste par aliment, frais en début de semaine. **Alerte anti-gaspillage** si tu changes ou sautes un repas alors qu'un aliment périme (« mange-le ce soir ou congèle-le »). Bouton « ⇄ Changer de plat » et « 🍽 Je mange autre chose / ailleurs » sur chaque repas.
+- **🍣 Hors-plan** (Extra → Décrire en texte libre) : « 8 California thon avocat et 8 California poulet concombre », « 1 assiette de pâtes bolognaise avec un peu de gruyère »… → kcal / P / G / L calculés (≈ 150 aliments : sushis, makis, rolls, plats belges, fast-food, snacks, boissons, sauces, desserts), réglage ± par élément, alerte amande / champignons / lactose, déduit de ta journée (ou remplace un repas du plan).
+- **🍽 Que choisir à table** : coche ce qu'il y a sur la table → assiette idéale avec quantités selon ton budget restant, à privilégier / à limiter / à éviter.
+- **📸 Analyse photo** : avec une clé Gemini (offre gratuite) ou Claude (payante) dans Réglages → analyse directe ; sans clé → « Copier la demande » (avec tes macros restantes), colle-la dans ton assistant IA avec la photo, puis « Coller la réponse ». La clé reste sur l'iPhone et n'est jamais exportée.
+- **👟 Pas sans fenêtre surgissante** : petit indicateur de synchro sur la carte Pas (toucher = synchroniser). Option **Synchro automatique** (Réglages) : le script Scriptable dépose tes lignes de pas sur un canal ntfy.sh secret et l'app les relit seule à l'ouverture. Après activation, touche « Envoyer vers Scriptable » une fois.
+- **Illustrations d'exercices** : nouvelles silhouettes stylisées crème / orange / noir (muscles qui travaillent en orange, position de départ en fantôme, flèches de mouvement) + « Mettre ma propre image / GIF » sur chaque fiche.
+Recopie le nouveau script dans Scriptable (🔔 → Copier le script). Aucune fonction retirée, données V4.1 reprises automatiquement.
+
 
 **V4.1** :
 - **Repas à la belge partout** (app, widget, notifications, calendrier) : déjeuner (matin), dîner (midi), collation, souper (soir).
@@ -45,9 +61,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V4.1)
+## Mettre à jour l'app (ex. passer à la V4.2)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.1** ; au premier lancement, une bannière « Mise à jour V4.1 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.2** ; au premier lancement, une bannière « Mise à jour V4.2 installée » s'affiche.
 
 ## Sauvegarde
 

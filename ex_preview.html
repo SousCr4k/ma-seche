@@ -1,22 +1,22 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-body{font-family:-apple-system,system-ui;background:#fff;margin:8px;color:#1c1c1e}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.card{border:1px solid #ddd;border-radius:12px;padding:8px}
-h4{margin:0 0 4px;font-size:13px}
-.moves{display:flex;align-items:center;gap:4px}.moves figure{margin:0;flex:1}.moves figcaption{font-size:10px;text-align:center;color:#666}
-.mv-arrow{color:#0a8f7f;font-weight:700}
-svg.pose{width:100%;height:auto;display:block;background:#f6f6f8;border-radius:8px}
-svg.anat{width:100%;max-width:330px;display:block;margin:auto}
-.floor{stroke:#c7c7cc;stroke-width:1.5}.prop rect{fill:#d1d1d6}.prop line{stroke:#aeaeb2;stroke-width:3;stroke-linecap:round}
-.limb{stroke:#3a3a3c;stroke-width:5;stroke-linecap:round}.limb.back{stroke:#aeaeb2}.torso{stroke:#3a3a3c;stroke-width:7;stroke-linecap:round}
-.head{fill:#3a3a3c}.db rect{fill:#0a8f7f}.move{fill:none;stroke:#0a8f7f;stroke-width:2}.move-h{fill:#0a8f7f}.bellyl{fill:none;stroke:#ff375f;stroke-width:2}
-.mus-n{fill:#ececef}.mus-o{fill:#dcdce1}.mus-p{fill:#e0475c}.mus-s{fill:#f2a7b3}.hatch{fill:#e0475c}.deep-s .hatch{fill:#f2a7b3}.anat-t{font-size:10px;text-anchor:middle;fill:#8a8a8e}
-</style></head><body><div class="grid" id="g"></div>
-<script src="js/catalogue.js"></script><script src="js/sport.js"></script><script src="js/exercises.js"></script>
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma sèche V4.2 — aperçu des illustrations d'exercices</title>
+<style>
+body{font-family:-apple-system,system-ui,sans-serif;background:#f5f2ec;margin:12px;color:#141414}
+h1{font-size:20px;margin:4px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.card{background:#f7f3ec;border:1px solid #e6ded1;border-radius:18px;padding:10px}
+h4{margin:0 0 6px;font-size:14px}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:6px}.moves figure{margin:0}
+.moves figcaption{font-size:11px;text-align:center;color:#3d3a36;margin-top:4px}
+.moves figcaption b{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:8px;background:#f26419;color:#fff;font-size:10px;margin-right:3px}
+svg.pose{width:100%;height:auto;display:block;border-radius:12px}
+</style></head><body>
+<h1>Illustrations V4.2 (orange = muscles qui travaillent)</h1><div class="grid" id="g"></div>
+<script src="js/exercises.js"></script>
 <script>
-const g=document.getElementById('g');let h='';
-h+='<div class="card"><h4>Pompes déclinées</h4>'+anatomySVG(['pecs','delt_front','triceps'],['abs','transverse','serratus'])+'</div>';
-h+='<div class="card"><h4>Rowing inversé</h4>'+anatomySVG(['lats','rhomboids','traps','delt_rear'],['biceps','forearms','glutes','lower_back'])+'</div>';
-for(const k of Object.keys(POSES)){h+='<div class="card"><h4>'+k+'</h4>'+movementSVG(POSES[k])+'</div>';}
-g.innerHTML=h;
+const g = document.getElementById('g'); let h = '';
+Object.keys(EX_INFO).forEach(id => { const ex = EX_INFO[id]; Object.keys(ex.variants || {}).forEach(k => { const v = ex.variants[k]; const m = POSES[v.pose]; if (!m) return;
+  h += '<div class="card"><h4>' + id + ' · ' + v.pose + '</h4>' + movementSVG(m, v.muscles || ex.muscles) + '</div>'; }); });
+Object.keys(POSES).forEach(k => { if (h.indexOf('· ' + k + '<') < 0) h += '<div class="card"><h4>' + k + '</h4>' + movementSVG(POSES[k], { p: ['abs'], s: [] }) + '</div>'; });
+g.innerHTML = h;
 </script></body></html>

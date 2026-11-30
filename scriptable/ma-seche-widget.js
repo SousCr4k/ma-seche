@@ -1,5 +1,5 @@
 // Ma sèche — widget iPhone + rappels natifs (Scriptable, gratuit)
-// V4.1 · À coller dans Scriptable et à nommer exactement : Ma seche
+// V4.2 · À coller dans Scriptable et à nommer exactement : Ma seche
 // Appelé par le raccourci « Ma sèche – Pas » (action Exécuter le script, paramètre = texte MS-PAS) : enregistre les pas
 // du jour + l'historique (iCloud Drive › Scriptable › ma-seche-pas-historique.json). URL ?export=pas : copie l'historique pour l'app.
 // Pas : lit aussi iCloud Drive › Scriptable › ma-seche-pas.txt (écrit par le raccourci « Ma sèche – Pas »).
@@ -7,7 +7,8 @@
 // 1) Depuis l'app « Ma sèche » : Rappels → « Envoyer vers l'iPhone » ouvre ce script avec tes données.
 //    Le script les enregistre dans iCloud Drive (dossier Scriptable) et programme les notifications.
 // 2) Ajoute un widget Scriptable (petit, moyen ou écran verrouillé) et choisis le script « Ma seche ».
-// Aucune donnée ne quitte ton iPhone / ton iCloud.
+// Aucune donnée ne quitte ton iPhone / ton iCloud, sauf si tu actives « Synchro automatique des pas » dans l'app :
+// seules les lignes de pas (date;heure;pas;km) passent alors par ntfy.sh, sur un canal secret aléatoire.
 
 const FILE = 'ma-seche.json';
 const PREFIX = 'ms-';
@@ -238,6 +239,20 @@ async function main() {
       const today = list.slice().sort((a, b) => (a.d + a.at) < (b.d + b.at) ? 1 : -1)[0];
       writeText('ma-seche-pas.txt', 'MS-PAS;' + today.d + ';' + hm(today.at).replace('h', ':') + ';' + today.n + ';' + (today.km != null ? today.km : ''));
       await mergeHist(list);
+      // V4.2 : relais facultatif vers l'app (canal ntfy secret choisi dans l'app) → pas visibles sans rien coller
+      let relayed = '';
+      try {
+        const data = await readData();
+        if (data && data.relay && /^ms-[0-9a-f]{16,}$/.test(data.relay)) {
+          const r = new Request('https://ntfy.sh/' + data.relay);
+          r.method = 'POST'; r.timeoutInterval = 15;
+          r.headers = { 'Title': 'Ma seche - pas', 'Tags': 'footprints', 'Priority': '1', 'Cache': 'yes' };
+          r.body = list.map(e => 'MS-PAS;' + e.d + ';' + hm(e.at).replace('h', ':') + ';' + e.n + ';' + (e.km != null ? e.km : '')).join('\n');
+          await r.loadString(); relayed = ' · envoyé à l\'app';
+        }
+      } catch (e) { relayed = ' · relais indisponible'; }
+      Script.setShortcutOutput('OK ' + list.map(e => e.d + ' ' + e.n).join(', ') + relayed);
+      return;
     }
     Script.setShortcutOutput(list.length ? 'OK ' + list.map(e => e.d + ' ' + e.n).join(', ') : 'Aucune ligne MS-PAS');
     return;

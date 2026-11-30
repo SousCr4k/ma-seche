@@ -1,11 +1,11 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v4.1.0';
+const VERSION = 'ma-seche-v4.2.0';
 const LIB_CACHE = 'ma-seche-lib';
-const TILE_CACHE = 'ma-seche-tiles';
+const TILE_CACHE = 'ma-seche-tiles-osm-v42'; // V4.2 : nouveau cache → l'ancien (tuiles grises « API key required ») est supprimé
 const IMG_CACHE = 'ma-seche-img';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/activity.js', './js/app.js',
+  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/activity.js', './js/foodsdb.js', './js/app.js',
   './assets/keepawake.mp4', './scriptable/ma-seche-widget.js',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
@@ -28,16 +28,19 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  // Fond de carte (CARTO / OpenStreetMap) : cache d'abord → les zones déjà vues restent visibles hors ligne
-  if (/basemaps\.cartocdn\.com$|(^|\.)tile\.openstreetmap\.org$/.test(url.hostname)) {
+  // Fond de carte OpenStreetMap : cache d'abord → les zones déjà vues restent visibles hors ligne
+  if (/(^|\.)tile\.openstreetmap\.org$/.test(url.hostname)) {
     e.respondWith(caches.open(TILE_CACHE).then(async cache => {
       const hit = await cache.match(e.request.url);
       if (hit) return hit;
       try {
-        const res = await fetch(e.request);
-        if (res && (res.ok || res.type === 'opaque')) {
+        // requête CORS (OSM l'autorise) : on voit le vrai statut → on ne met jamais en cache une tuile d'erreur
+        let res = null;
+        try { res = await fetch(e.request.url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'strict-origin-when-cross-origin' }); } catch (x) { res = null; }
+        if (!res) return fetch(e.request);
+        if (res.ok && /^image\//.test(res.headers.get('content-type') || 'image/')) {
           cache.put(e.request.url, res.clone());
-          if (Math.random() < 0.02) cache.keys().then(k => { if (k.length > 3000) k.slice(0, k.length - 2500).forEach(r => cache.delete(r)); });
+          if (Math.random() < 0.02) cache.keys().then(k => { if (k.length > 1500) k.slice(0, k.length - 1200).forEach(r => cache.delete(r)); });
         }
         return res;
       } catch (err) { return new Response('', { status: 504 }); }
