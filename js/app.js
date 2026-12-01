@@ -1,4 +1,4 @@
-/* Ma sèche — V4.4
+/* Ma sèche — V4.5
  * Onglets : Aujourd'hui · Repas · Courses · Sport · Réglages
  * Conserve toutes les fonctions des versions précédentes (SuperPlus, ruptures, stock, ±50 kcal, pause maintien,
  * sauvegarde 1 clic, badges vérifié/estimé, fiches produits, scanner, séance, mode cuisine…) et migre les données V1 → V3.
@@ -7,8 +7,8 @@
   'use strict';
 
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '4.4.0';
-  const APP_LABEL = 'V4.4';
+  const APP_VERSION = '4.5.0';
+  const APP_LABEL = 'V4.5';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -591,7 +591,7 @@
           lpItem('🍽', 'Changer : je mange autre chose', 'data-a="meal-skip" data-date="' + date + '" data-slot="' + slot + '"', 'avec contrôle de péremption')) +
         lpItem('📋', 'Détail des ingrédients & temps de prépa', 'data-a="mealsheet" data-date="' + date + '" data-slot="' + slot + '"', pt ? 'prépa ' + pt.prep + ' min · cuisson ' + pt.cook + ' min' : '') +
         lpItem(rec.eaten[slot] ? '✎' : '＋', rec.eaten[slot] ? 'Modifier le log' : 'Logger ce repas (mangé)', 'data-a="log-open" data-date="' + date + '" data-slot="' + slot + '"', 'préparation, quantité, note, favori') +
-        (date === todayISO() && unloggedToday().length ? lpItem('⏭', 'Reporter les repas non loggés à demain', 'data-a="postpone-day"', unloggedToday().length + ' repas · la suite du planning glisse d\'un jour') : '');
+        (date === todayISO() && unloggedToday().length ? lpItem('⏭', 'Reporter les repas non pris à demain (+1 jour)', 'data-a="postpone-day"', unloggedToday().length + ' repas · toute la suite de la semaine glisse d\'un jour') : '');
     } else if (kind === 'ex') {
       const i = +el.dataset.i; const ex = state.sport.plan[i]; if (!ex) return;
       const sheets = exerciseSheetData(ex).filter(x => !x.custom);
@@ -701,7 +701,7 @@
     if ((r.log && r.log[slot]) || r.eaten[slot]) unlog(date, slot);
     r.log = r.log || {};
     const f = (L.pct || 100) / 100;
-    const entry = { mode: L.mode, pct: L.pct || 100, at: L.at, stars: L.stars || 0, fav: !!L.fav, memo: (L.memo || '').trim(), tpl: meal.tpl.id, name: mealTitle(meal), kcal: Math.round(meal.mac.kcal * f), p: Math.round(meal.mac.p * f), ts: Date.now() };
+    const entry = { mode: L.mode, pct: L.pct || 100, at: L.at, stars: L.stars || 0, fav: !!L.fav, memo: (L.memo || '').trim(), tpl: meal.tpl.id, name: mealTitle(meal), kcal: Math.round(meal.mac.kcal * f), p: Math.round(meal.mac.p * f), c: Math.round(meal.mac.c * f), f: Math.round(meal.mac.f * f), ts: Date.now() };
     if (L.mode === 'reheat') { const lo = leftoverFor(date, slot); if (lo) { lo.used = true; entry.lo = lo.id; } }
     else {
       applyInventory(date, slot, 1);
@@ -742,43 +742,126 @@
   NAMED_SHEETS.journal = openJournal;
 
   /* =====================================================================
-   * V4.4 — « ⏭ Reporter les repas non loggés à demain (+1 jour) »
-   * Les soupers suivants glissent d'un jour ; un souper « placard » de fin de semaine est absorbé
-   * → les jours de courses (lundi / jeudi) ne bougent pas.
+   * V4.5 — « ⏭ Reporter les repas non pris à demain (+1 jour) »
+   * Les repas non pris d'un jour passent au lendemain et toute la suite glisse d'un jour ;
+   * un souper « placard » est absorbé pour que les courses du lundi / jeudi ne bougent pas.
+   * Les repas déjà mangés restent dans l'historique du jour (avec leurs macros figées).
    * ===================================================================== */
-  function unloggedToday() {
-    const date = todayISO(); const pd = planDayFor(date); if (!pd) return [];
-    const r = dayRec(date);
-    return pd.meals.filter(m => !r.eaten[m.slot] && !(r.postponed && r.postponed[m.slot])).map(m => m.slot);
+  function unloggedOn(date) {
+    const pd = planDayFor(date); if (!pd) return [];
+    const r = state.days[date] || { eaten: {} };
+    return pd.meals.filter(m => !(r.eaten && r.eaten[m.slot]) && !(r.postponed && r.postponed[m.slot])).map(m => m.slot);
   }
-  function postponeDay() {
-    const date = todayISO(); const i = daysBetween(state.week.start, date); const r = dayRec(date);
-    const open = unloggedToday();
-    if (!open.length) { toast('Tous les repas du jour sont déjà loggés ✓'); return; }
+  function unloggedToday() { return unloggedOn(todayISO()); }
+  function postBtn() {
+    const n = unloggedToday().length; if (!n) return '';
+    return '<button class="post-btn" data-a="postpone-day"><span class="pi">⏭</span><span class="grow"><b>Reporter les repas non pris à demain (+1 jour)</b><small>' + n + ' repas pas encore pris aujourd\'hui · toute la suite de la semaine glisse d\'un jour</small></span></button>';
+  }
+  /* fige dans le journal les repas déjà mangés (leurs macros ne bougent plus si le planning se décale) */
+  function freezeEaten() {
+    plan.days.forEach(d => {
+      const r = state.days[d.date]; if (!r || !r.eaten) return;
+      d.meals.forEach(m => {
+        if (!r.eaten[m.slot] || (r.skip && r.skip[m.slot])) return;
+        r.log = r.log || {};
+        const lg = r.log[m.slot];
+        if (!lg) r.log[m.slot] = { mode: 'fresh', pct: 100, at: mealTimeFor(d.date, m.slot) || 0, stars: 0, fav: false, memo: '', tpl: m.tpl.id, name: mealTitle(m), kcal: Math.round(m.mac.kcal), p: Math.round(m.mac.p), c: Math.round(m.mac.c), f: Math.round(m.mac.f), ts: Date.now() };
+        else if (lg.c == null) { const f = (lg.pct || 100) / 100; lg.tpl = lg.tpl || m.tpl.id; lg.kcal = Math.round(m.mac.kcal * f); lg.p = Math.round(m.mac.p * f); lg.c = Math.round(m.mac.c * f); lg.f = Math.round(m.mac.f * f); }
+      });
+    });
+  }
+  function freshWeight(id) { const t = DINNERS.find(x => x.id === id); return t ? t.items.reduce((a, it) => { const pr = CAT_INDEX[it.id]; return a + (pr && shelfDays(pr) < 14 ? (it.g || 0) : 0); }, 0) : 999; }
+  function isPlacard(id) { const t = DINNERS.find(x => x.id === id); return !!(t && stockDinner(t)); }
+  /* Cœur du report : renvoie { moved, msg } */
+  function postponeFrom(date, opts) {
+    opts = opts || {};
+    const i = daysBetween(state.week.start, date); const r = dayRec(date);
+    const open = unloggedOn(date);
+    if (!open.length) return { moved: 0, msg: 'Tous les repas du jour sont déjà pris ✓' };
+    freezeEaten();
     const D = state.week.dinners.slice(); const n = D.length;
-    const dinOpen = open.indexOf('din') >= 0 && i >= 0 && i < n; const dejOpen = open.indexOf('dej') >= 0;
-    let moved = '';
-    if (dinOpen) {
-      const insert = dejOpen && i > 0 ? D[i - 1] : D[i];
-      const nd = D.slice(0, i).concat([insert], D.slice(i));
-      // souper absorbé : d'abord un souper « placard » après demain ; sinon celui qui contient le moins de frais
-      let k = -1; for (let j = nd.length - 1; j > i + 1; j--) { const t = DINNERS.find(x => x.id === nd[j]); if (t && stockDinner(t)) { k = j; break; } }
-      if (k < 0) {
-        const fresh = id => { const t = DINNERS.find(x => x.id === id); return t ? t.items.reduce((a, it) => { const pr = CAT_INDEX[it.id]; return a + (pr && shelfDays(pr) < 14 ? (it.g || 0) : 0); }, 0) : 999; };
-        let best = Infinity; for (let j = nd.length - 1; j > i + 1; j--) { const f = fresh(nd[j]); if (f < best) { best = f; k = j; } }
-        if (k < 0) k = nd.length - 1;
-      }
-      const dropped = nd.splice(k, 1)[0];
-      state.week.dinners = nd;
-      const dt = DINNERS.find(x => x.id === dropped);
+    const dinOpen = open.indexOf('din') >= 0 && i >= 0 && i < n; const dejOpen = open.indexOf('dej') >= 0 && i > 0;
+    let msg = '';
+    const dropTail = (arr, from) => {
+      let k = -1; for (let j = arr.length - 1; j > from; j--) if (isPlacard(arr[j])) { k = j; break; }
+      if (k < 0) { let best = Infinity; for (let j = arr.length - 1; j > from; j--) { const f = freshWeight(arr[j]); if (f < best) { best = f; k = j; } } }
+      if (k < 0) k = arr.length - 1;
+      const id = arr.splice(k, 1)[0]; const dt = DINNERS.find(x => x.id === id);
       const fr = dt ? dt.items.map(it => CAT_INDEX[it.id]).filter(pr => pr && shelfDays(pr) <= 3) : [];
-      moved = dt ? ' · « ' + dt.n.split(',')[0] + ' » sort de la semaine' + (stockDinner(dt) ? ' (placard : rien ne se perd)' : fr.length ? ' — congèle ' + fr.map(pr => pr.n.replace(/^Delhaize\s+/i, '')).join(', ') + ' si tu l\'as déjà acheté' : '') : '';
+      msg = dt ? ' · « ' + dt.n.split(',')[0] + ' » sort de la semaine' + (isPlacard(id) ? ' (placard : rien ne se perd)' : fr.length ? ' — congèle ' + fr.map(pr => pr.n.replace(/^Delhaize\s+/i, '')).join(', ') + ' si tu l\'as déjà acheté' : '') : '';
+    };
+    if (dinOpen && dejOpen) {
+      // dîner + souper non pris → demain : dîner = le dîner d'aujourd'hui, souper = le souper d'aujourd'hui
+      const nd = D.slice(0, i).concat([D[i - 1]], D.slice(i)); dropTail(nd, i + 1); state.week.dinners = nd;
+    } else if (dinOpen) {
+      // dîner déjà pris → demain : souper = le souper d'aujourd'hui ; le dîner de demain devient un plat « placard »
+      let j = -1; for (let x = D.length - 1; x > i; x--) if (isPlacard(D[x]) && D[x] !== D[i]) { j = x; break; }
+      if (j > 0) { const X = D[j]; const nd = D.slice(); nd.splice(j, 1); nd.splice(i, 0, X); state.week.dinners = nd; msg = ' · dîner du ' + DAY_NAMES[DAY_KEYS[i + 1]].toLowerCase() + ' : « ' + (DINNERS.find(x => x.id === X) || {}).n.split(',')[0] + ' » (placard, avancé)'; }
+      else {
+        const X = (DINNERS.find(t => stockDinner(t) && t.id !== D[i] && t.id !== D[i - 1]) || {}).id || D[i];
+        const nd = D.slice(0, i).concat([X], D.slice(i)); dropTail(nd, i + 1); state.week.dinners = nd;
+        msg = ' · dîner du ' + DAY_NAMES[DAY_KEYS[i + 1]].toLowerCase() + ' : « ' + (DINNERS.find(x => x.id === X) || {}).n.split(',')[0] + ' » (placard)' + msg;
+      }
+    } else if (dejOpen) {
+      // souper déjà pris, dîner non pris → le dîner passe à demain midi
+      const nd = D.slice(); nd[i] = D[i - 1]; state.week.dinners = nd;
+    }
+    if (open.indexOf('pdj') >= 0 && i >= 0) {
+      // le déjeuner (matin) non pris glisse aussi : chaque jour suivant reprend celui de la veille
+      const pf = state.week.pdjFrom = state.week.pdjFrom || {}; const src = k => pf[k] || k;
+      for (let j = DAY_KEYS.length - 1; j > i; j--) pf[DAY_KEYS[j]] = src(DAY_KEYS[j - 1]);
     }
     r.postponed = r.postponed || {}; open.forEach(sl => { r.postponed[sl] = true; });
-    if (state.fridge) state.fridge.forEach(f => { if (!f.used && f.for.date === date) f.for.date = addDays(date, 1); }); // un reste du jour reste valable demain
+    if (state.fridge) state.fridge.forEach(f => { if (!f.used && f.for.date === date) f.for.date = addDays(date, 1); }); // un reste reste valable demain
+    if (opts.shiftExpiry) shiftFreshExpiry(1);
     plan = buildWeek(state);
+    return { moved: open.length, msg };
+  }
+  /* +1 jour sur les dates d'achat des produits frais en stock (seulement sur ta demande explicite) */
+  function shiftFreshExpiry(days) {
+    const ids = new Set(Object.keys(state.bought || {}));
+    Object.keys(state.inventory || {}).forEach(id => { if (state.inventory[id].g > 0) ids.add(id); });
+    try { shoppingList(state, plan).lines.forEach(l => ids.add(l.id)); } catch (e) { }
+    ids.forEach(id => { const pr = CAT_INDEX[id]; if (!pr || shelfDays(pr) >= 14) return; state.bought[id] = addDays(boughtDate(id), days); });
+  }
+  function postponeDay() {
+    const res = postponeFrom(todayISO());
+    if (!res.moved) { toast(res.msg); return; }
     save(true); closeSheet(); render(); Haptic.tap();
-    toast('⏭ ' + open.length + ' repas reporté' + (open.length > 1 ? 's' : '') + ' à demain' + moved);
+    toast('⏭ ' + res.moved + ' repas reporté' + (res.moved > 1 ? 's' : '') + ' à demain' + res.msg);
+  }
+  /* V4.5 — correctif unique demandé : lundi 30 nov., seule la salade tiède sardines a été mangée.
+   * Les autres repas du lundi passent au mardi 1er déc., toute la suite glisse d'un jour, et les dates
+   * des produits frais sont décalées d'un jour. Ne s'applique qu'une fois, sur la semaine du 29 nov. */
+  function oneTimeShift1130() {
+    const F = state.flags = state.flags || {}; if (F.shift1130) return;
+    const MON = '2026-11-30';
+    if (!state.week || state.week.start !== '2026-11-29' || todayISO() < '2026-12-01' || todayISO() > '2026-12-04') { F.shift1130 = 'skip'; return; }
+    const already = Object.keys(state.days).some(d => d >= MON && d <= '2026-12-04' && state.days[d].postponed && Object.keys(state.days[d].postponed).length);
+    if (already) { F.shift1130 = 'already'; return; }
+    const pd = planDayFor(MON); if (!pd) { F.shift1130 = 'noplan'; return; }
+    const r = dayRec(MON);
+    // 1) lundi : on ne garde QUE la salade
+    const salad = pd.meals.find(m => m.tpl.id === 'sardines-pdt' && r.eaten[m.slot]) || pd.meals.find(m => m.tpl.id === 'sardines-pdt');
+    pd.meals.forEach(m => {
+      if (salad && m === salad) return;
+      if (r.log && r.log[m.slot]) { unlog(MON, m.slot); }
+      else if (r.eaten[m.slot] && !(r.skip && r.skip[m.slot])) { applyInventory(MON, m.slot, -1); r.eaten[m.slot] = false; }
+    });
+    if (salad) {
+      if (!r.eaten[salad.slot]) applyInventory(MON, salad.slot, 1);
+      r.eaten[salad.slot] = true; r.log = r.log || {};
+      if (!r.log[salad.slot]) r.log[salad.slot] = { mode: 'fresh', pct: 100, at: mealTimeFor(MON, salad.slot) || 0, stars: 0, fav: false, memo: '', tpl: 'sardines-pdt', name: mealTitle(salad), kcal: Math.round(salad.mac.kcal), p: Math.round(salad.mac.p), c: Math.round(salad.mac.c), f: Math.round(salad.mac.f), ts: Date.now() };
+    } else {
+      const any = plan.days.reduce((a, d) => a || d.meals.find(m => m.tpl.id === 'sardines-pdt'), null);
+      const mac = any ? any.mac : { kcal: 520, p: 30, c: 55, f: 18 };
+      r.extras.push({ name: 'Salade tiède pommes de terre, sardines & haricots verts', kcal: mac.kcal, p: mac.p, c: mac.c, f: mac.f });
+    }
+    // 2) le reste du lundi → mardi, toute la suite +1 jour, produits frais +1 jour
+    const res = postponeFrom(MON, { shiftExpiry: true });
+    F.shift1130 = 'done';
+    save(true);
+    setTimeout(() => { render(); toast('⏭ Planning décalé de +1 jour : lundi = la salade sardines, ' + res.moved + ' repas du lundi passés à aujourd\'hui' + res.msg); }, 300);
   }
 
   /* ---------- Favoris : privilégiés à la création de la semaine suivante ---------- */
@@ -863,7 +946,9 @@
     if (!pd || !rec) return m;
     pd.meals.forEach(meal => {
       if (rec.eaten && rec.eaten[meal.slot] && !(rec.skip && rec.skip[meal.slot])) {
-        const lg = rec.log && rec.log[meal.slot]; const f = lg && lg.pct != null ? lg.pct / 100 : 1; // V4.4 : quantité réellement mangée
+        const lg = rec.log && rec.log[meal.slot];
+        if (lg && lg.c != null) { m.kcal += lg.kcal; m.p += lg.p; m.c += lg.c; m.f += lg.f; return; } // V4.5 : macros figées au moment du log
+        const f = lg && lg.pct != null ? lg.pct / 100 : 1; // V4.4 : quantité réellement mangée
         m.kcal += meal.mac.kcal * f; m.p += meal.mac.p * f; m.c += meal.mac.c * f; m.f += meal.mac.f * f;
       }
     });
@@ -924,7 +1009,7 @@
   }
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
-    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><ul><li>＋ Logger façon Letterboxd : préparation (×1, ×2 batch, réchauffé), quantité mangée, heure, ★, ❤️, mémo, photo · Journal des repas.</li><li>🍳 Plus de faux restes : le dîner de midi se cuisine de zéro, sauf si tu as loggé « cuisiné en double ».</li><li>⏭ Reporter les repas non loggés à demain (jours de courses inchangés).</li><li>🧺 Mise en place (ingrédients + ustensiles du kot), bouilloire, assiette plate au lieu du couvercle, pommes de terre avant les surgelés, poisson en boîte servi froid à côté.</li><li>📱 Plein écran : page toujours rechargée depuis le réseau (voir la note dans Réglages).</li></ul><div class="small">Toutes tes données sont conservées.</div>' +
+    return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée</b><ul><li>⏭ Planning décalé de +1 jour : lundi = la salade sardines uniquement, les autres repas du lundi sont passés à aujourd\'hui.</li><li>⏭ Bouton « Reporter les repas non pris à demain (+1 jour) » en haut du planning du jour.</li><li>🍳 Aucun repas n\'est jamais compté comme cuisiné ou mangé sans ton log ; recette complète de zéro.</li><li>＋ Logger façon Letterboxd, Journal des repas, Mise en place, cuissons kot (V4.4).</li></ul><div class="small">Toutes tes données sont conservées.</div>' +
       (state.flags.weekOptimized ? '<div class="small">Ta semaine sport est réglée sur lundi, mercredi, vendredi + grosse marche le samedi (modifiable dans Sport).</div>' : '') +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
@@ -995,7 +1080,7 @@
     const F = state.ui.tlf || 'all';
     const kindOf = it => it.kind === 'meal' ? 'meal' : it.kind === 'water' ? 'water' : (it.kind === 'sport' || it.kind === 'walk' || it.kind === 'vacuum') ? 'sport' : 'other';
     const cnt = k => sch.items.filter(it => k === 'all' || kindOf(it) === k).length;
-    h += '<div class="sec-title"><b>Ma journée</b><span>' + hm(sch.times.wake) + ' → ' + hm(sch.times.bed) + '</span></div>';
+    h += '<div class="sec-title"><b>Ma journée</b><span>' + hm(sch.times.wake) + ' → ' + hm(sch.times.bed) + '</span></div>' + postBtn();
     h += '<div class="chips" style="margin-bottom:10px">' + [['all', 'Tout'], ['meal', 'Repas'], ['water', 'Eau'], ['sport', 'Sport'], ['other', 'Rappels']].filter(c => c[0] === 'all' || cnt(c[0])).map(c => '<button class="chip ' + (F === c[0] ? 'on' : '') + '" data-a="tlf" data-f="' + c[0] + '">' + c[1] + '<span class="cnt">' + cnt(c[0]) + '</span></button>').join('') + '</div><div class="group tl">';
     const nextIdx = sch.items.findIndex(it => (it.end || it.t) >= now);
     const isPast = (it, i) => (it.end || it.t) < now && i !== nextIdx;
@@ -1031,7 +1116,7 @@
       h += '<div class="' + cls + '"><div class="time">' + hm(it.t) + '</div><div class="dot">' + it.icon + '</div><div class="body"><div class="t">' + title + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>' + right + '</div>';
     });
     if (nPast && showPast) h += '<button class="past-toggle" data-a="showpast">Masquer les étapes passées</button>';
-    h += '<div class="row mt day-tools">' + (unloggedToday().length ? '<button class="btn sm tint grow" data-a="postpone-day">⏭ Reporter les repas non loggés à demain</button>' : '') + '<button class="btn sm gray' + (unloggedToday().length ? '' : ' grow') + '" data-a="journal-open">📖 Journal des repas</button></div>';
+    h += '<div class="row mt day-tools"><button class="btn sm gray grow" data-a="journal-open">📖 Journal des repas</button></div>';
     h += '</div>';
     return h + '</main>';
   }
@@ -1171,12 +1256,13 @@
     h += '<main>' + prepBanner() + weekBanner();
     h += '<div class="days">' + plan.days.map(d => '<button class="day ' + (d.key === key ? 'on ' : '') + (d.date === today ? 'today' : '') + '" data-a="day" data-k="' + d.key + '"><b>' + DAY_SHORT[d.key] + '</b><span class="n">' + parseDate(d.date).getDate() + '</span><span class="e">' + (TYPE_ICON[state.week.dayTypes[d.key]] || TYPE_ICON[d.type]) + '</span></button>').join('') + '</div>';
     const t = day.targets, st = day.slotTargets, m = day.mac;
+    if (day.date === today) h += postBtn();
     h += '<div class="card"><h2>' + DAY_NAMES[key] + ' ' + esc(fmtDayDate(day.date)) + '</h2>' +
       '<div class="seg mt">' + ['repos', 'muscu', 'marche', 'marche2'].map(ty => '<button class="' + ((state.week.dayTypes[key] || day.type) === ty ? 'on' : '') + '" data-a="dtype" data-k="' + key + '" data-t="' + ty + '">' + TYPE_ICON[ty] + '</button>').join('') + '</div>' +
       pbar('k', 'Calories prévues', m.kcal, st.kcal, 'kcal') +
       '<div class="macro-line">Protéines <b>' + r0(m.p) + '</b>/' + r0(st.p) + ' g · Glucides <b>' + r0(m.c) + '</b> g · Lipides <b>' + r0(m.f) + '</b> g</div>';
     if (day.partial) h += '<div class="xs muted mt">' + (key === 'dim' ? 'Dimanche : seul le souper fait partie de ta semaine.' : 'Vendredi : déjeuner et dîner, puis week-end souple.') + '</div>';
-    h += '<div class="row mt">' + (day.date === today && unloggedToday().length ? '<button class="btn sm tint grow" data-a="postpone-day">⏭ Reporter les repas non loggés à demain</button>' : '') + '<button class="btn sm gray' + (day.date === today && unloggedToday().length ? '' : ' grow') + '" data-a="journal-open">📖 Journal</button></div>';
+    h += '<div class="row mt"><button class="btn sm gray grow" data-a="journal-open">📖 Journal des repas</button></div>';
     h += '</div>';
     if (state.week.force && Object.keys(state.week.force).length) {
       h += '<div class="banner info"><span style="font-size:22px">🥡</span><div class="grow small"><b>Restes à finir</b>' + Object.keys(state.week.force).map(k => DAY_NAMES[k] + ' soir : ' + Object.keys(state.week.force[k]).map(id => esc(getProduct(id, state).n) + ' ' + state.week.force[k][id] + ' g').join(', ')).join(' · ') + '</div><button class="btn sm gray" data-a="force-clear">Retirer</button></div>';
@@ -3681,6 +3767,7 @@
   else save();
   render();
   reconcileStorage(loadedAt, wasRescued);
+  try { oneTimeShift1130(); } catch (e) { console.warn('décalage unique', e); }
   relayPull(true);
   if (window.caches) caches.keys().then(k => k.filter(n => n === 'ma-seche-tiles').forEach(n => caches.delete(n))).catch(() => {});
   setInterval(() => { if (document.visibilityState === 'visible') relayPull(false); }, 10 * 60000);

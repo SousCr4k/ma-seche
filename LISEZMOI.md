@@ -1,4 +1,11 @@
-# Ma sèche — V4.4
+# Ma sèche — V4.5
+
+**V4.5** (mise à jour urgente) :
+- **Décalage unique de +1 jour** (appliqué automatiquement une seule fois, au premier lancement, sur la semaine du 29 nov.) : lundi 30 nov. ne garde que la *Salade tiède pommes de terre, sardines & haricots verts* (validée dans le journal) ; tous les autres repas non pris du lundi passent au mardi 1er déc. et toute la suite glisse d'un jour (déjeuners compris). Les dates d'achat des produits frais (poisson / viande / laitiers frais) sont décalées d'un jour. Si tu avais déjà reporté des repas cette semaine, le décalage ne s'applique pas (pas de double décalage).
+- **« ⏭ Reporter les repas non pris à demain (+1 jour) »** : gros bouton en haut du planning du jour (onglets Aujourd'hui et Repas) et dans le menu appui long d'un repas. Les repas non pris passent au lendemain, toute la suite glisse d'un jour (souper, dîner du midi et déjeuner du matin) ; un souper « placard » est avancé ou absorbé pour que les courses du lundi / jeudi ne bougent pas. Les repas déjà mangés restent dans l'historique du jour avec leurs calories figées.
+- **Jamais de faux restes** : un repas n'est compté comme cuisiné ou mangé que si tu l'as loggé toi-même ; la recette est toujours complète, de zéro (le « 5 min de réchauffage » n'existe que si tu as loggé « cuisiné en double »).
+Le script Scriptable n'a pas changé depuis la V4.2. Aucune fonction retirée, données V4.4 reprises automatiquement.
+
 
 **V4.4** (retours terrain au kot) :
 - **＋ Logger façon Letterboxd** (remplace la simple coche) : préparation (*cuisiné à l'instant*, *cuisiné en double ×2* qui crée un vrai reste au frigo pour le repas suivant, *réchauffé depuis le frigo* seulement si un reste existe), quantité mangée (100 / 75 / 50 % / autre, macros du jour ajustées), heure, note ★ sur 5, ❤️ favori, mémo cuisine, photo. Valider déduit les ingrédients du stock (fin des alertes de péremption sur ces produits) et remplit le **📖 Journal des repas**. « Annuler ce log » remet tout en place.
@@ -80,9 +87,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V4.4)
+## Mettre à jour l'app (ex. passer à la V4.5)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.4** ; au premier lancement, une bannière « Mise à jour V4.4 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Réglages, la version affichée doit être **V4.5** ; au premier lancement, une bannière « Mise à jour V4.5 installée » s'affiche.
 
 ## Sauvegarde
 

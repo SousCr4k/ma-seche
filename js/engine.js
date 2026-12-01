@@ -342,8 +342,10 @@ function templateFor(state, key, slot, dinners, wk) {
   if (slot === 'din') return DINNERS.find(d => d.id === dinners[idx]);
   if (slot === 'dej') return DINNERS.find(d => d.id === dinners[idx - 1]);
   if (slot === 'pdj') {
-    if (key === 'lun') return BREAKFASTS.find(b => b.id === 'pdj-placard'); // pas encore fait les courses
-    const rot = BREAKFASTS.filter(b => !b.stockOnly); return rot[(idx - 1 + wk) % rot.length];
+    // V4.5 : déjeuner reporté → le jour suivant reprend le déjeuner du jour d'avant
+    const src = (state.week && state.week.pdjFrom && state.week.pdjFrom[key]) || key; // clé d'origine (non décalée)
+    if (src === 'lun') return BREAKFASTS.find(b => b.id === 'pdj-placard'); // pas encore fait les courses
+    const rot = BREAKFASTS.filter(b => !b.stockOnly); return rot[(DAY_KEYS.indexOf(src) - 1 + wk) % rot.length];
   }
   if (slot === 'col') {
     const cfg = dayConfig(state, key);
