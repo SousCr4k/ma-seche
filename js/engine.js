@@ -64,7 +64,8 @@ function withAddons(tpl, slot, key, state) {
 
 /* V3.3 — contraintes alimentaires : produits exclus (allergie amande, champignons, couscous classique,
  * quinoa, boulgour, Ebly) et produits riches en lactose : jamais proposés automatiquement. */
-function isAllowed(pr) { return !!pr && !pr.excl && pr.lac !== 'riche'; }
+const USER_EXCL = []; // V5.0 : exclusions personnelles (regex sur le nom), remplies par l'app
+function isAllowed(pr) { return !!pr && !pr.excl && pr.lac !== 'riche' && !(USER_EXCL.length && USER_EXCL.some(r => r.test(pr.n || ''))); }
 function isAllowedId(id) { return isAllowed(CAT_INDEX[id]); }
 
 function getProduct(id, state) {
@@ -111,7 +112,8 @@ function dayTargets(state, dayType) {
   const type = PHASE_KCAL[phase][dayType] ? dayType : 'repos';
   const maintien = pf.mode === 'maintien';
   const reverse = pf.mode === 'reverse';
-  let base = maintien ? MAINTIEN_KCAL : PHASE_KCAL[phase][type];
+  const custom = pf.customKcal && pf.customKcal[type] > 0 ? pf.customKcal[type] : null; // V5.0 : cibles de l'assistant de démarrage
+  let base = maintien ? MAINTIEN_KCAL : (custom || PHASE_KCAL[phase][type]);
   let adj = maintien ? 0 : (pf.kcalAdjust || 0);
   let revWeek = 0, revDone = false;
   if (reverse) {
@@ -123,11 +125,12 @@ function dayTargets(state, dayType) {
     base = Math.min(maint, from + 100 * revWeek); adj = 0;
     revDone = base >= maint;
   }
-  const kcal = Math.max(KCAL_FLOOR, base + adj);
+  const floor = Math.max(KCAL_FLOOR, pf.kcalFloor || 0); // V5.0 : plancher réglable (jamais sous 1 500)
+  const kcal = Math.max(floor, base + adj);
   const p = Math.round(pf.protG || 128);
   const f = Math.round(pf.fatG || 48);
   const c = Math.max(60, Math.round((kcal - 4 * p - 9 * f) / 4)); // ajustements = glucides uniquement
-  return { kcal, p, c, f, phase, maintien, reverse, revWeek, revDone, base, adj, floored: base + adj < KCAL_FLOOR, week: weekNumber(state) };
+  return { kcal, p, c, f, phase, maintien, reverse, revWeek, revDone, base, adj, floored: base + adj < floor, week: weekNumber(state) };
 }
 
 /* ---------- Résolution des portions ---------- */
@@ -288,6 +291,7 @@ function freshProtein(tpl) {
 function dinnersValid(seq) {
   const tpls = seq.map(id => DINNERS.find(d => d.id === id));
   if (tpls.some(t => !t)) return false;
+  if (USER_EXCL.length && tpls.some(t => t.items.some(i => i.role === 'P' && CAT_INDEX[i.id] && !isAllowed(CAT_INDEX[i.id])))) return false; // V5.0
   const count = f => tpls.filter(f).length;
   if (count(t => t.rice) > 1) return false;                       // riz ≤ 2 repas / semaine (souper + reste)
   if (count(t => t.prot === 'poisson-gras') < 1) return false;     // petit poisson gras / saumon
@@ -834,6 +838,6 @@ function recommendations(state) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { USER_EXCL, shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }
 if (typeof module !== 'undefined') module.exports.__v43 = { preparedSubs, adaptSteps, COOK_PROFILES, PREP_SUBS, lockFactor };

@@ -1,11 +1,11 @@
 /* Service worker : l'app fonctionne hors connexion (magasin), et les photos Open Food Facts restent en cache. */
-const VERSION = 'ma-seche-v4.5.0';
+const VERSION = 'ma-seche-v5.0.0';
 const LIB_CACHE = 'ma-seche-lib';
 const TILE_CACHE = 'ma-seche-tiles-osm-v42'; // V4.2 : nouveau cache → l'ancien (tuiles grises « API key required ») est supprimé
 const IMG_CACHE = 'ma-seche-img';
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/activity.js', './js/foodsdb.js', './js/app.js',
+  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/engine.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/activity.js', './js/foodsdb.js', './js/coach.js', './js/foods5.js', './js/app.js',
   './assets/keepawake.mp4', './scriptable/ma-seche-widget.js',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png'
 ];
