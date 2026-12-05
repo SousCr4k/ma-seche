@@ -1,4 +1,18 @@
-# Ma sèche — V5.0
+# Ma sèche — V5.1
+
+**V5.1** (corrections de l'audit de la V5.0) :
+- **Coach fiable** : poids tendance à lissage double (il suit la pente d'une sèche sans prendre de retard) ; une pesée n'est « aberrante » que si elle s'écarte de plus de 2,5 % de la médiane de tes 5 dernières pesées, et 2 écarts de suite dans le même sens sont pris comme un vrai changement (fini la tendance bloquée 1,5 kg trop haut après la perte d'eau du début). Dépense mesurée sur toutes les pesées de la période (méthode robuste aux repas salés). Aucun ajustement tant que la marge dépasse ± 200 kcal (au moins 14 journées complètes), et le texte le dit. Quand c'est ton plancher qui bloque, le bilan le dit au lieu d'afficher « dans le rythme », avec 3 leviers en 1 toucher (+2 000 pas, rythme plus lent, pause maintien).
+- **Tests automatiques du coach** : `node tests/coach.test.js` rejoue 10 semaines simulées (eau, repas salés, oublis, perte d'eau du début, plancher, vitesse max, créatine) : 193 vérifications.
+- **Une seule vérité** : la cible du jour est écrite pareil partout (« 1 750 kcal, dont 990 planifiés » le vendredi), une seule dépense (celle du coach), le déficit du jour n'apparaît qu'après 19 h 30 et sans couleur de « victoire », la bannière « Reporter » n'apparaît qu'après l'heure d'un repas manqué.
+- **Aujourd'hui allégé** : 6 blocs par défaut (reste du jour avec ta tendance de poids, prochain repas avec UN gros bouton « Mangé ✓ » et le lien « J'ai mangé autre chose », eau, ma journée repliée, pas, bilan du soir après 19 h 30). Les autres blocs restent disponibles dans « Personnaliser cet écran ». « Mangé ✓ » remplace « + Logger » partout (toucher la puce « ✓ » ensuite pour noter ★, %, mémo, photo).
+- **Premier lancement** : l'assistant (5 écrans essentiels) s'ouvre tout seul ; si ton profil n'a jamais été vérifié, une carte te le propose sur Aujourd'hui.
+- **Moi en 5 pages** : Mon profil et mes objectifs · Ma cuisine et mes courses · Rappels et widgets · Données et sauvegarde · À propos.
+- **Précision** : 🏷 « Vérifier mes produits » (Moi → Ma cuisine et mes courses) : scanne ou recopie l'étiquette (ou lecture IA) de tes 115 produits Delhaize → badge Étiquette, avec sucres, saturés, fibres et sel. Après un scan Open Food Facts, « Ces valeurs sont celles de mon emballage » passe le produit en Étiquette. Plus de fausse alerte de calories sur les épices et vinaigres. Sucres, fibres et sel affichés dans la fiche aliment et le journal (« non mesuré » quand la source ne les donne pas, jamais 0).
+- **Courses** : vue magasin épurée (case, nom, quantité ; le reste en appui long). « Delhaize » n'est plus répété devant chaque produit. Le titre d'un repas suit l'ingrédient réellement choisi (skyr au lieu de fromage blanc…).
+- **Recettes** : 2 nouveaux déjeuners salés (tartines + œufs brouillés, croque-œuf), une 2e collation (skyr + framboises) en rotation, ta propre photo du résultat sur chaque recette (fiche, carte, fin du mode cuisine), filtres « Avec ce que j'ai » et « 1 casserole », ustensiles en icônes.
+- **Divers** : zoom de nouveau autorisé (les champs restent à 16 px, donc pas de zoom automatique), noms lus par VoiceOver sur les boutons-icônes, sauvegarde de la semaine en 1 toucher sur Aujourd'hui, exemple grisé du graphique quand il n'y a pas encore de pesée, champ de clé IA lisible en mode sombre, bouton « ＋ » avec 4 repas sur toute la largeur.
+Le script Scriptable n'a pas changé depuis la V4.2. Aucune fonction retirée, données V5.0 reprises automatiquement.
+
 
 **V5.0** (le cahier des charges « app de sèche ultime » intégré dans l'app) :
 - **Navigation** : Aujourd'hui · Journal · **＋** · Plan (Repas, Recettes, Courses, Sport) · Progrès · Moi. L'ancienne disposition à 5 onglets reste disponible dans **Moi → Disposition → Classique**.
@@ -104,9 +118,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V5.0)
+## Mettre à jour l'app (ex. passer à la V5.1)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier les nouveaux `js/coach.js` et `js/foods5.js`, ainsi que `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Moi (ex-Réglages), la version affichée doit être **V5.0** ; au premier lancement, une bannière « Mise à jour V5.0 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier les nouveaux `js/coach.js` et `js/foods5.js`, ainsi que `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Moi (ex-Réglages), la version affichée doit être **V5.1** ; au premier lancement, une bannière « Mise à jour V5.1 installée » s'affiche.
 
 ## Sauvegarde
 

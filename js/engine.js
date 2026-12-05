@@ -353,7 +353,9 @@ function templateFor(state, key, slot, dinners, wk) {
   }
   if (slot === 'col') {
     const cfg = dayConfig(state, key);
-    return SNACKS.find(s => s.id === (cfg.type === 'repos' ? 'ff-pomme' : 'ff-banane'));
+    if (cfg.type !== 'repos') return SNACKS.find(s => s.id === 'ff-banane'); // avant la séance : banane, vite digérée
+    const rest = SNACKS.filter(s => s.for === 'repos'); // V5.1 : rotation des collations des jours de repos
+    return rest[(DAY_KEYS.indexOf(key) + wk) % rest.length];
   }
   return null;
 }

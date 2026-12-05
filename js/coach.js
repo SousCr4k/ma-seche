@@ -2,15 +2,23 @@
  * Ma sèche V5.0 — MOTEUR DE COACHING ADAPTATIF (fonctions pures, testables)
  *  • Poids tendance : moyenne mobile exponentielle, pesées aberrantes amorties, marge qui s'élargit sans pesée.
  *  • Dépense mesurée : apport moyen − (Δ poids tendance × 7 700) / jours, mélangée à une estimation par formule
- *    pendant le calibrage (14 à 21 jours), affichée avec sa marge.
+ *    pendant le calibrage, affichée avec sa marge. Aucun ajustement tant que la marge dépasse ± 200 kcal.
+ *  • V5.1 : tendance à lissage double (sans retard), anomalies jugées sur la médiane des 5 dernières pesées,
+ *    plancher annoncé honnêtement quand il bloque. Tests : node tests/coach.test.js
  *  • Bilan hebdo : compare le rythme réel au rythme visé et PROPOSE (jamais n'impose) de nouvelles cibles,
  *    avec garde-fous : plancher, vitesse max, protéines fixes, pause diète, faux plateaux, fin de sèche.
  *  • Observations personnelles : seulement à partir de 4 semaines de données.
  * ===================================================================== */
 const COACH = (() => {
   const KCAL_PER_KG = 7700;
-  const ALPHA = 0.1;        // ≈ 10 jours de mémoire
-  const ALPHA_OUT = 0.03;   // pesée aberrante (> 2 % d'écart) : compte beaucoup moins
+  /* V5.1 — poids tendance à lissage DOUBLE (niveau + pente, méthode de Holt) : suit la pente d'une sèche sans retard.
+   * Une pesée n'est « aberrante » que si elle s'écarte de plus de 2,5 % de la MÉDIANE de tes 5 dernières pesées
+   * (et plus de la tendance, qui peut elle-même être en retard) ; 2 pesées de suite dans le même sens = vrai changement. */
+  const ALPHA = 0.15;       // poids d'une pesée normale dans le niveau
+  const BETA = 0.08;        // vitesse d'apprentissage de la pente
+  const ALPHA_OUT = 0.02;   // pesée aberrante : montrée, mais compte très peu
+  const OUT_PCT = 0.025;    // seuil d'anomalie (≈ 1,5 kg à 60 kg)
+  const DAMP = 0.99;        // sans pesée, la pente s'amortit doucement (pas d'extrapolation folle)
   const pad = n => String(n).padStart(2, '0');
   const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
@@ -18,20 +26,35 @@ const COACH = (() => {
   const diff = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
   const round = (v, step) => Math.round(v / step) * step;
 
-  /* log : { 'YYYY-MM-DD': { w: kg, … } } → série jour par jour depuis la 1re pesée */
-  function trend(log, to) {
+  const median = a => { const b = a.slice().sort((x, y) => x - y); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+  /* log : { 'YYYY-MM-DD': { w: kg, … } } → série jour par jour depuis la 1re pesée
+   * chaque point : { date, w (pesée brute ou null), t (tendance), b (pente kg/jour), out (aberrante), band (marge ±kg) } */
+  function trend(log, to, opt) {
+    const A0 = (opt && opt.alpha) || ALPHA, B0 = (opt && opt.beta) || BETA;
     const dates = Object.keys(log || {}).filter(d => log[d] && log[d].w > 0).sort();
     if (!dates.length) return [];
-    const out = []; let t = log[dates[0]].w; let gap = 0;
+    const first = dates.slice(0, 3).map(d => log[d].w);
+    let L = median(first), b = 0, gap = 0, lastDir = 0;
+    const raws = []; const out = [];
     const end = to && to > dates[dates.length - 1] ? to : dates[dates.length - 1];
     for (let d = dates[0]; d <= end; d = add(d, 1)) {
       const raw = log[d] && log[d].w > 0 ? log[d].w : null;
-      let outlier = false;
+      const P = L + b; let outlier = false;
       if (raw != null) {
-        outlier = Math.abs(raw - t) / t > 0.02 && out.length > 3;
-        t = t + (outlier ? ALPHA_OUT : ALPHA) * (raw - t); gap = 0;
-      } else gap++;
-      out.push({ date: d, w: raw, t: Math.round(t * 1000) / 1000, out: outlier, band: Math.round((0.25 + Math.min(1.2, gap * 0.06)) * 100) / 100 });
+        if (raws.length >= 3) {
+          const ref = median(raws.slice(-5)); const dev = raw - ref; const dir = Math.sign(dev);
+          const far = Math.abs(dev) > OUT_PCT * ref && Math.abs(raw - P) > OUT_PCT * ref;
+          outlier = far && !(lastDir !== 0 && dir === lastDir); // 2e écart de suite dans le même sens : c'est réel
+          lastDir = far ? dir : 0;
+        }
+        const k = raws.length + 1; // démarrage : les premières pesées comptent plus (pas de biais d'initialisation)
+        const a = outlier ? ALPHA_OUT : Math.max(A0, 1 / (k + 1));
+        const bb = outlier ? 0 : Math.max(B0, k > 3 ? 1 / (k + 2) : 0);
+        const nL = a * raw + (1 - a) * P;
+        b = bb * (nL - L) + (1 - bb) * b;
+        L = nL; raws.push(raw); gap = 0;
+      } else { L = P; b *= (opt && opt.damp) || DAMP; gap++; }
+      out.push({ date: d, w: raw, t: Math.round(L * 1000) / 1000, b: Math.round(b * 10000) / 10000, out: outlier, band: Math.round((0.25 + Math.min(1.2, gap * 0.06)) * 100) / 100 });
     }
     return out;
   }
@@ -67,11 +90,18 @@ const COACH = (() => {
     let measured = null, span = 0;
     if (n >= 4 && series.length) {
       const first = use[0].date, last = use[use.length - 1].date;
-      const a = trendAt(series, first), b = trendAt(series, last);
       span = diff(first, last) + 1;
-      if (a && b && span >= 7) {
+      // V5.1 : variation du poids estimée sur toutes les pesées de la fenêtre (aberrantes exclues) :
+      // bien moins sensible qu'une simple différence entre deux jours à un repas salé en fin de période
+      const raw = series.filter(p => p.date >= first && p.date <= last && p.w != null && !p.out);
+      const pts = raw.length >= 7 ? raw.map(p => ({ date: p.date, v: p.w })) : series.filter(p => p.date >= first && p.date <= last).map(p => ({ date: p.date, v: p.t }));
+      if (pts.length >= 7 && span >= 7) {
+        const xs = pts.map(p => diff(first, p.date)), ys = pts.map(p => p.v);
+        // pente de Theil-Sen (médiane des pentes entre toutes les paires) : robuste aux pics d'eau d'un repas salé
+        const sl = []; for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) if (xs[j] - xs[i] >= 3) sl.push((ys[j] - ys[i]) / (xs[j] - xs[i]));
+        const perDay = sl.length ? median(sl) : 0;
         const avgIn = use.reduce((s, d) => s + d.kcal, 0) / n;
-        measured = avgIn - (b.t - a.t) * KCAL_PER_KG / span;
+        measured = avgIn - perDay * KCAL_PER_KG;
       }
     }
     const calib = measured == null ? 0 : Math.max(0, Math.min(1, (n - 3) / 18));
@@ -96,7 +126,8 @@ const COACH = (() => {
     const targetKg = ratePct / 100 * now.t;
     Object.assign(base, { lossKg, lossPct, targetKg, trend: now.t });
     if (pf.goalWeight && now.t <= pf.goalWeight) return Object.assign(base, { status: 'goal', text: 'Ton poids tendance (' + kg(now.t) + ') a atteint ton objectif. Je propose la sortie de sèche : +100 kcal par semaine jusqu\'au maintien, pour stabiliser ton poids.' });
-    if (exp.nDays < 10 || lossKg == null) return Object.assign(base, { status: 'calib', text: 'Calibrage en cours : ' + exp.nDays + ' journée' + (exp.nDays > 1 ? 's' : '') + ' complète' + (exp.nDays > 1 ? 's' : '') + ' sur les 14 nécessaires. Je n\'ajuste rien avant d\'avoir mesuré ta vraie dépense.' });
+    const CALIB_MARGIN = 200;
+    if (exp.nDays < 14 || exp.margin > CALIB_MARGIN || lossKg == null) return Object.assign(base, { status: 'calib', text: 'Calibrage en cours : ' + exp.nDays + ' journée' + (exp.nDays > 1 ? 's' : '') + ' complète' + (exp.nDays > 1 ? 's' : '') + ' mesurée' + (exp.nDays > 1 ? 's' : '') + ', dépense ' + fr(exp.tdee) + ' ± ' + exp.margin + ' kcal. Je n\'ajuste rien tant que la marge dépasse ± ' + CALIB_MARGIN + ' kcal (il faut au moins 14 journées complètes, en pratique environ 3 semaines).' });
     if (inp.flags && inp.flags.length) return Object.assign(base, { status: 'wait', text: 'Cette semaine : ' + inp.flags.join(', ') + '. Ça fait bouger l\'eau, pas le gras : j\'attends une semaine avant d\'ajuster.' });
     const prev = (inp.prevReviews || []).slice(-1)[0];
     const fast = lossPct > 1 && prev && prev.lossPct > 1;
@@ -104,13 +135,19 @@ const COACH = (() => {
     let delta = round(desired - inp.currentAvg, 25);
     delta = Math.max(-200, Math.min(200, delta)); // progressif : jamais plus de 200 kcal d'un coup
     if (fast && delta < 100) delta = Math.max(100, delta);
+    const rawDelta = delta;
     const minType = Math.min.apply(null, Object.values(inp.typeKcal || { repos: inp.currentAvg }));
     const floor = inp.floor || 1500;
     let floored = false;
-    if (minType + delta < floor) { delta = round(floor - minType, 25); floored = true; }
+    // V5.1 : le plancher est testé AVANT le cas « rien à changer » (sinon on affichait « dans le rythme » à tort)
+    if (delta < 0 && minType + delta < floor) { delta = Math.min(0, round(floor - minType, 25)); floored = rawDelta <= -60; }
     const done = 'Tu as perdu ' + kg(Math.max(0, lossKg)) + (lossKg < 0 ? ' (tendance en légère hausse de ' + kg(-lossKg) + ')' : '') + ' au lieu de ' + kg(targetKg) + ' visés. Ta dépense mesurée est de ' + fr(exp.tdee) + ' ± ' + exp.margin + ' kcal.';
     const brk = (inp.weeksInCut >= 8 && (!inp.lastBreak || inp.weeksInCut - inp.lastBreak >= 8)) || (inp.feel && inp.feel.n >= 4 && inp.feel.energy <= 2.2 && inp.feel.hunger >= 3.8);
     base.breakSuggested = !!brk;
+    if (floored) {
+      const lever = ' Leviers possibles : +2 000 pas par jour (≈ +100 kcal dépensées), un rythme visé plus lent, ou une pause maintien de 5 jours.';
+      return Object.assign(base, { status: 'floor', delta: delta <= -25 ? delta : 0, floored: true, text: done + ' Tu perds moins que prévu, mais je ne descends pas sous ton plancher de ' + fr(floor) + ' kcal' + (delta <= -25 ? ' : je ne peux proposer que ' + delta + ' kcal par jour.' : ' : tes jours les plus bas y sont déjà.') + lever });
+    }
     if (Math.abs(delta) < 60 && !fast) return Object.assign(base, { status: 'keep', delta: 0, text: done + ' C\'est dans le rythme : cibles inchangées.' + (brk ? ' Une pause diète de 5 jours au maintien est aussi possible.' : '') });
     const t = inp.typeKcal || {};
     const ex = t.repos ? ' (' + fr(t.repos + delta) + ' kcal les jours de repos)' : '';

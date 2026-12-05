@@ -111,7 +111,7 @@ const FOOD5 = (() => {
       if (!p.m || p.hidden) return;
       const conf = p.ms === 'label' ? CONF.label : p.ms === 'off' ? CONF.comm : CONF.est;
       const units = { g: 1 }; if (p.unit) units['pièce'] = p.unit; if (p.pk && p.pk < 400) units['paquet'] = p.pk;
-      idx.push({ key: 'cat:' + p.id, src: 'cat', id: p.id, n: p.n, al: [p.n.replace(/^Delhaize\s+/i, '')], per: 100, m: p.m, units, conf, srcTxt: conf === CONF.label ? 'Étiquette du produit' : conf === CONF.comm ? 'Open Food Facts' : 'Valeurs estimées pour ce type de produit', delhaize: /delhaize/i.test(p.n) || true, price: p.pr, pk: p.pk, cat: p.g });
+      idx.push({ cat: p.g, x: ctx.microOf ? ctx.microOf(p) : null, key: 'cat:' + p.id, src: 'cat', id: p.id, n: p.n.replace(/^Delhaize\s+/i, ''), al: [p.n, 'delhaize'], per: 100, m: p.m, units, conf, srcTxt: conf === CONF.label ? 'Étiquette du produit' : conf === CONF.comm ? 'Open Food Facts' : 'Valeurs estimées pour ce type de produit', delhaize: /delhaize/i.test(p.n) || true, price: p.pr, pk: p.pk, cat: p.g });
     });
     (ctx.outDb || []).forEach(e => {
       const per = e.g || 100; const k = 100 / per;
@@ -127,7 +127,9 @@ const FOOD5 = (() => {
       if (!(r.cookedG > 0)) return; const k = 100 / r.cookedG;
       idx.push({ key: 'rec:' + r.id, src: 'rec', id: r.id, n: r.name, al: [r.name], per: 100, m: [r.mac.kcal * k, r.mac.p * k, r.mac.c * k, r.mac.f * k], units: { g: 1, portion: r.portionG || Math.round(r.cookedG / (r.portions || 2)) }, conf: CONF.perso, srcTxt: 'Ta recette (' + r.items.length + ' ingrédients, ' + r.cookedG + ' g cuits)', cat: 'recette' });
     });
-    idx.forEach(e => { e.coh = e.cat === 'boisson' ? { ok: true } : coherence(e.m); e.normAll = norm(e.n + ' ' + (e.al || []).join(' ')); });
+    // V5.1 : épices, vinaigres et condiments ont des calories hors protéines/glucides/lipides (acides, fibres) : pas d'alerte
+    const LOWMAC = /vinaigre|balsam|[ée]pice|cumin|curry|paprika|herbes|poivre|cannelle|laurier|bouillon|moutarde|soja light|\bail\b/i;
+    idx.forEach(e => { e.coh = e.cat === 'boisson' ? { ok: true } : (e.cat === 'epice' || e.cat === 'condiment' || LOWMAC.test(e.n)) ? { ok: true, lowmac: true } : coherence(e.m); e.normAll = norm(e.n + ' ' + (e.al || []).join(' ')); });
     return idx;
   }
   function lev1(a, b) {

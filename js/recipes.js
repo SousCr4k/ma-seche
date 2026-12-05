@@ -590,6 +590,58 @@ const BREAKFASTS = [
       'Taque 1 — Framboises + 1 c. à soupe d\'eau dans la casserole, {feu:moyen}. Compte 2 min en remuant : elles décongèlent. (Astuce : mets-les la veille au soir dans un bol au frigo, plus besoin de cuire.)',
       'Dans le bol : fromage blanc sans lactose ({fb-sl}), flocons crus ({avoine}), framboises et beurre de cacahuète. Mélange.'
     ]
+  },
+  /* V5.1 — deux déjeuners salés, sans porridge (variété : 5 déjeuners en rotation) */
+  {
+    id: 'tartines-oeufs', n: 'Tartines complètes, 2 œufs brouillés, skyr & tomates cerises', time: '10 min', kind: 'pdj',
+    items: [
+      { id: 'toast-complet', role: 'C', g: 60, min: 30, max: 110 },
+      { id: 'skyr-sl', role: 'P', g: 120, min: 60, max: 250 },
+      { id: 'oeufs6', role: 'X', g: 110, label: '2 œufs' },
+      { id: 'tomcerise', role: 'X', g: 80 },
+      { id: 'huile-ev', role: 'F', g: 2 },
+      { id: 'sel', role: 'S', txt: '1 pincée' },
+      { id: 'poivre', role: 'S', txt: '1 pincée' }
+    ],
+    steps: [
+      '## Avant d\'allumer',
+      'Sors : le poêlon, une spatule, un bol, une fourchette, la planche, un couteau, une assiette et la balance.',
+      'Casse les 2 œufs ({oeufs6}) dans le bol, ajoute 1 pincée de sel et de poivre, bats 20 s à la fourchette.',
+      'Lave les tomates cerises ({tomcerise}) et coupe-les en deux.',
+      'Pèse le pain ({toast-complet}). Le reste du paquet : congèle-le dans son sachet, les tranches se grillent directement surgelées.',
+      '## Cuisson',
+      'Taque 2 — Poêlon sur {feu:moyen}, à sec. Pose les tranches de pain : 2 min par face, elles grillent. Mets-les dans l\'assiette.',
+      'Taque 2 — Baisse sur {feu:doux}. 2–3 gouttes d\'huile ({huile-ev}), étale-les avec la spatule.',
+      'Taque 2 — Verse les œufs. Remue doucement et sans arrêt avec la spatule : 2 min.',
+      'Retire le poêlon de la taque quand les œufs sont encore brillants et crémeux : ils finissent de cuire tout seuls.',
+      '## Service',
+      'Œufs sur les tartines, tomates à côté, et le skyr sans lactose ({skyr-sl}) dans un petit bol (nature ou avec 1 pincée de sel et de poivre, comme un fromage frais).'
+    ]
+  },
+  {
+    id: 'croque-oeuf', n: 'Croque-œuf : pain complet grillé, 2 œufs au plat, skyr & pomme', time: '10 min', kind: 'pdj',
+    items: [
+      { id: 'toast-complet', role: 'C', g: 60, min: 30, max: 110 },
+      { id: 'skyr-sl', role: 'P', g: 130, min: 60, max: 250 },
+      { id: 'oeufs6', role: 'X', g: 110, label: '2 œufs' },
+      { id: 'pomme', role: 'X', g: 130 },
+      { id: 'huile-ev', role: 'F', g: 3 },
+      { id: 'sel', role: 'S', txt: '1 pincée' }
+    ],
+    steps: [
+      '## Avant d\'allumer',
+      'Sors : le poêlon, une spatule, une assiette, un petit bol, la planche, un couteau et la balance.',
+      'Pèse le pain ({toast-complet}). Lave la pomme ({pomme}), coupe-la en quartiers et enlève le trognon.',
+      'Pèse le skyr sans lactose ({skyr-sl}) dans le petit bol.',
+      '## Cuisson',
+      'Taque 2 — Poêlon sur {feu:moyen}, à sec. Grille le pain 2 min par face, puis mets-le dans l\'assiette.',
+      'Taque 2 — Verse l\'huile ({huile-ev}) dans le poêlon et laisse chauffer 30 s.',
+      'Casse les 2 œufs ({oeufs6}) un par un directement dans le poêlon, sans crever le jaune.',
+      'Taque 2 — Compte 3 min sans toucher : le blanc doit être blanc partout, plus aucune partie transparente. Le jaune reste coulant.',
+      'Glisse la spatule sous chaque œuf et pose-le sur une tranche. 1 pincée de sel. Retire le poêlon de la taque.',
+      '## Service',
+      'Mange avec le skyr et la pomme.'
+    ]
   }
 ];
 
@@ -619,6 +671,18 @@ const SNACKS = [
       'Pèse le fromage blanc sans lactose ({fb-sl}) dans le bol.',
       'Lave la pomme ({pomme}), coupe-la en 4, enlève le trognon, coupe en dés de 1 cm et ajoute-les. 1 pincée de cannelle si tu en as.'
     ]
+  },
+  {
+    id: 'skyr-framboises', n: 'Skyr sans lactose & framboises', time: '3 min', kind: 'collation', for: 'repos',
+    items: [
+      { id: 'skyr-sl', role: 'P', g: 180, min: 120, max: 320 },
+      { id: 'framboise-s', role: 'C', g: 100, min: 50, max: 220 }
+    ],
+    steps: [
+      'Sors : un bol, une cuillère, la passoire et la balance.',
+      'Pèse les framboises surgelées ({framboise-s}) dans la passoire et passe-les 20 s sous l\'eau tiède du robinet : elles décongèlent juste assez. (Ou mets-les le matin dans un bol au frigo.)',
+      'Pèse le skyr sans lactose ({skyr-sl}) dans le bol et ajoute les framboises. 1 pincée de cannelle si tu en as.'
+    ]
   }
 ];
 
@@ -641,7 +705,10 @@ const MARMITON_Q = {
   'bol-ff': 'bol fromage blanc flocons avoine framboises',
   'pdj-placard': 'porridge lait framboises oeufs brouillés',
   'ff-banane': 'fromage blanc banane',
-  'ff-pomme': 'fromage blanc pomme cannelle'
+  'ff-pomme': 'fromage blanc pomme cannelle',
+  'tartines-oeufs': 'tartines oeufs brouillés tomates cerises',
+  'croque-oeuf': 'oeuf au plat pain grillé',
+  'skyr-framboises': 'skyr framboises'
 };
 function marmitonUrl(id) {
   const q = MARMITON_Q[id];
