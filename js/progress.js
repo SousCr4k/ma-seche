@@ -1,32 +1,51 @@
-/* V5 — Suivi de progression & ajustement intelligent.
+/* Ma sèche V5.2 — Suivi de progression.
  * Journal quotidien : poids à jeun, énergie (1–5), sommeil (heures + qualité 1–5), digestion (1–5).
- * Rythme cible : −0,35 à −0,55 kg/semaine, calculé sur la moyenne glissante de 7 jours.
+ *
+ * V5.2 (contre-audit N2-01, N2-08) : UN seul poids et UN seul conseiller.
+ *  • Le poids affiché partout est le POIDS TENDANCE du coach (js/coach.js), plus la moyenne brute sur 7 jours.
+ *  • Les anciennes règles de la V3 sur le poids et le rythme (« Passe en Phase 2 », « stagnation »,
+ *    « perte trop rapide », « objectif atteint » sur la moyenne 7 jours, pause des semaines 7–8) sont supprimées :
+ *    c'est le bilan hebdomadaire du coach qui s'en charge, avec sa dépense mesurée.
+ *  • Restent ici seulement les conseils sans équivalent dans le coach : énergie basse et baisse de force,
+ *    qui passent par les mêmes réglages que le coach (même plancher, mêmes limites), et les infos de mode.
  */
-const TARGET_RATE = { min: 0.35, max: 0.55 };
+const TARGET_RATE = { min: 0.35, max: 0.55 }; // conservé pour compatibilité ; le rythme visé vient du profil (ratePct)
 
 function logEntries(log) {
   return Object.keys(log || {}).sort().map(d => Object.assign({ date: d }, log[d]));
 }
-/* Moyenne des pesées sur les 7 jours se terminant à « date » (au moins 3 pesées) */
+/* Moyenne brute des pesées sur 7 jours (au moins 3 pesées). Conservée pour l'export et les anciens écrans ;
+ * n'est plus affichée comme « ton poids » (voir trendPoint). */
 function avg7(log, date) {
   const from = addDays(date, -6);
   const ws = Object.keys(log || {}).filter(d => d >= from && d <= date && log[d].w > 0).map(d => log[d].w);
   if (ws.length < 3) return null;
   return ws.reduce((a, b) => a + b, 0) / ws.length;
 }
+/* V5.2 : poids tendance du coach à une date (null s'il n'y a encore aucune pesée) */
+function trendSeries(log, until) {
+  return typeof COACH !== 'undefined' ? COACH.trend(log || {}, until) : [];
+}
+function trendPoint(series, date) {
+  let best = null; for (const p of series) { if (p.date <= date) best = p; else break; } return best;
+}
+/* Série pour le graphique : pesée brute du jour + poids tendance (champ « avg » gardé pour compatibilité) */
 function avgSeries(log, days, until) {
+  const ts = trendSeries(log, until);
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = addDays(until, -i);
-    out.push({ date: d, w: log[d] && log[d].w > 0 ? log[d].w : null, avg: avg7(log, d) });
+    const tp = ts.length && ts[0].date <= d ? trendPoint(ts, d) : null;
+    out.push({ date: d, w: log[d] && log[d].w > 0 ? log[d].w : null, avg: tp ? tp.t : null });
   }
   return out;
 }
-/* Perte hebdomadaire (positif = perte) entre la semaine qui finit à « date » et la précédente */
+/* Perte hebdomadaire (positif = perte) mesurée sur le poids tendance, entre « date » et 7 jours plus tôt */
 function weeklyLoss(log, date) {
-  const a = avg7(log, date), b = avg7(log, addDays(date, -7));
-  if (a == null || b == null) return null;
-  return b - a;
+  const ts = trendSeries(log, date); if (!ts.length) return null;
+  const a = trendPoint(ts, date), b = trendPoint(ts, addDays(date, -7));
+  if (!a || !b || b.date === a.date || ts[0].date > addDays(date, -7)) return null;
+  return b.t - a.t;
 }
 function recentAvg(log, date, key, n) {
   const vals = [];
@@ -49,19 +68,16 @@ function perfDrop(history) {
   return (ta - tb) / ta;
 }
 
-/* Recommandations automatiques. Renvoie [{ id, tone, title, text, actions: [{ label, act, primary }] }] */
+/* Conseils hors bilan du coach. Renvoie [{ id, tone, title, text, actions: [{ label, act, primary }] }]
+ * V5.2 : plus aucune règle de poids ni de rythme ici (voir l'en-tête). */
 function progressRecos(state, today) {
   const log = state.log || {};
   const pf = state.profile;
   const out = [];
-  const wk = weekNumber(state);
-  const l1 = weeklyLoss(log, today), l2 = weeklyLoss(log, addDays(today, -7));
-  const a = avg7(log, today);
-  const goal = pf.goalWeight || 55;
 
   if (pf.mode === 'reverse') {
     const t = dayTargets(state, 'repos');
-    out.push({ id: 'reverse-info', tone: 'info', title: 'Sortie de sèche, semaine ' + t.revWeek, text: t.revDone ? 'Tu as atteint ton maintien estimé (' + t.kcal + ' kcal les jours de repos). Garde ce niveau et surveille ta moyenne sur 7 jours : elle doit rester stable.' : '+100 kcal de glucides par semaine. Cette semaine : ' + t.kcal + ' kcal les jours de repos. Une légère remontée de poids les premiers jours, c\'est de l\'eau et du glycogène, pas du gras.', actions: [] });
+    out.push({ id: 'reverse-info', tone: 'info', title: 'Sortie de sèche, semaine ' + t.revWeek, text: t.revDone ? 'Tu as atteint ton maintien (' + t.kcal + ' kcal les jours de repos). Garde ce niveau et surveille ton poids tendance : il doit rester stable.' : '+100 kcal de glucides par semaine. Cette semaine : ' + t.kcal + ' kcal les jours de repos. Une légère remontée de poids les premiers jours, c\'est de l\'eau et du glycogène, pas du gras.', actions: [] });
     return out;
   }
   if (pf.mode === 'maintien') {
@@ -69,44 +85,25 @@ function progressRecos(state, today) {
     if (days >= 4) out.push({ id: 'maint-end', tone: 'info', title: 'Pause maintien : ' + days + ' jours', text: 'La pause dure normalement 4 à 5 jours. Tu peux reprendre la sèche.', actions: [{ label: 'Reprendre la sèche', act: 'mode:seche', primary: true }] });
     return out;
   }
-  if (a != null && a <= goal) {
-    out.push({ id: 'goal', tone: 'good', title: 'Objectif atteint 🎉', text: 'Ta moyenne sur 7 jours (' + fmtKg(a) + ') est à ton objectif de ' + fmtKg(goal) + '. Passe en sortie de sèche : +100 kcal par semaine jusqu\'au maintien, pour garder ton résultat.', actions: [{ label: 'Démarrer la sortie de sèche', act: 'mode:reverse', primary: true }] });
-    return out;
-  }
-  // Stagnation sur 2 semaines
-  if (l1 != null && l2 != null) {
-    if (pf.phase !== 2 && l1 < 0.30 && l2 < 0.30) {
-      out.push({ id: 'phase2', tone: 'warn', title: 'Perte ralentie depuis 2 semaines', text: 'Tu as perdu ' + fmtKg(l2) + ' puis ' + fmtKg(l1) + ' par semaine : c\'est sous les 300 g. Je te propose la Phase 2 (−100 kcal de glucides, jamais sous 1 500), ou une 2e marche modérée de 8 à 10 km sur un jour de repos.', actions: [{ label: 'Passer en Phase 2', act: 'phase:2', primary: true }, { label: '+1 marche 8–10 km', act: 'walk2' }] });
-    } else if (pf.phase === 2 && l1 < 0.2 && l2 < 0.2) {
-      const t = dayTargets(state, 'repos');
-      const can = t.kcal - 100 >= KCAL_FLOOR;
-      out.push({ id: 'stall2', tone: 'warn', title: 'Stagnation depuis 2 semaines', text: can ? 'Je te propose −100 kcal de glucides (' + (t.kcal - 100) + ' kcal les jours de repos), ou une 2e marche modérée de 8 à 10 km.' : 'Tu es déjà au plancher de 1 500 kcal : ajoute plutôt une 2e marche modérée de 8 à 10 km. Une pause maintien de 4 à 5 jours peut aussi relancer la perte.', actions: (can ? [{ label: '−100 kcal', act: 'adj:-100', primary: true }] : []).concat([{ label: '+1 marche 8–10 km', act: 'walk2' }, { label: 'Pause maintien', act: 'mode:maintien' }]) });
-    }
-  }
-  // Perte trop rapide
-  if (l1 != null && wk > 2 && l1 > 0.7) {
-    out.push({ id: 'fast', tone: 'warn', title: 'Perte trop rapide', text: 'Tu perds ' + fmtKg(l1) + ' par semaine : au-delà de 0,7 kg, tu risques de perdre du muscle et de paraître « plat ». Je te propose +100 kcal de glucides, ou une pause maintien de 4 à 5 jours.', actions: [{ label: '+100 kcal', act: 'adj:100', primary: true }, { label: 'Pause maintien', act: 'mode:maintien' }] });
-  }
-  // Fatigue / baisse de perfs
+  // Fatigue / baisse de perfs : pas d'équivalent dans le coach. L'action « +100 kcal » passe par la même
+  // fonction que le coach et les boutons ±50 (applyAdjust), avec les mêmes limites.
   const en = recentAvg(log, today, 'energy', 3);
   const drop = perfDrop(state.sport && state.sport.history);
   if ((en != null && en <= 2) || (drop != null && drop >= 0.15)) {
-    out.push({ id: 'tired', tone: 'warn', title: en != null && en <= 2 ? 'Énergie basse ces derniers jours' : 'Baisse de performances', text: (en != null && en <= 2 ? 'Ton énergie moyenne est de ' + en.toFixed(1).replace('.', ',') + '/5. ' : '') + (drop != null && drop >= 0.15 ? 'Tes reps ont baissé de ' + Math.round(drop * 100) + ' % à la dernière séance. ' : '') + 'Je te propose +100 kcal de glucides ou une pause maintien. Vérifie aussi ton sommeil.', actions: [{ label: '+100 kcal', act: 'adj:100', primary: true }, { label: 'Pause maintien', act: 'mode:maintien' }] });
-  }
-  // Semaine 7–8 : pause programmée
-  if (wk >= 7 && wk <= 8 && !pf.lastMaintien) {
-    out.push({ id: 'w78', tone: 'info', title: 'Semaine ' + wk + ' : pause maintien conseillée', text: 'Ton programme prévoit 4 à 5 jours à 2 050 kcal vers les semaines 7–8 pour relancer l\'énergie et garder du volume musculaire.', actions: [{ label: 'Démarrer la pause', act: 'mode:maintien', primary: true }] });
+    out.push({ id: 'tired', tone: 'warn', title: en != null && en <= 2 ? 'Énergie basse ces derniers jours' : 'Baisse de performances', text: (en != null && en <= 2 ? 'Ton énergie moyenne est de ' + en.toFixed(1).replace('.', ',') + '/5. ' : '') + (drop != null && drop >= 0.15 ? 'Tes reps ont baissé de ' + Math.round(drop * 100) + ' % à la dernière séance. ' : '') + 'Tu peux remonter de 100 kcal (glucides) ou faire une pause maintien. Vérifie aussi ton sommeil. Le bilan du coach en tiendra compte.', actions: [{ label: '+100 kcal', act: 'adj:100', primary: true }, { label: 'Pause maintien', act: 'mode:maintien' }] });
   }
   return out;
 }
 function fmtKg(v) { return (Math.round(v * 100) / 100).toFixed(2).replace('.', ',') + ' kg'; }
-function rateStatus(loss) {
+/* Statut du rythme, comparé au rythme visé du profil (ratePct, 0,6 % du poids par semaine par défaut) */
+function rateStatus(loss, target) {
   if (loss == null) return { cls: '', txt: 'Pas encore assez de pesées' };
+  const t = target > 0 ? target : (TARGET_RATE.min + TARGET_RATE.max) / 2;
   if (loss < 0) return { cls: 'est', txt: 'En hausse' };
-  if (loss < TARGET_RATE.min) return { cls: 'est', txt: 'Sous la cible' };
-  if (loss <= TARGET_RATE.max) return { cls: 'ok', txt: 'Dans la cible' };
-  if (loss <= 0.7) return { cls: 'ok', txt: 'Rapide, ça reste OK' };
+  if (loss < t * 0.75) return { cls: 'est', txt: 'Sous le rythme visé' };
+  if (loss <= t * 1.35) return { cls: 'ok', txt: 'Dans le rythme' };
+  if (loss <= t * 1.9) return { cls: 'ok', txt: 'Rapide, ça reste OK' };
   return { cls: 'est', txt: 'Trop rapide' };
 }
 
-if (typeof module !== 'undefined') module.exports = { avg7, weeklyLoss, progressRecos, avgSeries, rateStatus };
+if (typeof module !== 'undefined') module.exports = { avg7, weeklyLoss, progressRecos, avgSeries, rateStatus, trendSeries, trendPoint };

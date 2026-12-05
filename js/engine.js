@@ -68,13 +68,24 @@ const USER_EXCL = []; // V5.0 : exclusions personnelles (regex sur le nom), remp
 function isAllowed(pr) { return !!pr && !pr.excl && pr.lac !== 'riche' && !(USER_EXCL.length && USER_EXCL.some(r => r.test(pr.n || ''))); }
 function isAllowedId(id) { return isAllowed(CAT_INDEX[id]); }
 
+/* V5.2 (N3-12) : une promo relevée le jour du catalogue n'est affichée que 7 jours (ou jusqu'à sa date de fin promoEnd).
+ * Après, elle disparaît partout (courses, catalogue, fiches) au lieu de s'afficher pendant des mois. */
+const PROMO_DAYS = 7;
+function promoEndOf(p) { return p.promoEnd || addDays(CATALOGUE_DATE, PROMO_DAYS); }
+function expirePromos(today) {
+  CATALOGUE.forEach(p => {
+    if (p.promo && today > promoEndOf(p)) { p.promoOld = p.promo; delete p.promo; }
+    else if (!p.promo && p.promoOld && today <= promoEndOf(p)) { p.promo = p.promoOld; delete p.promoOld; } // horloge remise en arrière
+  });
+}
+
 function getProduct(id, state) {
   const base = CAT_INDEX[id];
   if (!base) return null;
   const out = Object.assign({}, base);
   const po = state && state.priceOverrides && state.priceOverrides[id];
   if (po) { out.pr = po.price; out.st = 'u'; out.stDate = po.date; }
-  else { out.stDate = CATALOGUE_DATE; }
+  else { out.stDate = base.seen || CATALOGUE_DATE; } // V5.2 : date propre au produit quand son prix a été revu à part
   const mo = state && state.macroOverrides && state.macroOverrides[id];
   if (mo) { out.m = mo.m.slice(); out.ms = mo.src; out.msDate = mo.date; out.msCode = mo.code; }
   else { out.ms = 'e'; }
@@ -93,11 +104,17 @@ function macroStatusLabel(pr) {
 }
 
 /* ---------- Besoins (programme de sèche de l'utilisateur) ---------- */
+/* Cibles de départ quand tu n'as encore rien calculé (ni assistant de démarrage, ni dépense mesurée).
+ * V5.2 (N3-13) : ce ne sont plus que des valeurs de départ. Dès que le coach a mesuré ta dépense, Moi → Objectifs
+ * propose « Recalculer depuis ma dépense mesurée » (dépense − déficit visé), enregistré dans profile.customKcal.
+ * V5.2 (N2-02) : la Phase 2 est un décalage de −100 kcal appliqué PAR-DESSUS tes cibles (personnalisées ou non) :
+ * changer de phase n'efface plus jamais tes cibles personnalisées ni l'ajustement du coach. */
 const PHASE_KCAL = {
-  1: { repos: 1650, muscu: 1750, marche: 1950 },   // mois 1 (semaines 1 à 4)
-  2: { repos: 1550, muscu: 1650, marche: 1850 }    // mois 2 à 3, si la perte passe sous 300 g/semaine
+  1: { repos: 1650, muscu: 1750, marche: 1950 },   // valeurs de départ
+  2: { repos: 1550, muscu: 1650, marche: 1850 }    // = Phase 1 − 100 (gardé pour compatibilité)
 };
-const MAINTIEN_KCAL = 2050;  // pause maintien de 4 à 5 jours : seuls les glucides montent
+const PHASE2_DELTA = -100;
+const MAINTIEN_KCAL = 2050;  // ancienne pause maintien fixe — V5.2 (N2-09) : remplacée par maintienKcal() ci-dessous
 const KCAL_FLOOR = 1500;     // plancher absolu (métabolisme de base)
 const MAINT_DELTA = { repos: 0, muscu: 100, marche: 300 }; // maintien estimé selon le type de jour
 
@@ -106,21 +123,37 @@ function weekNumber(state) {
   return Math.max(1, Math.floor(daysBetween(start, state.week.start) / 7) + 1);
 }
 
+/* V5.2 (N2-09) : ton maintien = la dépense mesurée par le coach (profile.tdeeLive, recopiée par l'app dès que le
+ * calibrage atteint 50 %), sinon ta maintenance du profil ; plus l'écart du type de journée. Arrondi à 50 kcal. */
+function maintienRef(pf) { return pf.tdeeLive > 0 ? pf.tdeeLive : (pf.maintenanceKcal || 2100); }
+function maintienKcal(pf, type) { return Math.round((maintienRef(pf) + (MAINT_DELTA[type] || 0)) / 50) * 50; }
+/* V5.2 (N3-13) : cibles calculées à partir d'une dépense (kcal/jour) et du rythme visé (% du poids par semaine).
+ * Renvoie les cibles de BASE à enregistrer dans profile.customKcal (avant le décalage de phase). */
+function targetsFromTdee(pf, tdee, weightKg) {
+  const w = weightKg || pf.weightKg || 60;
+  const deficit = (pf.ratePct || 0.6) / 100 * w * 7700 / 7;
+  const fl = Math.max(KCAL_FLOOR, pf.kcalFloor || 0);
+  const avgK = Math.round((tdee - deficit) / 25) * 25;
+  const comp = pf.phase === 2 ? -PHASE2_DELTA : 0; // la Phase 2 retire 100 kcal par-dessus : on la compense pour viser juste
+  return { repos: Math.max(fl, avgK - 100) + comp, muscu: Math.max(fl, avgK) + comp, marche: Math.max(fl, avgK + 250) + comp, deficit: Math.round(deficit), from: Math.round(tdee) };
+}
+
 function dayTargets(state, dayType) {
   const pf = state.profile;
   const phase = pf.phase === 2 ? 2 : 1;
-  const type = PHASE_KCAL[phase][dayType] ? dayType : 'repos';
+  const type = PHASE_KCAL[1][dayType] ? dayType : 'repos';
   const maintien = pf.mode === 'maintien';
   const reverse = pf.mode === 'reverse';
-  const custom = pf.customKcal && pf.customKcal[type] > 0 ? pf.customKcal[type] : null; // V5.0 : cibles de l'assistant de démarrage
-  let base = maintien ? MAINTIEN_KCAL : (custom || PHASE_KCAL[phase][type]);
+  const custom = pf.customKcal && pf.customKcal[type] > 0 ? pf.customKcal[type] : null; // assistant de démarrage ou recalcul depuis la dépense
+  const phaseDelta = phase === 2 ? PHASE2_DELTA : 0;
+  let base = maintien ? maintienKcal(pf, type) : (custom || PHASE_KCAL[1][type]) + phaseDelta;
   let adj = maintien ? 0 : (pf.kcalAdjust || 0);
   let revWeek = 0, revDone = false;
   if (reverse) {
     // Sortie de sèche : +100 kcal par semaine (glucides) jusqu'au maintien
     const start = pf.reverseStart || state.week.start;
     revWeek = Math.max(1, Math.floor(daysBetween(start, state.week.start) / 7) + 1);
-    const maint = (pf.maintenanceKcal || 2100) + MAINT_DELTA[type];
+    const maint = maintienKcal(pf, type); // V5.2 (N2-09) : jusqu'à la dépense mesurée, pas la maintenance du profil
     const from = base + adj;
     base = Math.min(maint, from + 100 * revWeek); adj = 0;
     revDone = base >= maint;
@@ -130,7 +163,7 @@ function dayTargets(state, dayType) {
   const p = Math.round(pf.protG || 128);
   const f = Math.round(pf.fatG || 48);
   const c = Math.max(60, Math.round((kcal - 4 * p - 9 * f) / 4)); // ajustements = glucides uniquement
-  return { kcal, p, c, f, phase, maintien, reverse, revWeek, revDone, base, adj, floored: base + adj < floor, week: weekNumber(state) };
+  return { kcal, p, c, f, phase, maintien, reverse, revWeek, revDone, base, adj, floored: base + adj < floor, week: weekNumber(state), custom: !!custom, phaseDelta: maintien ? 0 : phaseDelta };
 }
 
 /* ---------- Résolution des portions ---------- */
@@ -506,7 +539,7 @@ function shoppingList(state, plan) {
   plan.days.forEach(d => d.meals.forEach(m => m.items.forEach(it => {
     if (it.role === 'S' && it.opt) return;
     const dr = state.days && state.days[d.date];
-    if (dr && ((dr.eaten && dr.eaten[m.slot]) || (dr.postponed && dr.postponed[m.slot]))) return; // mangé (déjà déduit) ou reporté à demain
+    if (dr && ((dr.eaten && dr.eaten[m.slot]) || (dr.postponed && dr.postponed[m.slot]) || (dr.missed && dr.missed[m.slot]))) return; // mangé (déjà déduit), reporté à demain, ou « pas mangé » (V5.2)
     const pr = it.pr;
     if (!need[it.id]) { need[it.id] = 0; usedIn[it.id] = new Set(); firstDay[it.id] = d.idx; }
     if (it.role !== 'S') need[it.id] += (it.g || 0) / (pr.ed || 1);
@@ -566,10 +599,15 @@ function shoppingList(state, plan) {
 
 /* ---------- Mois complet : cycle de 4 semaines (les 11 soupers, chacun 1 à 2 fois) ---------- */
 const MONTH_CYCLE = [ // V4.2 : souper du dimanche = placard/congélateur (retour au kot), viande/poisson frais lundi-mardi
+  // V5.2 (N3-06) : 2 soupers express de 15 min entrent dans le cycle des semaines À VENIR (la semaine en cours ne change pas),
+  // en respectant toutes les règles (viande fraîche lundi-mardi, pas 2 fois le même féculent d'affilée…) :
+  // semaine 2 : spaghetti poulet express à la place des pâtes au poulet (30 min) ;
+  // semaine 4 : riz sauté express à la place des cuisses de poulet (40 min).
+  // Les plats remplacés restent disponibles via « Changer ce plat » et dans Recettes.
   ['sardines-pdt', 'dinde-polenta', 'colin-tomate', 'tortilla', 'tofu-boulgour'],
-  ['colin-puree', 'pates-poulet', 'sardines-pdt', 'dahl', 'maquereau-pates'],
+  ['colin-puree', 'spaghetti-poulet-express', 'sardines-pdt', 'dahl', 'maquereau-pates'],
   ['sardines-pdt', 'dahl', 'curry-poulet', 'colin-puree', 'maquereau-pates'],
-  ['colin-puree', 'tofu-boulgour', 'poulet-cuisse-pdt', 'maquereau-pates', 'dahl']
+  ['colin-puree', 'tofu-boulgour', 'riz-saute-express', 'maquereau-pates', 'dahl']
 ];
 /* Rangement : ce qui s'achète une fois pour le mois (sec, conserves, surgelés, condiments) vs le frais de la semaine */
 function monthKind(pr) {

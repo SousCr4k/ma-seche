@@ -106,7 +106,10 @@ const COACH = (() => {
     }
     const calib = measured == null ? 0 : Math.max(0, Math.min(1, (n - 3) / 18));
     const tdee = measured == null ? prior : prior * (1 - calib) + measured * calib;
-    const dataMargin = 300 / Math.sqrt(Math.max(1, n / 7));
+    // V5.2 (V51-02) : marge élargie — 340/√(semaines) au lieu de 300, plus un terme pour les journées non notées
+    // dans la fenêtre (10 % d'oublis ≈ +25 kcal). Simulation : moins de 10 % des estimations hors marge.
+    const miss = span > 0 ? Math.max(0, 1 - n / span) : 0;
+    const dataMargin = 340 / Math.sqrt(Math.max(1, n / 7)) + 250 * miss;
     const margin = round(350 * (1 - calib) + dataMargin * calib, 10);
     return { tdee: round(tdee, 10), margin, measured: measured == null ? null : Math.round(measured), prior, nDays: n, calib, span };
   }
@@ -144,6 +147,8 @@ const COACH = (() => {
     const done = 'Tu as perdu ' + kg(Math.max(0, lossKg)) + (lossKg < 0 ? ' (tendance en légère hausse de ' + kg(-lossKg) + ')' : '') + ' au lieu de ' + kg(targetKg) + ' visés. Ta dépense mesurée est de ' + fr(exp.tdee) + ' ± ' + exp.margin + ' kcal.';
     const brk = (inp.weeksInCut >= 8 && (!inp.lastBreak || inp.weeksInCut - inp.lastBreak >= 8)) || (inp.feel && inp.feel.n >= 4 && inp.feel.energy <= 2.2 && inp.feel.hunger >= 3.8);
     base.breakSuggested = !!brk;
+    // V5.2 (V51-01) : si tu perds déjà au rythme visé, le plancher ne bloque rien : on ne dit pas « tu perds moins que prévu »
+    if (floored && lossKg >= targetKg) { floored = false; delta = 0; }
     if (floored) {
       const lever = ' Leviers possibles : +2 000 pas par jour (≈ +100 kcal dépensées), un rythme visé plus lent, ou une pause maintien de 5 jours.';
       return Object.assign(base, { status: 'floor', delta: delta <= -25 ? delta : 0, floored: true, text: done + ' Tu perds moins que prévu, mais je ne descends pas sous ton plancher de ' + fr(floor) + ' kcal' + (delta <= -25 ? ' : je ne peux proposer que ' + delta + ' kcal par jour.' : ' : tes jours les plus bas y sont déjà.') + lever });

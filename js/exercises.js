@@ -298,6 +298,9 @@ const POSES = {
   hollow: { fr: -1, props: [], start: { head: [26, 96], sh: [38, 98], el: [56, 97], ha: [74, 97], hip: [88, 98], kn: [100, 84], ft: [116, 101] }, end: { head: [32, 82], sh: [42, 90], el: [58, 88], ha: [74, 86], hip: [88, 98], kn: [96, 78], ft: [118, 82] }, arrow: [[30, 104], [30, 80]], l1: 'Allongé, bas du dos au sol', l2: 'Épaules et pieds décollés' },
   sideplank: { fr: -1, props: [], start: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 80], ha2: [70, 90], hip: [80, 99], kn: [104, 100], ft: [130, 101] }, end: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 78], ha2: [72, 84], hip: [82, 87], kn: [106, 94], ft: [132, 101] }, arrow: [[84, 108], [84, 90]], l1: 'Coude sous l\'épaule', l2: 'Bassin monté, corps aligné' },
   sideplankKnee: { fr: -1, props: [], start: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 80], ha2: [70, 90], hip: [78, 99], kn: [102, 100], ft: [84, 101], toe: [-1, 0] }, end: { head: [20, 70], sh: [32, 80], el: [32, 101], ha: [46, 101], el2: [52, 78], ha2: [72, 84], hip: [78, 89], kn: [102, 99], ft: [84, 101], toe: [-1, 0] }, arrow: [[80, 108], [80, 92]], l1: 'Sur les genoux', l2: 'Bassin monté' },
+  // V5.2 (N3-15) — jambes
+  splitSquat: { fr: -1, props: ['chair'], start: { head: [76, 14], sh: [76, 28], el: [78, 46], ha: [80, 62], hip: [74, 62], kn: [86, 82], ft: [92, 103], kn2: [50, 72], ft2: [26, 70], db: 1 }, end: { head: [78, 32], sh: [77, 46], el: [79, 64], ha: [81, 80], hip: [70, 80], kn: [94, 82], ft: [92, 103], kn2: [56, 100], ft2: [26, 70], db: 1 }, arrow: [[98, 22], [98, 44]], l1: 'Pied arrière sur la chaise, buste droit', l2: 'Genou arrière près du sol' },
+  rdl: { fr: -1, props: [], start: { head: [68, 16], sh: [68, 30], el: [70, 48], ha: [72, 64], hip: [66, 62], kn: [69, 83], ft: [68, 103], db: 1 }, end: { head: [104, 54], sh: [94, 56], el: [94, 72], ha: [94, 86], hip: [54, 62], kn: [62, 83], ft: [64, 103], db: 1 }, arrow: [[112, 44], [112, 64]], l1: 'Debout, haltères devant les cuisses', l2: 'Fesses en arrière, dos plat' },
   vacuum: { fr: -1, props: [], start: { head: [74, 16], sh: [74, 30], el: [76, 50], ha: [78, 68], hip: [74, 66], kn: [75, 85], ft: [74, 103], belly: 9 }, end: { head: [74, 16], sh: [74, 30], el: [76, 50], ha: [78, 68], hip: [74, 66], kn: [75, 85], ft: [74, 103], belly: -6 }, arrow: [[100, 48], [86, 48]], l1: 'Expire tout l\'air', l2: 'Nombril rentré vers la colonne' }
 };
 
@@ -385,6 +388,36 @@ const EX_INFO = {
     tempo: 'Tenue de 30 à 45 s par côté.', breath: 'Respiration lente et continue.',
     posture: ['Isométrique au poids du corps : renforce sans épaissir la taille (aucune charge, aucune flexion latérale lestée).', 'Côtes rentrées, bassin qui ne bascule pas vers l\'arrière.'],
     errors: ['Hanche qui descend.', 'Épaule qui s\'écrase vers l\'oreille.', 'Buste tourné vers le sol.']
+  },
+  bulgarian: {
+    muscles: { p: ['quads', 'glutes'], s: ['hamstrings', 'calves', 'abs'] },
+    variants: {
+      0: { pose: 'splitSquat', video: 'fentes bulgares poids du corps bonne exécution' },
+      1: { pose: 'splitSquat', video: 'fentes bulgares haltère bonne exécution', why: 'Une jambe à la fois : avec seulement 12 kg, chaque jambe porte presque tout ton poids. Gros travail des cuisses et des fessiers, sans charger le dos.' },
+      2: { pose: 'splitSquat', video: 'fentes bulgares deux haltères' },
+      3: { pose: 'splitSquat', video: 'fentes bulgares tempo lent' }
+    },
+    setup: ['Chaise stable calée contre un mur (ou le bord du lit), derrière toi.', 'Pose le dessus du pied arrière sur l\'assise ; le pied avant à un grand pas devant.', 'Haltère(s) bras tendus le long du corps, buste droit.'],
+    path: 'Descends tout droit en pliant les deux genoux jusqu\'à ce que le genou arrière frôle le sol, puis remonte en poussant dans le talon avant. Toutes les reps d\'une jambe, puis l\'autre.',
+    tempo: '2 s de descente, 1 s pour remonter (3 s de descente en tempo lent).',
+    breath: 'Inspire en descendant, expire en remontant.',
+    posture: ['Côtes rangées, buste droit ou un peu penché vers l\'avant : jamais de cambrure.', 'Genou avant dans l\'axe du pied : il ne rentre pas vers l\'intérieur.'],
+    errors: ['Pied avant trop près de la chaise : le talon décolle.', 'Genou avant qui part vers l\'intérieur.', 'Rebondir en bas.']
+  },
+  rdl: {
+    muscles: { p: ['hamstrings', 'glutes'], s: ['lower_back', 'forearms', 'traps'] },
+    variants: {
+      0: { pose: 'rdl', video: 'soulevé de terre jambes tendues haltères bonne exécution', why: 'L\'arrière des cuisses et les fessiers, et tu apprends à plier aux hanches dos plat : utile pour la posture et pour ramasser quelque chose sans te faire mal.' },
+      1: { pose: 'rdl', video: 'soulevé de terre roumain unilatéral haltère' },
+      2: { pose: 'rdl', video: 'soulevé de terre unilatéral deux haltères' },
+      3: { pose: 'rdl', video: 'soulevé de terre jambes tendues tempo lent' }
+    },
+    setup: ['Debout, pieds largeur de hanches, genoux légèrement fléchis (ils le restent).', 'Un haltère de 12 kg dans chaque main, devant les cuisses.'],
+    path: 'Pousse les fesses vers l\'arrière en faisant glisser les haltères le long des cuisses jusqu\'à mi-tibia, dos plat, puis remonte en serrant les fessiers.',
+    tempo: '3 s de descente, 1 s pour remonter.',
+    breath: 'Inspire en descendant, expire en remontant.',
+    posture: ['Dos plat du début à la fin : s\'il s\'arrondit, arrête-toi plus haut.', 'Haltères collés aux jambes, épaules en arrière.', 'En haut, finis debout fessiers serrés, sans cambrer ni pousser le bassin en avant.'],
+    errors: ['Dos rond.', 'Plier les genoux comme un squat.', 'Haltères qui s\'éloignent des jambes.']
   },
   vacuum: {
     muscles: { p: ['transverse'], s: ['abs'] },

@@ -2,6 +2,7 @@
  *     node tests/coach.test.js
  * Simule un « faux toi » dont on connaît la vraie dépense et le vrai poids : 10 semaines de sèche,
  * eau ±0,35 kg, repas salés (+1 kg), pesées et journées oubliées, perte d'eau du début, plancher.
+ * V5.2 : marge de la dépense plus large (V51-02, 10 % hors marge au plus) et plancher honnête (V51-01).
  * Chaque scénario est rejoué sur 20 tirages aléatoires ; le test échoue au premier résultat hors limites. */
 const COACH = require('../js/coach.js');
 let fails = 0, checks = 0;
@@ -50,7 +51,7 @@ for (let k = 0; k < 20; k++) {
   }
 }
 ok(Math.abs(sumErr / nErr) < 60, 'dépense biaisée en moyenne de ' + Math.round(sumErr / nErr) + ' kcal');
-ok(outside / nErr <= 0.15, Math.round(outside / nErr * 100) + ' % des estimations hors de leur marge affichée');
+ok(outside / nErr <= 0.10, Math.round(outside / nErr * 100) + ' % des estimations hors de leur marge affichée (V51-02 : 10 % au plus)');
 console.log('   pire biais de tendance ' + worstBias.toFixed(2) + ' kg · dépense : biais moyen ' + Math.round(sumErr / nErr) + ' kcal, pire écart ' + worstTdee + ' kcal, ' + Math.round(outside / nErr * 100) + ' % hors marge · max ' + worstOuts + ' pesées marquées aberrantes');
 
 console.log('2. Début de sèche avec perte d\'eau (−1,5 kg en 4 jours)');
@@ -103,6 +104,21 @@ console.log('6. Faux plateau (créatine) : attendre');
   const series = COACH.trend(sim.log, today); const exp = COACH.expenditure(sim.days, series, pf, today);
   const rv = COACH.review({ series, exp, currentAvg: 1830, typeKcal: { repos: 1780 }, pf, today, prevReviews: [], feel: { n: 0 }, flags: ['début de créatine'], weeksInCut: 5, floor: 1500, protG: 128 });
   ok(rv.status === 'wait' && !rv.delta, 'statut ' + rv.status);
+}
+
+console.log('7. Plancher honnête (V51-01) : « tu perds moins que prévu » seulement si c\'est vrai');
+{
+  const today = COACH.add(start, 42);
+  const mk = perWeek => { const s = []; for (let i = 0; i <= 21; i++) { const t = 61 - perWeek / 7 * i; s.push({ date: COACH.add(start, 21 + i), w: t, t, b: -perWeek / 7, out: false }); } return s; };
+  const exp = { tdee: 1750, margin: 150, nDays: 28, calib: 1 };
+  for (const perWeek of [0.43, 0.40, 0.37]) { // 0,6 % de ~60,6 kg = 0,36 kg visés : au rythme ou mieux
+    const rv = COACH.review({ series: mk(perWeek), exp, currentAvg: 1550, typeKcal: { repos: 1500, muscu: 1600, marche: 1800 }, pf, today, prevReviews: [], feel: { n: 0 }, flags: [], weeksInCut: 6, floor: 1500, protG: 128 });
+    ok(rv.status !== 'floor' && !/moins que prévu/.test(rv.text) && !rv.delta, 'perte ' + perWeek + ' kg/sem : statut ' + rv.status + ' « ' + rv.text.slice(0, 80) + '… »');
+  }
+  for (const perWeek of [0.20, 0.10]) { // vraiment en retard : là, le plancher est bien la raison
+    const rv = COACH.review({ series: mk(perWeek), exp, currentAvg: 1550, typeKcal: { repos: 1500, muscu: 1600, marche: 1800 }, pf, today, prevReviews: [], feel: { n: 0 }, flags: [], weeksInCut: 6, floor: 1500, protG: 128 });
+    ok(rv.status === 'floor' && /moins que prévu/.test(rv.text), 'perte ' + perWeek + ' kg/sem : statut ' + rv.status);
+  }
 }
 
 console.log('\n' + (fails ? '✗ ' + fails + ' échec(s) sur ' + checks + ' vérifications' : '✓ ' + checks + ' vérifications réussies'));

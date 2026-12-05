@@ -8,8 +8,8 @@
   'use strict';
 
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '5.1.0';
-  const APP_LABEL = 'V5.1';
+  const APP_VERSION = '5.2.0';
+  const APP_LABEL = 'V5.2';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -51,7 +51,7 @@
     s.profile = Object.assign({}, d.profile, s.profile || {});
     if (oldModel) {
       s.profile.kcalAdjust = 0; s.profile.phase = 1; s.profile.mode = 'seche'; s.profile.protG = 128; s.profile.fatG = 48;
-      ['age', 'pal', 'protPerKg', 'fatPerKg'].forEach(k => { delete s.profile[k]; });
+      ['pal', 'protPerKg', 'fatPerKg'].forEach(k => { delete s.profile[k]; }); // V5.2 (N4-07) : l'âge est gardé
     }
     const hadCycle = !!(s.week && 'cycle' in s.week);
     s.week = Object.assign({}, d.week, s.week || {});
@@ -68,6 +68,8 @@
     s.days = s.days || {}; s.log = s.log || {}; s.recoDismiss = s.recoDismiss || {};
     s.sport = Object.assign({}, d.sport, s.sport || {});
     if (!Array.isArray(s.sport.plan) || !s.sport.plan.length) s.sport.plan = sportDefaults();
+    // V5.2 (N3-15) : les 2 exercices de jambes rejoignent ton programme (désactivés : c'est toi qui choisis de les activer)
+    if (!s.flags || !s.flags.legs52) { LEG_IDS.forEach(id => { if (!s.sport.plan.some(e => e.id === id)) { const d = SPORT_DEFAULT.find(e => e.id === id); if (d) s.sport.plan.push(JSON.parse(JSON.stringify(d))); } }); s.flags = s.flags || {}; s.flags.legs52 = true; }
     s.sport.history = s.sport.history || []; s.sport.suggestions = s.sport.suggestions || [];
     s.timers = (s.timers || []).filter(t => t.end > Date.now() - 10 * 60000);
     s.flags = s.flags || {};
@@ -124,8 +126,15 @@
       });
       s.flags.v5snap = true;
     }
-    const keep = addDays(todayISO(), -90);
-    Object.keys(s.days).forEach(k => { if (k < keep) delete s.days[k]; });
+    // V5.2 (N1-05) : le journal n'est JAMAIS effacé, quel que soit son âge (l'ancienne purge des jours de plus de 90 jours est supprimée).
+    if (!s.flags.v52) {
+      // V5.2 (N2-02) : la Phase 2 retire désormais 100 kcal PAR-DESSUS tes cibles personnalisées. Avant, elle était ignorée
+      // quand tu en avais : on compense une fois pour que tes cibles de ce jour restent exactement les mêmes.
+      const pf = s.profile; if (pf.phase === 2 && pf.customKcal) ['repos', 'muscu', 'marche'].forEach(t => { if (pf.customKcal[t] > 0) pf.customKcal[t] += 100; });
+      s.flags.v52 = true;
+    }
+    if (!s.flags.v52from) s.flags.v52from = todayISO(); // V5.2 (N2-03) : nouvelle règle « journée complète » à partir d'aujourd'hui
+    s.rawCooked = s.rawCooked || {}; // V5.2 (N2-12) : ton choix cru / cuit par aliment, pour la saisie en texte libre
     s.v = 3;
     return s;
   }
@@ -144,7 +153,7 @@
   function save(now) {
     state.savedAt = Date.now();
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state, noTemp)); }
-    catch (e) { toast('Mémoire pleine : exporte une sauvegarde.'); }
+    catch (e) { toast('Mémoire pleine : rien n\'a été effacé. Exporte une sauvegarde (Moi → Données).'); }
     mirrorSave(now); // V4.2 : copie miroir IndexedDB (sécurité si iOS ferme l'app brutalement)
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -343,8 +352,12 @@
       (bags.over ? '<div class="alert-or"><span>⚠️</span><div><b>Trop lourd pour un seul trajet</b>' + (cfg.split ? 'Passe les réserves non urgentes à la course 2, ou fais un aller-retour.' : 'Active « Diviser en 2 courses ».') + '</div></div>' : '') +
       '<div class="row mt"><button class="btn orange grow" data-a="express-open">📲 Envoyer vers l\'app Delhaize</button><button class="btn gray" data-a="shop-bags" aria-label="Taille des sacs">⚙︎</button></div></div>';
     h += coursesExtrasHTML(buy, cost, done, store);
+    // V5.2 (N3-04) : liste SIMPLE par défaut (case, nom court, quantité, prix) ; les badges et actions passent dans l'appui long
+    const simple = !state.ui.shopDetail;
     // 1. À acheter maintenant
-    h += '<div class="sec-title"><b>1. À acheter maintenant</b><span>' + todo.length + ' article' + (todo.length > 1 ? 's' : '') + '</span></div>';
+    h += '<div class="sec-title"><b>1. À acheter maintenant</b><span>' + todo.length + ' article' + (todo.length > 1 ? 's' : '') + '</span></div>' +
+      '<div class="seg"><button class="' + (simple ? 'on' : '') + '" data-a="shop-detail" data-v="0">Liste simple</button><button class="' + (simple ? '' : 'on') + '" data-a="shop-detail" data-v="1">Détaillée</button></div>' +
+      (simple ? '<div class="xs muted mt">Touche un article pour le cocher. <b>Appui long</b> : j\'en ai déjà, corriger le prix, rupture, déplacer, fiche, lien Delhaize.</div>' : '');
     if (!buy.length) h += '<div class="card small muted">Rien à acheter pour cette course ✓</div>';
     const order = state.aisleOrder; const list = (state.ui.hideChecked ? todo : todo.concat(done));
     order.forEach(rid => {
@@ -352,6 +365,9 @@
       if (!L.length) return;
       h += '<div class="aisle">' + (RAYON_EMOJI[rid] || '') + ' ' + esc((RAYONS.find(r => r.id === rid) || {}).n || rid) + '</div><div class="group' + (store ? ' store' : '') + '">' + L.map(r => {
         const urg = k === 1 ? r.urg1 : r.urg2; const id = r.l.id; const on = isChk(id);
+        if (simple) return '<div class="item buy simple' + (on ? ' checked' : '') + '" data-a="shopchk" data-id="' + id + '" data-lp="shop" data-flash="' + id + '" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(pn(r.pr.n)) + '"><span class="box"></span>' +
+          '<div class="main"><div class="name">' + (RECO && RECO[id] ? '<span class="star" title="' + esc(RECO[id].why) + '">★</span>' : '') + esc(pn(r.pr.n)) + '</div><div class="sub">' + qtyTxt(r.pr, qty(r)) + (urg ? ' · <b class="urg-t">urgent</b>' : '') + (r.pr.promo ? ' · ' + esc(r.pr.promo) : '') + '</div></div>' +
+          '<div class="side"><span class="price-t">' + (r.pr.st === 'e' ? '≈ ' : '') + euro(cost(r)) + '</span></div></div>';
         return '<div class="item buy' + (on ? ' checked' : '') + '" data-a="shopchk" data-id="' + id + '" data-lp="shop" data-flash="' + id + '"><span class="box"></span><button data-a="prod" data-id="' + id + '" aria-label="Fiche produit">' + thumb(id) + '</button>' +
           '<div class="main"><div class="name">' + (RECO && RECO[id] ? '<span class="star" title="' + esc(RECO[id].why) + '">★</span>' : '') + esc(pn(r.pr.n)) + '</div><div class="sub">' + qtyTxt(r.pr, qty(r)) + ' · ' + kg(k === 1 ? r.w1 : r.w2) + '</div>' +
           '<div class="meta"><span class="prio ' + (urg ? 'u' : 'r') + '">' + (urg ? 'Urgent' : 'Réserve') + '</span> <span class="bagic">' + (r.bagNow === 'tote' ? '🛍' : '🎒') + '</span>' + (r.moved ? ' <span class="xs muted">déplacé (poids)</span>' : '') + ' <button class="mini have-b" data-a="have-toggle" data-id="' + id + '">📦 J\'en ai</button>' + (cfg.split && r.shelf >= 4 ? ' <button class="mini" data-a="shop-move" data-id="' + id + '" data-to="' + (k === 1 ? 2 : 1) + '">' + (k === 1 ? '→ jeudi' : '→ lundi') + '</button>' : '') + (r.shelf <= 3 ? ' <span class="xs muted">se garde ' + r.shelf + ' j</span>' : '') + (r.l.rate ? ' <span class="sp">−10 %</span>' : '') + (r.pr.promo ? ' <span class="pr">' + esc(r.pr.promo) + '</span>' : '') + (r.l.freezeTip && k === 1 ? ' <span class="pr">à cuisiner ' + esc(DAY_NAMES[r.l.lastCookDay].toLowerCase()) + ' au plus tard</span>' : '') + '</div></div>' +
@@ -547,7 +563,7 @@
       const r = P.res; const t = r.total || {}; const L = dayLeft(todayISO());
       h += '<div class="sec-title"><b>' + esc(r.plat || 'Ton repas') + '</b>' + (r.confiance ? '<span>confiance ' + esc(r.confiance) + '</span>' : '') + '</div>' +
         ((r.items || []).length ? '<div class="group">' + r.items.map(i => '<div class="cell"><div class="grow"><div class="t small">' + esc(i.nom || '') + '</div><div class="s">' + (i.grammes ? Math.round(i.grammes) + ' g · ' : '') + 'P ' + fmtN(+i.p || 0, 0) + ' · G ' + fmtN(+i.g || 0, 0) + ' · L ' + fmtN(+i.l || 0, 0) + '</div></div><b>' + fmtInt(+i.kcal || 0) + '</b></div>').join('') + '</div>' : '') +
-        '<div class="grid2 mt"><label class="f"><span>kcal</span><input type="number" id="ai-k" value="' + Math.round(+t.kcal || 0) + '"></label><label class="f"><span>Protéines</span><input type="number" id="ai-p" value="' + Math.round(+t.p || 0) + '"></label><label class="f"><span>Glucides</span><input type="number" id="ai-g" value="' + Math.round(+t.g || 0) + '"></label><label class="f"><span>Lipides</span><input type="number" id="ai-l" value="' + Math.round(+t.l || 0) + '"></label></div>' +
+        '<div class="grid2 mt"><label class="f"><span>kcal</span><input type="number" inputmode="numeric" id="ai-k" value="' + Math.round(+t.kcal || 0) + '"></label><label class="f"><span>Protéines</span><input type="number" inputmode="numeric" id="ai-p" value="' + Math.round(+t.p || 0) + '"></label><label class="f"><span>Glucides</span><input type="number" inputmode="numeric" id="ai-g" value="' + Math.round(+t.g || 0) + '"></label><label class="f"><span>Lipides</span><input type="number" inputmode="numeric" id="ai-l" value="' + Math.round(+t.l || 0) + '"></label></div>' +
         ((r.alertes || []).filter(Boolean).length ? '<div class="alert-red"><span>⚠️</span><div><b>À vérifier : ' + esc(r.alertes.join(', ')) + '</b></div></div>' : '') +
         (r.conseil ? '<div class="tip small">' + esc(r.conseil) + '</div>' : '') +
         '<div class="impact"><b>Il te restera ≈ ' + fmtInt(L.kcal - (+t.kcal || 0)) + ' kcal aujourd\'hui</b></div>' +
@@ -607,8 +623,9 @@
     }
     if (kind === 'shop') {
       const id = el.dataset.id; const pr = getProduct(id, state); const cfg = shopCfg(); const SP = shopPlan(); const r = SP.rows.find(x => x.l.id === id);
-      title = pr.n;
+      title = pn(pr.n);
       items = lpItem('🚫', 'Indisponible en rayon → remplaçant prêt', 'data-a="rupture" data-id="' + id + '"', '2–3 options, seule cette ligne change') +
+        lpItem('💶', 'Corriger le prix', 'data-a="editprice" data-id="' + id + '"', (pr.st === 'e' ? 'prix estimé' : pr.st === 'u' ? 'corrigé par toi' : 'relevé le ' + fmtDayDate(pr.stDate)) + ' · ' + euro(pr.pr)) +
         lpItem('📦', r && r.l.have ? 'Remettre « À acheter »' : 'Basculer en « Déjà en stock »', 'data-a="have-toggle" data-id="' + id + '"') +
         (cfg.split && r && (r.p1 || r.p2) ? lpItem('🔀', r.p1 ? 'Déplacer vers jeudi (course 2)' : 'Déplacer vers lundi (course 1)', 'data-a="shop-move" data-id="' + id + '" data-to="' + (r.p1 ? 2 : 1) + '"') : '') +
         lpItem('🧾', 'Fiche nutrition', 'data-a="prod" data-id="' + id + '"') +
@@ -623,8 +640,9 @@
           lpItem('🍽', 'Changer : je mange autre chose', 'data-a="meal-skip" data-date="' + date + '" data-slot="' + slot + '"', 'avec contrôle de péremption')) +
         (slot === 'din' && key && i < 5 ? lpItem('🎲', 'Proposer un autre souper', 'data-a="regen-din" data-k="' + key + '"', 'au hasard, en gardant variété et fraîcheur') + lpItem(state.week.locked && state.week.locked[key] ? '🔓' : '🔒', state.week.locked && state.week.locked[key] ? 'Déverrouiller ce souper' : 'Verrouiller ce souper', 'data-a="lock-din" data-k="' + key + '"', '« Autre combinaison » ne le changera pas') : '') +
         lpItem('📋', 'Détail des ingrédients & temps de prépa', 'data-a="mealsheet" data-date="' + date + '" data-slot="' + slot + '"', pt ? 'prépa ' + pt.prep + ' min · cuisson ' + pt.cook + ' min' : '') +
-        lpItem(rec.eaten[slot] ? '✎' : '＋', rec.eaten[slot] ? 'Modifier le log' : 'Logger ce repas (mangé)', 'data-a="log-open" data-date="' + date + '" data-slot="' + slot + '"', 'préparation, quantité, note, favori') +
-        (date === todayISO() && unloggedToday().length ? lpItem('⏭', 'Reporter les repas non pris à demain (+1 jour)', 'data-a="postpone-day"', unloggedToday().length + ' repas · toute la suite de la semaine glisse d\'un jour') : '');
+        lpItem(rec.eaten[slot] ? '✎' : '＋', rec.eaten[slot] ? 'Modifier ce repas noté' : 'Noter ce repas (mangé)', 'data-a="log-open" data-date="' + date + '" data-slot="' + slot + '"', 'préparation, quantité, note, favori') +
+        (rec.missed && rec.missed[slot] ? lpItem('↩︎', 'Finalement pas « pas mangé »', 'data-a="meal-unmissed" data-date="' + date + '" data-slot="' + slot + '"', 'le repas redevient « prévu »') : lpItem('🚫', 'Je n\'ai pas mangé', 'data-a="meal-missed" data-date="' + date + '" data-slot="' + slot + '"', '0 kcal pour ce repas · rien ne glisse · annulable')) +
+        (date === todayISO() && unloggedToday().length ? lpItem('⏭', 'Reporter les repas non pris à demain (+1 jour)', 'data-a="postpone-day"', unloggedToday().length + ' repas · toute la suite de la semaine glisse d\'un jour · confirmation demandée') : '');
     } else if (kind === 'ex') {
       const i = +el.dataset.i; const ex = state.sport.plan[i]; if (!ex) return;
       const sheets = exerciseSheetData(ex).filter(x => !x.custom);
@@ -681,10 +699,10 @@
     const r = state.days[date]; const lg = r && r.log && r.log[slot];
     if (r && r.postponed && r.postponed[slot]) return '<span class="log-chip post">⏭ demain</span>';
     if (r && r.skip && r.skip[slot]) return '<button class="log-chip done" data-a="eat" data-date="' + date + '" data-slot="' + slot + '">🍽 hors-plan</button>';
-    if (lg) return '<button class="log-chip done" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">✓ ' + (lg.stars ? '★'.repeat(lg.stars) : 'Loggé') + (lg.fav ? ' ❤️' : '') + (lg.pct && lg.pct !== 100 ? ' · ' + lg.pct + ' %' : '') + '</button>';
+    if (lg) return '<button class="log-chip done" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">✓ ' + (lg.stars ? '★'.repeat(lg.stars) : 'Noté') + (lg.fav ? ' ❤️' : '') + (lg.pct && lg.pct !== 100 ? ' · ' + lg.pct + ' %' : '') + '</button>';
     if (r && r.eaten && r.eaten[slot]) return '<button class="log-chip done" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">✓ Mangé</button>';
     if (isV5()) return '<button class="log-btn' + (small ? ' sm' : '') + '" data-a="eat-planned" data-date="' + date + '" data-slot="' + slot + '">Mangé ✓</button>'; // V5.1 : un seul nom, 1 tap
-    return '<button class="log-btn' + (small ? ' sm' : '') + '" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">+ Logger</button>';
+    return '<button class="log-btn' + (small ? ' sm' : '') + '" data-a="log-open" data-date="' + date + '" data-slot="' + slot + '">+ Noter</button>';
   }
   const LOG_MODES = { fresh: 'Cuisiné à l\'instant (1 portion)', batch: 'Cuisiné en double (×2 — batch cooking)', reheat: 'Réchauffé depuis le frigo' };
   function openLog(date, slot) {
@@ -710,8 +728,8 @@
       '<label class="f"><span>Mémo cuisine</span><textarea id="log-memo" rows="2" data-c="log-memo" placeholder="Ex. : cuire les pommes de terre 15 min avant les haricots">' + esc(L.memo || '') + '</textarea></label>' +
       '<label class="btn gray block" style="position:relative">' + (L.photoTmp || (prev && prev.photo) ? '📷 Photo ajoutée ✓ (changer)' : '📷 Ajouter une photo (facultatif)') + '<input type="file" accept="image/*" data-c="log-photo" style="position:absolute;inset:0;opacity:0"></label>' +
       '<div class="xs muted mt">Valider déduit les ingrédients de ton stock (fin des alertes de péremption sur ces produits) et ajoute le repas à ton journal.</div>' +
-      '<button class="btn orange block mt" data-a="log-save">' + (prev ? 'Mettre à jour le log' : '✓ Valider le log') + '</button>' +
-      (prev || r.eaten[slot] ? '<button class="btn gray block" data-a="meal-unlog" data-date="' + date + '" data-slot="' + slot + '">Annuler ce log</button>' : '');
+      '<button class="btn orange block mt" data-a="log-save">' + (prev ? 'Mettre à jour' : '✓ Valider : mangé') + '</button>' +
+      (prev || r.eaten[slot] ? '<button class="btn gray block" data-a="meal-unlog" data-date="' + date + '" data-slot="' + slot + '">Annuler : pas encore mangé</button>' : '');
     openSheet(h, 'log');
   }
   NAMED_SHEETS.log = () => { const L = state.ui._log; if (L) openLog(L.date, L.slot); };
@@ -748,11 +766,11 @@
     if (L.photoTmp) { try { await PhotoDB.put('log-' + date + '-' + slot, L.photoTmp); if (PHOTO_URLS['log-' + date + '-' + slot]) URL.revokeObjectURL(PHOTO_URLS['log-' + date + '-' + slot]); PHOTO_URLS['log-' + date + '-' + slot] = URL.createObjectURL(L.photoTmp); entry.photo = true; } catch (e) { } }
     else if (L.photo) entry.photo = true;
     r.log[slot] = entry; r.eaten[slot] = true;
-    if (r.skip) delete r.skip[slot]; if (r.postponed) delete r.postponed[slot];
+    if (r.skip) delete r.skip[slot]; if (r.postponed) delete r.postponed[slot]; if (r.missed) delete r.missed[slot];
     if (L.fav) state.favs[meal.tpl.id] = true; else delete state.favs[meal.tpl.id];
     state.fridge = (state.fridge || []).filter(x => !x.used || daysBetween(x.for.date, todayISO()) < 14);
     state.ui._log = null; save(true); closeSheet(); render(); Haptic.tap();
-    toast('✓ ' + SLOT_NAMES[slot] + ' loggé' + (entry.lo && L.mode === 'batch' ? ' · reste prêt au frigo pour demain' : '') + (entry.pct !== 100 ? ' (' + entry.pct + ' %)' : ''));
+    toast('✓ ' + SLOT_NAMES[slot] + ' noté' + (entry.lo && L.mode === 'batch' ? ' · reste prêt au frigo pour demain' : '') + (entry.pct !== 100 ? ' (' + entry.pct + ' %)' : ''));
   }
 
   /* ---------- Journal des repas ---------- */
@@ -761,7 +779,7 @@
     const favs = Object.keys(state.favs).filter(k => state.favs[k]).map(k => DINNERS.find(d => d.id === k) || BREAKFASTS.find(d => d.id === k) || SNACKS.find(d => d.id === k)).filter(Boolean);
     let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>📖 Journal des repas</h2>';
     if (favs.length) h += '<div class="sec-title"><b>❤️ Mes favoris</b><span>privilégiés dans les prochains plannings</span></div><div class="chips">' + favs.map(t => '<span class="chip on">' + esc(t.n.split(',')[0]) + '</span>').join('') + '</div>';
-    if (!days.length) h += '<div class="card small muted">Aucun repas loggé pour l\'instant. Touche « + Logger » sur un repas.</div>';
+    if (!days.length) h += '<div class="card small muted">Aucun repas noté pour l\'instant. Touche « + Noter » sur un repas.</div>';
     days.slice(0, 60).forEach(d => {
       const lg = state.days[d].log;
       h += '<div class="sec-title"><b>' + esc(fmtDayDate(d)) + '</b></div><div class="group">' + ['pdj', 'dej', 'col', 'din'].filter(sl => lg[sl]).map(sl => {
@@ -784,7 +802,7 @@
   function unloggedOn(date) {
     const pd = planDayFor(date); if (!pd) return [];
     const r = state.days[date] || { eaten: {} };
-    return pd.meals.filter(m => !(r.eaten && r.eaten[m.slot]) && !(r.postponed && r.postponed[m.slot])).map(m => m.slot);
+    return pd.meals.filter(m => !(r.eaten && r.eaten[m.slot]) && !(r.postponed && r.postponed[m.slot]) && !(r.missed && r.missed[m.slot])).map(m => m.slot);
   }
   function unloggedToday() { return unloggedOn(todayISO()); }
   function postBtn() {
@@ -860,11 +878,26 @@
     try { shoppingList(state, plan).lines.forEach(l => ids.add(l.id)); } catch (e) { }
     ids.forEach(id => { const pr = CAT_INDEX[id]; if (!pr || shelfDays(pr) >= 14) return; state.bought[id] = addDays(boughtDate(id), days); });
   }
+  /* V5.2 (N2-14) : le report demande confirmation, et le message qui suit a un bouton « Annuler » */
+  function postponeAsk() {
+    const date = todayISO(); const open = unloggedOn(date); if (!open.length) { toast('Tous les repas du jour sont déjà réglés ✓'); return; }
+    const pd = planDayFor(date);
+    openSheet('<h2>Reporter à demain ?</h2><div class="small">' + open.map(sl => { const m = pd && pd.meals.find(x => x.slot === sl); return '• <b>' + SLOT_NAMES[sl] + '</b>' + (m ? ' : ' + esc(mealTitle(m)) : ''); }).join('<br>') + '</div>' +
+      '<div class="small mt">Ces repas passent à demain, et <b>toute la suite de la semaine glisse d\'un jour</b> (liste de courses comprise). Tu pourras annuler pendant quelques secondes.</div>' +
+      '<div class="xs muted mt">Tu ne les mangeras pas du tout ? Marque-les plutôt « Je n\'ai pas mangé » (appui long sur le repas) : rien ne glisse.</div>' +
+      '<button class="btn orange block mt" data-a="postpone-day-ok">Oui, reporter à demain</button><button class="btn gray block" data-a="close">Non, laisser comme ça</button>');
+  }
   function postponeDay() {
-    const res = postponeFrom(todayISO());
+    const date = todayISO();
+    const snap = JSON.stringify({ week: state.week, fridge: state.fridge || null, bought: state.bought || {}, days: plan.days.map(d => d.date).concat([date, addDays(date, 1)]).reduce((o, d) => { o[d] = state.days[d] === undefined ? null : state.days[d]; return o; }, {}) });
+    const res = postponeFrom(date);
     if (!res.moved) { toast(res.msg); return; }
     save(true); closeSheet(); render(); Haptic.tap();
-    toast('⏭ ' + res.moved + ' repas reporté' + (res.moved > 1 ? 's' : '') + ' à demain' + res.msg);
+    undoToast('⏭ ' + res.moved + ' repas reporté' + (res.moved > 1 ? 's' : '') + ' à demain' + res.msg, () => {
+      const S = JSON.parse(snap); state.week = S.week; if (S.fridge) state.fridge = S.fridge; state.bought = S.bought;
+      Object.keys(S.days).forEach(d => { if (S.days[d] === null) delete state.days[d]; else state.days[d] = S.days[d]; });
+      plan = buildWeek(state); save(true); render(); toast('Report annulé : la semaine est revenue comme avant');
+    });
   }
   /* V4.5 — correctif unique demandé : lundi 30 nov., seule la salade tiède sardines a été mangée.
    * Les autres repas du lundi passent au mardi 1er déc., toute la suite glisse d'un jour, et les dates
@@ -1015,8 +1048,9 @@
    * RENDU PRINCIPAL
    * ===================================================================== */
   function render() {
-    applyUserExclusions();
+    applyUserExclusions(); expirePromos(todayISO());
     plan = buildWeek(state);
+    if (syncFromCoach()) plan = buildWeek(state);
     RECO = recommendations(state);
     snapshotDays();
     applyTheme();
@@ -1054,11 +1088,11 @@
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
     return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée · tes données et réglages sont conservés</b><ul>' +
-      '<li>Coach plus juste : poids tendance qui ne prend plus de retard, dépense mesurée plus stable, aucun ajustement tant que la marge dépasse ± 200 kcal, et il te dit quand c\'est ton plancher qui bloque.</li>' +
-      '<li>Aujourd\'hui allégé : 6 blocs, un seul gros bouton « Mangé ✓ », une seule cible et une seule dépense partout. Les autres blocs sont dans « Personnaliser ».</li>' +
-      '<li>Moi rangé en 5 pages. Magasin : case, nom, quantité. Les noms sans « Delhaize ». Le titre d\'un repas suit l\'ingrédient choisi.</li>' +
-      '<li>🏷 Vérifie tes produits (Moi → Ma cuisine et mes courses) : scan ou étiquette → badge Étiquette, avec sucres, fibres et sel.</li>' +
-      '<li>2 nouveaux déjeuners salés, une 2e collation, ta photo sur chaque recette, filtre « 1 casserole ». Le zoom est de nouveau possible.</li></ul>' +
+      '<li>Ton journal n\'est plus jamais effacé, même après 90 jours.</li>' +
+      '<li>Saisie en texte libre corrigée : « 100g », les cuillères, « 1/2 » et « un demi », « pomme » = le fruit. Elle demande « cru ou cuit ? » et retient ta réponse, et elle demande confirmation au-delà de 2 000 kcal ou 1 kg sur une ligne.</li>' +
+      '<li>Un seul conseiller (le coach) et un seul poids (la tendance). Changer de phase n\'efface plus rien. La pause maintien vise ta dépense mesurée.</li>' +
+      '<li>Le soir : « Ton souper, tu l\'as mangé ? » et « Tu as tout noté ? ». Nouveau bouton « Je n\'ai pas mangé ». Le report à demain demande confirmation et s\'annule.</li>' +
+      '<li>3 soupers express, 2 exercices de jambes, 80 aliments courants de plus hors connexion, textes plus contrastés et boutons plus grands.</li></ul>' +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
 
@@ -1087,7 +1121,7 @@
       '<button class="icon-btn" data-a="rem-open" aria-label="Rappels et widgets">🔔' + (remLeft ? '<span class="badge">' + remLeft + '</span>' : '') + '</button>' +
       '<button class="icon-btn ' + (needBackup ? 'warn' : '') + '" data-a="export" aria-label="Sauvegarder">💾</button></div>';
     const left = Math.max(0, r0(tg.kcal - eaten.kcal));
-    h += '<div class="headline">' + (left > 0 ? 'Encore <span class="or">' + left.toLocaleString('fr-BE') + ' kcal</span><br>pour ta journée' : 'Journée <span class="or">bouclée</span><br>bravo ✓') + '</div>';
+    h += '<div class="headline">' + (left > 0 ? 'Encore <span class="or">' + fmtInt(left) + ' kcal</span><br>pour ta journée' : 'Journée <span class="or">bouclée</span><br>bravo ✓') + '</div>';
     h += '<main>';
     h += '<div class="searchrow"><button class="searchpill" data-a="gosearch">🔍 <span class="grow">Rechercher un produit…</span></button><button class="scanbtn" data-a="scan-open" data-for="food" aria-label="Scanner un article">▦</button><button class="filterbtn" data-a="day-open" aria-label="Réglages du jour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button></div>';
 
@@ -1099,7 +1133,7 @@
     }).join('') + '</div>';
 
     h += versionBanner() + activeSessionBanner() + recBanner() + prepBanner();
-    if (state.profile.mode === 'maintien') h += '<div class="banner info"><span style="font-size:22px">⚖️</span><div class="grow"><b>Pause maintien</b><span class="small">2 050 kcal par jour</span></div><button class="btn sm" data-a="mode" data-m="seche">Reprendre</button></div>';
+    if (state.profile.mode === 'maintien') h += '<div class="banner info"><span style="font-size:22px">⚖️</span><div class="grow"><b>Pause maintien</b><span class="small">' + fmtInt(tg.kcal) + ' kcal aujourd\'hui · ' + (state.profile.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée') + '</span></div><button class="btn sm" data-a="mode" data-m="seche">Reprendre</button></div>';
     if (state.profile.mode === 'reverse') h += '<div class="banner info"><span style="font-size:22px">📈</span><div class="grow"><b>Sortie de sèche</b><span class="small">Semaine ' + tg.revWeek + ' · ' + tg.kcal + ' kcal aujourd\'hui</span></div></div>';
 
     // Ticket orange : prochain repas + compte à rebours
@@ -1265,7 +1299,9 @@
     const p = prefill || {};
     let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>Extra / hors plan</h2><div class="small muted">Ce que tu as mangé en plus du plan. Tes barres du jour se mettent à jour.</div>' +
       '<div class="grid2 mt"><label class="f"><span>Quoi ?</span><input type="text" id="x-name" value="' + esc(p.name || '') + '" placeholder="ex. barre, pizza…"></label><label class="f"><span>Calories</span><input type="number" inputmode="numeric" id="x-kcal" value="' + (p.kcal || '') + '"></label>' +
-      '<label class="f"><span>Protéines (g)</span><input type="number" inputmode="decimal" id="x-p" value="' + (p.p || '') + '"></label><label class="f"><span>Glucides (g)</span><input type="number" inputmode="decimal" id="x-c" value="' + (p.c || '') + '"></label></div>' +
+      '<label class="f"><span>Protéines (g)</span><input type="number" inputmode="decimal" id="x-p" value="' + (p.p || '') + '"></label><label class="f"><span>Glucides (g)</span><input type="number" inputmode="decimal" id="x-c" value="' + (p.c || '') + '"></label>' +
+      '<label class="f"><span>Lipides (g)</span><input type="number" inputmode="decimal" id="x-f" value="' + (p.f || '') + '" placeholder="calculés si vide"></label></div>' +
+      '<div class="xs muted">Lipides vides : je les déduis des calories, (kcal − 4 × protéines − 4 × glucides) ÷ 9.</div>' +
       '<button class="btn block" data-a="extra-add">Ajouter</button>' +
       '<div class="row mt"><button class="btn orange grow" data-a="outside-open">🍣 Décrire en texte libre</button><button class="btn tint" data-a="table-open">🍽 À table</button><button class="btn tint" data-a="photo-open">📸</button></div>' +
       foodsListHTML() + '<div class="row mt"><button class="btn tint grow" data-a="foods-open">⭐ Mes aliments</button></div>' + '<div class="row mt"><button class="btn tint grow" data-a="scan-open" data-for="extra">▦ Scanner</button><button class="btn tint grow" data-a="extra-cat">🏷️ Depuis le catalogue</button></div>';
@@ -1295,7 +1331,7 @@
   }
   function weekBanner() {
     const next = upcomingSunday(todayISO());
-    if (daysBetween(state.week.start, next) >= 7) return '<div class="banner info"><span style="font-size:22px">📅</span><div class="grow"><b>Semaine terminée</b><span class="small">Prépare la semaine du ' + esc(fmtDayDate(next)) + '.</span></div><button class="btn sm" data-a="newweek">Préparer</button></div>';
+    if (daysBetween(state.week.start, next) >= 7) return '<div class="banner info"><span style="font-size:22px">🗓</span><div class="grow"><b>Semaine terminée</b><span class="small">Prépare la semaine du ' + esc(dateEnd(next)) + '</span></div><button class="btn sm" data-a="newweek">Préparer</button></div>';
     return '';
   }
   function modeLabel() { const pf = state.profile; return pf.mode === 'maintien' ? 'pause maintien' : pf.mode === 'reverse' ? 'sortie de sèche' : 'Phase ' + (pf.phase === 2 ? 2 : 1); }
@@ -1418,7 +1454,7 @@
       logBtn(day.date, meal.slot) + '</div>';
     if (rec && rec.postponed && rec.postponed[meal.slot]) h += '<span class="tag box">⏭ Reporté à demain</span>';
     if (meal.slot === 'din' && meal.nextLunch && !eaten) { const bt = isBatch(day.date, meal); h += '<button class="tag-btn ' + (bt ? 'on' : '') + '" data-a="batch-tog" data-date="' + day.date + '">' + (bt ? '🍳 ×2 prévu : la 2e portion = dîner de ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + ' ✓' : '🍳 Cuisiner en double (×2) pour ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + ' midi ?') + '</button>'; }
-    if (meal.slot === 'dej') { const lo = leftoverFor(day.date, 'dej'); h += lo ? '<span class="tag box">📦 Reste prêt au frigo (cuisiné ×2 ' + esc(fmtDayDate(lo.from.date).toLowerCase()) + ')</span>' : '<span class="tag cook">🍳 À cuisiner (pas de reste loggé)</span>'; }
+    if (meal.slot === 'dej') { const lo = leftoverFor(day.date, 'dej'); h += lo ? '<span class="tag box">📦 Reste prêt au frigo (cuisiné ×2 ' + esc(fmtDayDate(lo.from.date).toLowerCase()) + ')</span>' : '<span class="tag cook">🍳 À cuisiner (pas de reste noté)</span>'; }
     h += prepLine(meal, day.date);
     h += '<div class="ing">' + meal.items.map(it => itemCell(it)).join('') + '</div>';
     if (meal.slot === 'din') {
@@ -1873,10 +1909,12 @@
           '<button class="btn sm gray" data-a="sug" data-i="' + i + '" data-c="later">Plus tard</button></div></div>';
       });
     }
+    const legsOff = sp.plan.filter(e => e.legs && e.enabled === false);
+    if (legsOff.length && !state.flags.legsLater) h += '<div class="reco info"><b>🦵 Jambes : 2 exercices proposés</b><div class="small">Fentes bulgares et soulevé de terre jambes tendues, avec tes haltères de 12 kg (2 séries chacun). Les jambes sont tes plus gros muscles : les entraîner aide à garder du muscle pendant la sèche. Ta séance passerait à ≈ ' + estimatedMinutes(sp.plan.map(e => e.legs ? Object.assign({}, e, { enabled: true }) : e)) + ' min et ' + fmtN(effectiveSets(sp.plan.map(e => e.legs ? Object.assign({}, e, { enabled: true }) : e))) + ' séries (ta règle : 16 à 20).</div><div class="row wrap"><button class="btn sm" data-a="legs-on">Activer les 2</button><button class="btn sm gray" data-a="legs-later">Plus tard</button></div></div>';
     h += '<div class="sec-title"><b>Ma séance</b><span>≈ ' + est + ' min · ' + fmtN(sets) + ' séries</span></div><div class="group">';
     sp.plan.forEach((ex, i) => {
       const prev = previousPerf(sp.history, ex.id);
-      h += '<button class="cell tap" data-a="exsheet" data-lp="ex" data-i="' + i + '" style="' + (ex.enabled === false ? 'opacity:.45' : '') + '"><span class="thumb">' + (ex.kind === 'circuit' ? '🧘' : ex.kind === 'kg' ? '💪' : i === 1 ? '🚣' : '🤸') + '</span><div class="grow"><div class="t">' + esc(exerciseLabel(ex)) + (ex.tempo ? ' · tempo 3 s' : '') + '</div><div class="s">' + esc(targetText(ex)) + ' · repos ' + restText(ex.rest) + '</div>' + (prev ? '<div class="xs muted">Dernière fois : ' + esc(perfText(prev.item)) + '</div>' : '') + '</div><span class="chev">›</span></button>';
+      h += '<button class="cell tap" data-a="exsheet" data-lp="ex" data-i="' + i + '" style="' + (ex.enabled === false ? 'opacity:.45' : '') + '"><span class="thumb">' + (ex.kind === 'circuit' ? '🧘' : ex.legs ? '🦵' : ex.kind === 'kg' ? '💪' : i === 1 ? '🚣' : '🤸') + '</span><div class="grow"><div class="t">' + esc(exerciseLabel(ex)) + (ex.tempo ? ' · tempo 3 s' : '') + '</div><div class="s">' + esc(targetText(ex)) + ' · repos ' + restText(ex.rest) + '</div>' + (prev ? '<div class="xs muted">Dernière fois : ' + esc(perfText(prev.item)) + '</div>' : '') + '</div><span class="chev">›</span></button>';
     });
     h += '</div>' +
       '<button class="btn block mt" data-a="' + (sp.active ? 'session-open' : 'session-start') + '">▶︎ ' + (sp.active ? 'Reprendre la séance' : 'Commencer (avec échauffement)') + '</button><button class="btn gray block" data-a="exadd">+ Ajouter un exercice</button>';
@@ -1937,12 +1975,12 @@
       '<label class="f"><span>Type</span><select id="ex-kind"><option value="reps" ' + (ex.kind === 'reps' ? 'selected' : '') + '>Répétitions au poids du corps</option><option value="kg" ' + (ex.kind === 'kg' ? 'selected' : '') + '>Répétitions avec charge</option></select></label>';
     if (ex.kind === 'circuit') {
       h += ex.stations.map((st, k) => '<label class="f"><span>' + esc(st.name) + ' (' + st.min + '–' + st.max + ' s)</span><select id="st-' + k + '">' + st.variants.map((v, j) => '<option value="' + j + '" ' + (j === st.variant ? 'selected' : '') + '>' + esc(v) + '</option>').join('') + '</select></label>').join('');
-      h += '<div class="grid2"><label class="f"><span>Tours</span><input type="number" id="ex-sets" min="1" max="6" value="' + ex.sets + '"></label><label class="f"><span>Repos entre tours (s)</span><input type="number" id="ex-rest" min="15" max="180" step="5" value="' + ex.rest + '"></label></div>';
+      h += '<div class="grid2"><label class="f"><span>Tours</span><input type="number" inputmode="numeric" id="ex-sets" min="1" max="6" value="' + ex.sets + '"></label><label class="f"><span>Repos entre tours (s)</span><input type="number" inputmode="numeric" id="ex-rest" min="15" max="180" step="5" value="' + ex.rest + '"></label></div>';
     } else {
       if (!ex.custom && ex.variants && ex.variants.length > 1) h += '<label class="f"><span>Variante</span><select id="ex-variant">' + ex.variants.map((v, j) => '<option value="' + j + '" ' + (j === ex.variant ? 'selected' : '') + '>' + esc(v) + '</option>').join('') + '</select></label>';
-      h += '<div class="grid2"><label class="f"><span>Séries</span><input type="number" id="ex-sets" min="1" max="6" value="' + ex.sets + '"></label><label class="f"><span>Repos (s)</span><input type="number" id="ex-rest" min="15" max="240" step="5" value="' + ex.rest + '"></label>' +
-        '<label class="f"><span>Reps min</span><input type="number" id="ex-min" min="1" max="50" value="' + ex.min + '"></label><label class="f"><span>Reps max</span><input type="number" id="ex-max" min="1" max="50" value="' + ex.max + '"></label>' +
-        '<label class="f"><span>Charge (kg) si haltères</span><input type="number" id="ex-kg" min="0" max="100" step="0.5" value="' + (ex.kg || 12) + '"></label>' +
+      h += '<div class="grid2"><label class="f"><span>Séries</span><input type="number" inputmode="numeric" id="ex-sets" min="1" max="6" value="' + ex.sets + '"></label><label class="f"><span>Repos (s)</span><input type="number" inputmode="numeric" id="ex-rest" min="15" max="240" step="5" value="' + ex.rest + '"></label>' +
+        '<label class="f"><span>Reps min</span><input type="number" inputmode="numeric" id="ex-min" min="1" max="50" value="' + ex.min + '"></label><label class="f"><span>Reps max</span><input type="number" inputmode="numeric" id="ex-max" min="1" max="50" value="' + ex.max + '"></label>' +
+        '<label class="f"><span>Charge (kg) si haltères</span><input type="number" inputmode="decimal" id="ex-kg" min="0" max="100" step="0.5" value="' + (ex.kg || 12) + '"></label>' +
         '<label class="f row" style="margin-top:28px"><span class="toggle"><input type="checkbox" id="ex-tempo" ' + (ex.tempo ? 'checked' : '') + '><span></span></span>Tempo lent</label></div>';
     }
     if (!isNew) h += '<label class="row mt"><span class="toggle"><input type="checkbox" id="ex-on" ' + (ex.enabled !== false ? 'checked' : '') + '><span></span></span>Exercice actif dans la séance</label>';
@@ -1972,16 +2010,18 @@
   /* ---------- Progrès (V5) ---------- */
   function viewProgress() {
     const today = todayISO(); const pf = state.profile; const log = state.log;
-    const a = avg7(log, today), l1 = weeklyLoss(log, today);
-    const st = rateStatus(l1); const wk = weekNumber(state);
+    // V5.2 (N2-08) : un seul poids partout — le poids tendance du coach
+    const C = coachData(); const a = C.now ? C.now.t : null, l1 = weeklyLoss(log, today);
+    const target = (pf.ratePct || 0.6) / 100 * (a || pf.weightKg || 60);
+    const st = rateStatus(l1, target); const wk = weekNumber(state);
     const nW = Object.keys(log).filter(d => log[d].w > 0).length;
-    let h = '<div class="card"><div class="row"><div class="grow"><div class="kicker">Moyenne 7 jours</div><div class="hero-k">' + (a != null ? fmtN(a, 1) + ' kg' : '—') + '</div></div><div class="right"><div class="kicker">Rythme / semaine</div><div class="hero-k">' + (l1 != null ? (l1 >= 0 ? '−' : '+') + fmtN(Math.abs(l1), 2) : '—') + '</div></div></div>' +
-      '<div class="row mt"><span class="b ' + (st.cls || '') + '">' + esc(st.txt) + '</span><span class="xs muted">cible −0,35 à −0,55 kg / semaine · objectif ' + fmtN(pf.goalWeight || 55, 1) + ' kg · semaine ' + wk + ' · ' + esc(modeLabel()) + '</span></div>';
-    if (nW < 3) h += '<div class="tip small">Pèse-toi chaque matin à jeun (onglet Aujourd\'hui) : la courbe et les conseils apparaissent dès 3 pesées, et le rythme hebdomadaire après 2 semaines.</div>';
+    let h = '<div class="card"><div class="row"><div class="grow"><div class="kicker">Poids tendance</div><div class="hero-k">' + (a != null ? fmtN(a, 1) + ' kg' : '—') + '</div></div><div class="right"><div class="kicker">Rythme / semaine</div><div class="hero-k">' + (l1 != null ? (l1 >= 0 ? '−' : '+') + fmtN(Math.abs(l1), 2) : '—') + '</div></div></div>' +
+      '<div class="row mt"><span class="b ' + (st.cls || '') + '">' + esc(st.txt) + '</span><span class="xs muted">rythme visé −' + fmtN(target, 2) + ' kg / semaine (' + fmtN(pf.ratePct || 0.6, 1) + ' %) · objectif ' + fmtN(pf.goalWeight || 55, 1) + ' kg · semaine ' + wk + ' · ' + esc(modeLabel()) + '</span></div>';
+    if (nW < 3) h += '<div class="tip small">Pèse-toi chaque matin à jeun (onglet Aujourd\'hui) : la tendance démarre dès la première pesée, le rythme hebdomadaire après une semaine. Les décisions sur tes calories viennent du bilan hebdomadaire du coach.</div>';
     h += '</div>';
     h += recoCards(today);
     // Graphique
-    h += '<div class="sec-title"><b>Poids</b><span>8 dernières semaines</span></div><div class="card" style="margin-top:0"><div class="legend"><span><i class="kline"></i>Moyenne 7 jours</span><span><i class="kdot"></i>Pesée du matin</span></div><div class="chart-wrap" id="chart">' + chartSVG() + '<div class="tooltip hidden" id="tip"></div></div></div>';
+    h += '<div class="sec-title"><b>Poids</b><span>8 dernières semaines</span></div><div class="card" style="margin-top:0"><div class="legend"><span><i class="kline"></i>Poids tendance</span><span><i class="kdot"></i>Pesée du matin</span></div><div class="chart-wrap" id="chart">' + chartSVG() + '<div class="tooltip hidden" id="tip"></div></div></div>';
     // Journal (vue tableau)
     const ents = logEntries(log).reverse().slice(0, 60);
     const row = e => '<tr><td>' + esc(fmtDayDate(e.date)) + '</td><td>' + (e.w ? '<b>' + fmtN(e.w, 1) + ' kg</b>' : '—') + ' · ' + (e.energy || '–') + '/5 · ' + (e.sleepH ? fmtN(e.sleepH, 1) + ' h' : '–') + ' · ' + (e.digestion || '–') + '/5 <button class="link-btn" data-a="log-del" data-d="' + e.date + '">✕</button></td></tr>';
@@ -1989,9 +2029,9 @@
     // Réglages du programme
     h += '<div class="sec-title"><b>Programme</b></div><div class="group">' +
       '<div class="cell"><span class="grow">Poids objectif</span><input type="number" inputmode="decimal" step="0.5" style="max-width:110px" value="' + (pf.goalWeight || 55) + '" data-c="pf" data-k="goalWeight"></div>' +
-      '<div class="cell"><span class="grow">Maintien estimé (jour de repos)</span><input type="number" inputmode="numeric" step="50" style="max-width:110px" value="' + (pf.maintenanceKcal || 2100) + '" data-c="pf" data-k="maintenanceKcal"></div>' +
-      '<div class="cell"><div class="seg grow"><button class="' + (pf.mode === 'seche' ? 'on' : '') + '" data-a="mode" data-m="seche">Sèche</button><button class="' + (pf.mode === 'maintien' ? 'on' : '') + '" data-a="mode" data-m="maintien">Pause 2 050</button><button class="' + (pf.mode === 'reverse' ? 'on' : '') + '" data-a="mode" data-m="reverse">Sortie</button></div></div></div>' +
-      '<div class="sec-foot">Sortie de sèche : +100 kcal par semaine jusqu\'au maintien.</div>';
+      '<div class="cell"><span class="grow">Maintien estimé (jour de repos)' + (pf.tdeeLive ? '<div class="xs muted">remplacé par ta dépense mesurée : ' + fmtInt(pf.tdeeLive) + ' kcal</div>' : '') + '</span><input type="number" inputmode="numeric" step="50" style="max-width:110px" value="' + (pf.maintenanceKcal || 2100) + '" data-c="pf" data-k="maintenanceKcal"></div>' +
+      '<div class="cell"><div class="seg grow"><button class="' + (pf.mode === 'seche' ? 'on' : '') + '" data-a="mode" data-m="seche">Sèche</button><button class="' + (pf.mode === 'maintien' ? 'on' : '') + '" data-a="mode" data-m="maintien">Pause maintien</button><button class="' + (pf.mode === 'reverse' ? 'on' : '') + '" data-a="mode" data-m="reverse">Sortie</button></div></div></div>' +
+      '<div class="sec-foot">Sortie de sèche : +100 kcal par semaine jusqu\'à ton maintien (' + fmtInt(maintienKcal(pf, 'repos')) + ' kcal les jours de repos).</div>';
     return h;
   }
   function chartSVG() {
@@ -2099,7 +2139,7 @@
     let h = '<div class="full"><div class="full-top"><button class="icon-btn" data-a="ov-close" aria-label="Réduire">⌄</button><div class="ttl"><b>Séance</b><span data-since="' + s.start + '"></span> · ' + awakeLabel() + '</div><button class="btn sm" data-a="session-finish">Terminer</button></div>';
     h += '<div class="chips" style="padding:10px 16px 2px">' + s.items.map((x, i) => { const done = x.sets.every(z => z.done); return '<button class="ex-chip ' + (i === s.idx ? 'on' : done ? 'done' : '') + '" data-a="sess-go" data-i="' + i + '">' + (done ? '✓ ' : '') + esc(x.name.split(' ')[0]) + '</button>'; }).join('') + '</div>';
     h += '<div class="full-body"><div class="card"><div class="small muted">' + (s.idx + 1) + ' / ' + s.items.length + ' · ' + esc(it.name) + '</div><h2>' + esc(it.label) + (it.tempo ? ' · tempo 3 s' : '') + '</h2>' +
-      '<div class="small">' + (it.kind === 'circuit' ? it.sets.length + ' tours · repos ' + restText(it.rest) + ' entre les tours' : it.sets.length + ' × ' + it.min + '–' + it.max + ' reps' + (it.perSide ? ' / bras' : '') + ' · repos ' + restText(it.rest)) + '</div>' +
+      '<div class="small">' + (it.kind === 'circuit' ? it.sets.length + ' tours · repos ' + restText(it.rest) + ' entre les tours' : it.sets.length + ' × ' + it.min + '–' + it.max + ' reps' + (it.perSide ? (/fente|bulgar|jambe/i.test(it.label || it.name || '') ? ' / jambe' : ' / bras') : '') + ' · repos ' + restText(it.rest)) + '</div>' +
       (ex.cue ? '<div class="tip small">💡 ' + esc(ex.cue) + '</div>' : '') +
       (exIdx >= 0 ? '<button class="btn tint sm mt" data-a="exsheet" data-i="' + exIdx + '">📖 Fiche : muscles, mouvement, posture</button>' : '') +
       (prev ? '<div class="prev mt">Séance précédente (' + esc(fmtDayDate(prev.date)) + ') : <b>' + esc(perfText(prev.item)) + '</b></div>' : '<div class="prev mt">Première fois : prends tes marques.</div>') + '</div>';
@@ -2234,16 +2274,18 @@
     const locked = pf.mode !== 'seche';
     h += '<div class="sec-title"><b>🎯 Objectifs</b><span>' + esc(modeLabel()) + '</span></div><div class="card" style="margin-top:0">' +
       '<div class="seg"><button class="' + (pf.phase !== 2 ? 'on' : '') + '" data-a="phase" data-p="1">Phase 1 · sem. 1–4</button><button class="' + (pf.phase === 2 ? 'on' : '') + '" data-a="phase" data-p="2">Phase 2 · mois 2–3</button></div>' +
-      '<div class="xs muted mt">La Phase 2 t\'est proposée automatiquement si ta perte passe sous 300 g par semaine pendant 2 semaines (Sport → Progrès).</div>' +
+      '<div class="xs muted mt">Phase 2 = −100 kcal sur toutes tes cibles, par-dessus le reste : changer de phase ne remet jamais à 0 l\'ajustement du coach et n\'efface pas tes cibles personnalisées. Le bilan hebdomadaire du coach décide du reste.</div>' +
       '<div class="row mt"><button class="btn gray" data-a="adj" data-d="-50" ' + (locked ? 'disabled' : '') + '>−50</button><div class="grow center"><div style="font-size:22px;font-weight:800">' + (pf.kcalAdjust > 0 ? '+' : '') + pf.kcalAdjust + ' kcal</div><div class="xs muted">réglage manuel, glucides uniquement</div></div><button class="btn gray" data-a="adj" data-d="50" ' + (locked ? 'disabled' : '') + '>+50</button></div>' +
       (pf.kcalAdjust ? '<div class="center"><button class="link-btn" data-a="adj" data-d="0">Remettre à 0</button></div>' : '') +
       '<table class="kv mt"><tr><td>Jour</td><td><b>kcal</b> · P · L · G</td></tr>' + ['repos', 'muscu', 'marche'].map(k => '<tr><td>' + TYPE_ICON[k] + ' ' + TYPE_NAME[k] + '</td><td><b>' + T[k].kcal + '</b> · ' + T[k].p + ' · ' + T[k].f + ' · ' + T[k].c + ' g' + (T[k].floored ? ' <span class="b est">plancher</span>' : '') + '</td></tr>').join('') + '</table>' +
       '<div class="grid2"><label class="f"><span>Protéines / jour</span><select data-c="pf" data-k="protG">' + [125, 126, 127, 128, 129, 130].map(v => '<option value="' + v + '" ' + (pf.protG == v ? 'selected' : '') + '>' + v + ' g</option>').join('') + '</select></label>' +
       '<label class="f"><span>Lipides / jour</span><select data-c="pf" data-k="fatG">' + [45, 46, 47, 48, 49, 50].map(v => '<option value="' + v + '" ' + (pf.fatG == v ? 'selected' : '') + '>' + v + ' g</option>').join('') + '</select></label></div>' +
-      '<div class="xs muted">Jamais sous 1 500 kcal. Protéines fixes tous les jours.</div>' +
+      '<div class="xs muted">Jamais sous 1 500 kcal. Protéines fixes tous les jours. Ajustement : ±' + ADJ_LIMIT + ' kcal au plus, mêmes limites pour toi et pour le coach.</div>' +
+      tgRecalcHTML() +
       '<h3>Mode</h3><div class="seg"><button class="' + (pf.mode === 'seche' ? 'on' : '') + '" data-a="mode" data-m="seche">Sèche</button><button class="' + (pf.mode === 'maintien' ? 'on' : '') + '" data-a="mode" data-m="maintien">Pause maintien</button><button class="' + (pf.mode === 'reverse' ? 'on' : '') + '" data-a="mode" data-m="reverse">Sortie de sèche</button></div>' +
-      '<div class="xs muted mt">Pause maintien : 4 à 5 jours à 2 050 kcal (glucides). Sortie de sèche : +100 kcal par semaine jusqu\'au maintien.</div>' +
-      '<div class="grid2 mt">' + numField('Poids de référence (kg)', 'weightKg', pf.weightKg, 0.1, 40, 120) + numField('Poids objectif (kg)', 'goalWeight', pf.goalWeight || 55, 0.5, 40, 120) + '</div></div>';
+      '<div class="xs muted mt">Pause maintien : 4 à 5 jours à ton maintien (' + fmtInt(maintienKcal(pf, 'repos')) + ' kcal les jours de repos, ' + (pf.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée, remplacée par ta dépense mesurée dès que le coach est calibré') + '). Sortie de sèche : +100 kcal par semaine jusqu\'à ce même maintien.</div>' +
+      '<div class="grid2 mt">' + (pf.weightFromTrend ? '<div class="f"><span>Poids actuel</span><div class="b600" style="padding:10px 0">' + fmtN(pf.weightKg, 1) + ' kg</div><div class="xs muted">suit ton poids tendance</div></div>' : numField('Poids de référence (kg)', 'weightKg', pf.weightKg, 0.1, 40, 120)) + numField('Poids objectif (kg)', 'goalWeight', pf.goalWeight || 55, 0.5, 40, 120) + '</div>' +
+      '<div class="grid2">' + numField('Âge (ans)', 'age', pf.age || '', 1, 14, 99) + '<div class="xs muted" style="align-self:center">' + (pf.age ? 'Sert à la dépense de départ du coach.' : '⚠️ Âge manquant : la dépense de départ est moins précise.') + '</div></div></div>';
     mark('cuisine');
     h += verifyCardHTML();
     const sc = state.sched;
@@ -2278,16 +2320,22 @@
     mark('cuisine');
     h += '<div class="sec-title"><b>🦁 Carte SuperPlus</b></div><div class="card" style="margin-top:0"><select data-c="pf" data-k="superplus">' + [['gratuite', 'Gratuite (avec personnalisation)'], ['familles', 'Familles (payante)'], ['aucune', 'Pas de carte']].map(o => '<option value="' + o[0] + '" ' + (pf.superplus === o[0] ? 'selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
       '<div class="xs muted mt">Gratuite : −10 % sur fruits et légumes Nutri-Score A/B et gamme végétale Delhaize. Familles : −10 % sur tout A/B.</div></div>';
-    h += '<div class="sec-title"><b>📅 Semaine de repas</b></div><div class="card" style="margin-top:0"><div class="small muted">Soupers : ' + plan.dinners.map(id => esc(DINNERS.find(d => d.id === id).n.split(',')[0])).join(' → ') + '</div>' +
+    h += '<div class="sec-title"><b>🗓 Semaine de repas</b></div><div class="card" style="margin-top:0"><div class="small muted">Soupers : ' + plan.dinners.map(id => esc(DINNERS.find(d => d.id === id).n.split(',')[0])).join(' → ') + '</div>' +
       '<button class="btn gray block" data-a="reroll">🔀 Autre combinaison de soupers</button><button class="btn gray block" data-a="newweek">⏭ Passer à la semaine suivante</button>' +
       '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="autocheap" ' + (pf.autoCheapest !== false ? 'checked' : '') + '><span></span></span><span class="grow">Choisir automatiquement le meilleur format (prix, composition, SuperPlus)</span></label></div>';
     h += '<details class="more mt2"><summary>🧭 Ordre des rayons en magasin</summary><div class="group">' + state.aisleOrder.map((rid, i) => '<div class="cell"><span class="grow">' + (RAYON_EMOJI[rid] || '') + ' ' + esc(RAYONS.find(r => r.id === rid).n) + '</span><button class="icon-btn" data-a="aisle" data-i="' + i + '" data-d="-1" ' + (i === 0 ? 'disabled' : '') + '>↑</button><button class="icon-btn" data-a="aisle" data-i="' + i + '" data-d="1" ' + (i === state.aisleOrder.length - 1 ? 'disabled' : '') + '>↓</button></div>').join('') + '</div></details>';
     mark('apropos');
-    h += '<div class="sec-title"><b>ℹ️ À propos</b></div><div class="card" style="margin-top:0"><div class="xs muted">Prix relevés sur delhaize.be le ' + esc(fmtDayDate(CATALOGUE_DATE)) + '. Macros moyennes tant que le produit n\'est pas scanné. Photos et infos détaillées : Open Food Facts ou tes photos. Tout fonctionne hors connexion, sauf Open Food Facts et les vidéos.</div>' +
+    h += '<div class="sec-title"><b>ℹ️ À propos</b></div><div class="card" style="margin-top:0"><div class="xs muted">Prix relevés sur delhaize.be le ' + esc(dateEnd(CATALOGUE_DATE)) + ' Macros moyennes tant que le produit n\'est pas scanné. Photos et infos détaillées : Open Food Facts ou tes photos. Tout fonctionne hors connexion, sauf Open Food Facts et les vidéos.</div>' +
       '<button class="btn tint block" data-a="goto-cat">🏷️ Ouvrir le catalogue</button><button class="btn red block" data-a="reset">Tout réinitialiser</button></div>';
     mark('end');
     if (isV5()) return moiPages(h, M) + '</main>'; // V5.1 : Moi découpé en 5 pages
     return h + '</main>';
+  }
+  /* V5.2 (N3-13) : proposer de recalculer les cibles depuis la dépense mesurée */
+  function tgRecalcHTML() {
+    const pf = state.profile; let C; try { C = coachData(); } catch (e) { return ''; }
+    if (!(C.exp && C.exp.calib >= 0.5)) return '<div class="xs muted mt">Tes cibles de départ seront recalculables depuis ta dépense mesurée après environ 2 semaines de journées complètes (calibrage ' + Math.round(((C.exp && C.exp.calib) || 0) * 100) + ' %).</div>';
+    return '<div class="tip small mt"><b>Ta dépense mesurée : ' + fmtInt(C.exp.tdee) + ' ± ' + C.exp.margin + ' kcal.</b> ' + (pf.customFrom ? 'Cibles calculées le ' + esc(fmtDayDate(pf.customFrom.date)) + ' sur ' + fmtInt(pf.customFrom.tdee) + ' kcal. ' : pf.customKcal ? 'Tes cibles viennent de l\'assistant de démarrage. ' : 'Tes cibles sont encore les valeurs de départ. ') + '<button class="link-btn" data-a="tg-recalc">Recalculer depuis ma dépense mesurée</button></div>';
   }
   function numField(label, k, v, step, min, max) { return '<label class="f"><span>' + label + '</span><input type="number" inputmode="decimal" step="' + step + '" min="' + min + '" max="' + max + '" value="' + v + '" data-c="pf" data-k="' + k + '"></label>'; }
 
@@ -2302,12 +2350,12 @@
     const data = JSON.stringify({ app: 'ma-seche', version: APP_VERSION, exportedAt: new Date().toISOString(), state, photos, tracks: trk }, noTemp);
     const name = 'ma-seche-sauvegarde-' + todayISO() + '.json';
     const file = new File([data], name, { type: 'application/json' });
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Sauvegarde Ma sèche' }); markBackup(); return; } }
-    catch (e) { if (e && e.name === 'AbortError') { toast('Sauvegarde annulée.'); return; } }
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Sauvegarde Ma sèche' }); markBackup(); return true; } }
+    catch (e) { if (e && e.name === 'AbortError') { toast('Sauvegarde annulée.'); return false; } }
     const url = URL.createObjectURL(file);
     const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
-    markBackup();
+    markBackup(); return true;
   }
   function markBackup() { state.lastBackup = new Date().toISOString(); save(); render(); toast('Sauvegarde exportée ✓'); }
   function doImportFile(file) {
@@ -2514,7 +2562,7 @@
     let h = '<button class="icon-btn sheet-close" data-a="close">✕</button><h2>🔔 Rappels & widgets</h2>' +
       '<div class="small muted">Préréglages en 1 toucher, tout est modifiable. Les rappels sonnent app fermée via Scriptable (ou ton calendrier).</div>' +
       '<button class="btn sm tint block mt" data-a="widget-sync">↻ Mettre à jour le widget de l\'écran d\'accueil</button>';
-    h += '<div class="sec-title"><b>Préréglages</b><span>1 toucher</span></div><div class="presets">' + REM_KEYS.map(k => { const p = REM_PRESETS[k]; const days = [0, 1, 2, 3, 4, 5, 6].filter(d => r.week[d] === k).map(d => WD_SHORT[d]).join(' '); return '<button class="preset ' + (key === k ? 'on' : '') + '" data-a="rem-preset" data-k="' + k + '"><span class="pi">' + p.icon + '</span><b>' + esc(remLabel(k)) + '</b><span>' + esc(p.desc) + '</span><span>' + (days ? '📅 ' + days : 'non utilisé') + '</span></button>'; }).join('') + '</div>';
+    h += '<div class="sec-title"><b>Préréglages</b><span>1 toucher</span></div><div class="presets">' + REM_KEYS.map(k => { const p = REM_PRESETS[k]; const days = [0, 1, 2, 3, 4, 5, 6].filter(d => r.week[d] === k).map(d => WD_SHORT[d]).join(' '); return '<button class="preset ' + (key === k ? 'on' : '') + '" data-a="rem-preset" data-k="' + k + '"><span class="pi">' + p.icon + '</span><b>' + esc(remLabel(k)) + '</b><span>' + esc(p.desc) + '</span><span>' + (days ? '🗓 ' + days : 'non utilisé') + '</span></button>'; }).join('') + '</div>';
     h += '<div class="sec-title"><b>Ma semaine</b><button class="link-btn" data-a="rem-auto">Auto (planning sport)</button></div><div class="wd-pick">' + [1, 2, 3, 4, 5, 6, 0].map(d => '<button class="' + (r.week[d] === key ? 'on' : '') + '" data-a="rem-day" data-d="' + d + '" title="' + esc(REM_PRESETS[r.week[d]].label) + '">' + WD_SHORT[d] + '<br>' + REM_PRESETS[r.week[d]].icon + '</button>').join('') + '</div><div class="xs muted mt">Touche un jour pour lui appliquer « ' + esc(remLabel(key)) + ' ». Aujourd\'hui : ' + WD_SHORT[today] + '.</div>';
     h += '<div class="sec-title"><b>' + REM_PRESETS[key].icon + ' ' + esc(remLabel(key)) + '</b><button class="link-btn" data-a="rem-reset">Réinitialiser</button></div>' +
       '<div class="group"><div class="cell"><span class="grow">Réveil de ce préréglage</span><input type="time" style="max-width:120px" value="' + esc(P.wake) + '" data-c="rem-wake"></div><div class="cell"><span class="grow small muted">Les rappels « réveil + … » se décalent avec lui. Le stop caféine reste à 14h (heure fixe).</span></div></div>';
@@ -2525,7 +2573,7 @@
       (nl.dropped ? '<div class="alert-or"><span>⚠️</span><div><b>Limite iOS : 64 rappels programmés</b>' + nl.dropped + ' rappels d\'eau retirés (d\'abord sur les jours au préréglage le plus rare). Un jour en « Réveil décalé » double presque le nombre de rappels : garde-le pour un seul jour, ou désactive quelques rappels d\'eau.</div></div>' : '') +
       '<button class="btn orange block" data-a="rem-send">Envoyer vers l\'iPhone (Scriptable) ↗</button>' +
       '<div class="xs muted mt">' + (r.lastSync ? 'Dernier envoi : ' + esc(new Date(r.lastSync).toLocaleString('fr-BE', { dateStyle: 'short', timeStyle: 'short' })) + '. ' : '') + 'À refaire après chaque changement de rappels ou nouvelle semaine.</div>' +
-      '<button class="btn gray block" data-a="ics">📅 Exporter en calendrier (.ics) — secours</button>';
+      '<button class="btn gray block" data-a="ics">🗓 Exporter en calendrier (.ics) — secours</button>';
     h += '<div class="sec-title"><b>Aperçu des widgets</b><span>petit · moyen · verrouillé</span></div>' + widgetPreviewHTML();
     h += '<details class="more card"><summary>Installer en 2 minutes (une seule fois)</summary><ol class="guide-steps">' +
       '<li>App Store : installe <b>Scriptable</b> (gratuit, sans compte, pas besoin de Mac).</li>' +
@@ -2599,7 +2647,8 @@
     const ideal = idealSteps(goal, at, sch, type);
     return { goal, n: L.n, km: L.km, at, src: L.src, ideal, diff: L.n - ideal, type };
   }
-  function fmtInt(n) { return Math.round(n).toLocaleString('fr-BE'); }
+  // V5.2 (V51-03) : espace des milliers garanti (« 1 650 »), même si le navigateur ne groupe pas les nombres à 4 chiffres
+  function fmtInt(n) { const v = Math.round(+n || 0); return (v < 0 ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'); }
   function stepsCard(date) {
     const si = stepsInfo(date); const rec = dayRec(date);
     let h = '<div class="card stepcard"><div class="row"><div class="grow"><div class="kicker">👟 Pas · objectif ' + fmtInt(si.goal) + '</div>';
@@ -3117,6 +3166,17 @@
   /* =====================================================================
    * V4.0 — BILAN DE FIN DE JOURNÉE
    * ===================================================================== */
+  /* V5.2 (N5-09) : séance de muscu estimée selon sa durée (≈ 3,5 kcal par kg et par heure au-dessus du repos),
+   * 45 min si la durée manque. Avec le coach calibré, sa dépense mesurée contient déjà ta moyenne de séances :
+   * on n'ajoute que l'écart d'un jour de séance par rapport à cette moyenne. */
+  function sessionKcal(date, useCoach) {
+    const H = state.sport.history || []; const ss = H.filter(s => s.date === date); if (!ss.length) return 0;
+    const kg = state.profile.weightKg || 60;
+    const k = ss.reduce((t, s) => t + 3.5 * kg * Math.max(10, Math.min(150, s.durationMin || 45)) / 60, 0);
+    if (!useCoach) return Math.round(k / 10) * 10;
+    const from = addDays(date, -28); const share = Math.min(1, new Set(H.filter(s => s.date >= from && s.date < date).map(s => s.date)).size / 28);
+    return Math.round(k * (1 - share) / 10) * 10;
+  }
   function dayBalance(date) {
     const type = dayTypeFor(date); const tg = dayTargets(state, type); const e = eatenMacros(date); const rec = dayRec(date);
     const si = stepsInfo(date); const kpp = kcalPerStep();
@@ -3124,7 +3184,7 @@
     const C = isV5() ? coachData() : null; const useCoach = !!(C && C.exp); // V5.1 : une seule dépense dans toute l'app
     const maint = useCoach ? C.exp.tdee : (state.profile.maintenanceKcal || 2100);
     const ref = useCoach ? Math.round(coachProfile().stepsAvg || 8000) : 8000; // la dépense de référence correspond à tes pas habituels
-    const muscu = (state.sport.history || []).some(s => s.date === date) ? (useCoach ? 80 : 150) : 0;
+    const muscu = sessionKcal(date, useCoach);
     const trk = tracks().filter(t => t.date === date);
     const trkKm = trk.reduce((s, t) => s + t.dist, 0) / 1000;
     let stepsK = 0, basis = 'pas';
@@ -3321,10 +3381,31 @@
    * ACTIONS
    * ===================================================================== */
   const today = () => todayISO();
+  /* V5.2 (N4-06) : UNE seule fonction modifie l'ajustement — boutons ±50, conseils, bilan du coach.
+   * Mêmes limites partout : ±800 kcal au total, et jamais un jour sous ton plancher. Un ajustement déjà hors des
+   * bornes (ancienne version) n'est jamais « ramené » d'un coup : seul le pas demandé est appliqué, s'il va dans le bon sens. */
+  const ADJ_LIMIT = 800;
+  function applyAdjust(d, opts) {
+    const pf = state.profile; const cur = pf.kcalAdjust || 0; opts = opts || {};
+    let next = opts.reset ? 0 : cur + d;
+    if (next > ADJ_LIMIT && next > cur) next = Math.max(cur, ADJ_LIMIT);
+    if (next < -ADJ_LIMIT && next < cur) next = Math.min(cur, -ADJ_LIMIT);
+    let floorHit = false;
+    if (next < cur) {
+      const fl = Math.max(KCAL_FLOOR, pf.kcalFloor || 0);
+      const minBase = Math.min.apply(null, ['repos', 'muscu', 'marche'].map(t => dayTargets(state, t).base));
+      const lowest = Math.ceil((fl - minBase) / 25) * 25;
+      if (next < lowest) { next = Math.min(cur, lowest); floorHit = true; }
+    }
+    const applied = next - cur;
+    if (applied) pf.kcalAdjust = next;
+    if (!opts.silent) toast(applied ? (applied > 0 ? '+' : '−') + Math.abs(applied) + ' kcal/jour (ajustement total ' + (next > 0 ? '+' : next < 0 ? '−' : '') + Math.abs(next) + ')' + (floorHit ? ' · limité par ton plancher' : '') : floorHit ? 'Plancher de ' + fmtInt(Math.max(KCAL_FLOOR, pf.kcalFloor || 0)) + ' kcal atteint : rien à baisser' : 'Limite de ±' + ADJ_LIMIT + ' kcal atteinte');
+    return applied;
+  }
   function applyRecoAction(act) {
     const [k, v] = act.split(':');
-    if (k === 'phase') { state.profile.phase = +v; state.profile.kcalAdjust = 0; toast('Phase ' + v + ' activée'); }
-    else if (k === 'adj') { const t = dayTargets(state, 'repos'); const d = +v; if (d < 0 && t.kcal + d < KCAL_FLOOR) { toast('Plancher de 1 500 kcal atteint'); return; } state.profile.kcalAdjust = (state.profile.kcalAdjust || 0) + d; toast((d > 0 ? '+' : '') + d + ' kcal de glucides'); }
+    if (k === 'phase') { state.profile.phase = +v; toast('Phase ' + v + ' : ' + (+v === 2 ? '−100 kcal sur toutes tes cibles' : 'décalage de phase retiré') + ' · tes ajustements sont gardés'); } // V5.2 (N2-02) : rien n'est remis à 0
+    else if (k === 'adj') { applyAdjust(+v); return; }
     else if (k === 'mode') setMode(v);
     else if (k === 'walk2') {
       const dt = state.week.dayTypes; const order = ['mar', 'jeu', 'dim', 'lun', 'mer', 'ven'];
@@ -3336,7 +3417,7 @@
     if (m === 'maintien') { pf.maintienStart = todayISO(); pf.lastMaintien = todayISO(); }
     if (m === 'reverse' && pf.mode !== 'reverse') pf.reverseStart = state.week.start;
     pf.mode = m;
-    toast(m === 'maintien' ? 'Pause maintien : 2 050 kcal/jour' : m === 'reverse' ? 'Sortie de sèche : +100 kcal par semaine' : 'Retour à la sèche');
+    toast(m === 'maintien' ? 'Pause maintien : ' + fmtInt(maintienKcal(pf, 'repos')) + ' kcal les jours de repos (' + (pf.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée') + ')' : m === 'reverse' ? 'Sortie de sèche : +100 kcal par semaine' : 'Retour à la sèche');
   }
   const A = {
     /* V4.1 : préparation, historique des pas, boucles */
@@ -3485,8 +3566,12 @@
     'extra-open': () => openExtra(),
     'extra-add': () => {
       const kcal = parseFloat($('#x-kcal').value); if (!(kcal > 0)) { toast('Indique au moins les calories'); return; }
-      const r = dayRec(today()); r.extras.push({ name: ($('#x-name').value || '').trim() || 'Extra', kcal, p: parseFloat($('#x-p').value) || 0, c: parseFloat($('#x-c').value) || 0, f: 0, at: Date.now() });
-      save(); render(); openExtra(); toast('Ajouté à ta journée');
+      // V5.2 (N2-10) : les lipides sont saisis, ou déduits des calories — plus jamais 0 g d'office
+      const p = parseFloat(String($('#x-p').value).replace(',', '.')) || 0, c = parseFloat(String($('#x-c').value).replace(',', '.')) || 0;
+      const fIn = parseFloat(String(($('#x-f') || {}).value || '').replace(',', '.'));
+      const f = fIn >= 0 ? fIn : Math.max(0, Math.round((kcal - 4 * p - 4 * c) / 9 * 10) / 10);
+      const r = dayRec(today()); r.extras.push({ name: ($('#x-name').value || '').trim() || 'Extra', kcal, p, c, f, fCalc: !(fIn >= 0), at: Date.now() });
+      save(); render(); openExtra(); toast('Ajouté à ta journée' + (fIn >= 0 ? '' : ' · lipides déduits : ' + fmtN(f, 0) + ' g'));
     },
     'extra-del': el => { const r = dayRec(today()); r.extras.splice(+el.dataset.i, 1); if (!r.extras.length) r.trim = 0; save(); render(); openExtra(); },
     'extra-cat': () => openSheet('<h2>Depuis le catalogue</h2><label class="f"><span>Produit</span><select id="xc-id">' + CATALOGUE.map(p => '<option value="' + p.id + '">' + esc(pn(p.n)) + '</option>').join('') + '</select></label><label class="f"><span>Quantité (g)</span><input id="xc-g" type="number" inputmode="numeric" value="100"></label><button class="btn block" data-a="extra-cat-add">Ajouter</button><button class="btn gray block" data-a="extra-open">Retour</button>'),
@@ -3511,6 +3596,7 @@
     },
     'force-clear': () => { state.week.force = {}; save(); render(); },
     // Courses
+    'shop-detail': el => { state.ui.shopDetail = el.dataset.v === '1'; save(); render(); },
     storemode: () => { state.ui.storeMode = !state.ui.storeMode; save(); render(); if (state.ui.storeMode) KeepAwake.on(); else if (!REC.on) KeepAwake.off(); toast(state.ui.storeMode ? 'Mode en rayon : écran toujours allumé' : 'Mode en rayon coupé'); },
     uncheckall: () => { state.week.checked = {}; save(); render(); },
     check: el => { const id = el.dataset.id; state.week.checked[id] = !state.week.checked[id]; save(); render(); },
@@ -3617,11 +3703,27 @@
     histo: el => openHistory(el.dataset.id),
     histodel: el => { state.sport.history = state.sport.history.filter(s => s.id !== el.dataset.id); save(); closeSheet(); render(); toast('Séance supprimée'); },
     sportreset: () => openSheet('<h2>Programme par défaut ?</h2><p class="small">Variantes, séries et exercices ajoutés seront remplacés par la séance type optimale. L\'historique est conservé.</p><button class="btn red block" data-a="sportreset-ok">Réinitialiser le programme</button><button class="btn gray block" data-a="close">Annuler</button>'),
+    'legs-on': () => { state.sport.plan.forEach(e => { if (e.legs) e.enabled = true; }); save(); render(); toast('🦵 Jambes activées · tu peux les retirer dans la fiche de chaque exercice'); },
+    'legs-later': () => { state.flags.legsLater = todayISO(); save(); render(); },
     'sportreset-ok': () => { state.sport.plan = sportDefaults(); state.sport.suggestions = []; save(); closeSheet(); render(); },
     // Réglages
     theme: el => { state.ui.theme = el.dataset.t; save(); render(); },
-    phase: el => { state.profile.phase = +el.dataset.p; delete state.profile.customKcal; save(); render(); toast('Phase ' + el.dataset.p + ' activée'); },
-    adj: el => { const d = +el.dataset.d; state.profile.kcalAdjust = d === 0 ? 0 : Math.max(-500, Math.min(500, (state.profile.kcalAdjust || 0) + d)); save(); render(); },
+    // V5.2 (N2-02) : la phase ne touche plus ni aux cibles personnalisées ni à l'ajustement du coach
+    phase: el => { applyRecoAction('phase:' + el.dataset.p); save(); render(); },
+    adj: el => { const d = +el.dataset.d; applyAdjust(d, { reset: d === 0 }); save(); render(); },
+    // V5.2 (N3-13) : cibles recalculées depuis ta dépense mesurée (dépense − déficit visé)
+    'tg-recalc': () => {
+      const C = coachData(); const pf = state.profile; if (!(C.exp && C.exp.calib >= 0.5)) { toast('Il faut d\'abord environ 2 semaines de journées complètes.'); return; }
+      const T = targetsFromTdee(pf, C.exp.tdee, C.now && C.now.t);
+      const was = { repos: dayTargets(state, 'repos').kcal, muscu: dayTargets(state, 'muscu').kcal, marche: dayTargets(state, 'marche').kcal };
+      state.ui._tgRecalc = { T, was, adj: pf.kcalAdjust || 0, tdee: C.exp.tdee, margin: C.exp.margin };
+      const ph = pf.phase === 2 ? PHASE2_DELTA : 0;
+      openSheet('<h2>Recalculer mes cibles</h2><div class="small">Ta dépense mesurée : <b>' + fmtInt(C.exp.tdee) + ' ± ' + C.exp.margin + ' kcal</b>. Déficit visé : <b>' + fmtInt(T.deficit) + ' kcal/jour</b> (' + fmtN(pf.ratePct || 0.6, 1) + ' % de ton poids par semaine).</div>' +
+        '<table class="kv mt"><tr><td>Jour</td><td>Avant → <b>après</b></td></tr>' + ['repos', 'muscu', 'marche'].map(k => '<tr><td>' + TYPE_ICON[k] + ' ' + TYPE_NAME[k] + '</td><td>' + fmtInt(was[k]) + ' → <b>' + fmtInt(Math.max(KCAL_FLOOR, pf.kcalFloor || 0, T[k] + ph)) + '</b></td></tr>').join('') + '</table>' +
+        (pf.kcalAdjust ? '<div class="xs muted mt">Ton ajustement actuel (' + (pf.kcalAdjust > 0 ? '+' : '−') + Math.abs(pf.kcalAdjust) + ' kcal) est intégré dans ces nouvelles cibles : il repart de 0.</div>' : '') +
+        '<button class="btn orange block mt" data-a="tg-recalc-ok">Appliquer ces cibles</button><button class="btn gray block" data-a="close">Annuler</button>');
+    },
+    'tg-recalc-ok': () => { const R = state.ui._tgRecalc; if (!R) return; const pf = state.profile; pf.customKcal = { repos: R.T.repos, muscu: R.T.muscu, marche: R.T.marche }; pf.customFrom = { tdee: R.tdee, date: todayISO(), prevAdjust: R.adj }; pf.kcalAdjust = 0; state.ui._tgRecalc = null; save(true); closeSheet(); render(); toast('✓ Cibles recalculées · plan, portions et courses mis à jour'); },
     mode: el => { setMode(el.dataset.m); save(); render(); },
     export: () => doExport(),
     import: () => { const f = $('#import-file'); f.value = ''; f.click(); },
@@ -3636,8 +3738,15 @@
       state.ui.day = null; save(); render(); toast('Semaine du ' + fmtDayDate(next) + ' prête');
     },
     aisle: el => { const i = +el.dataset.i, d = +el.dataset.d, o = state.aisleOrder; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save(); render(); },
-    reset: () => openSheet('<h2>Tout réinitialiser ?</h2><p>Toutes tes données seront effacées de cet iPhone. Exporte d\'abord une sauvegarde.</p><button class="btn red block" data-a="confirmreset">Oui, tout effacer</button><button class="btn gray block" data-a="close">Annuler</button>'),
-    confirmreset: async () => { localStorage.removeItem(STORE_KEY); try { await PhotoDB.clear(); } catch (e) {} Object.keys(PHOTO_URLS).forEach(k => delete PHOTO_URLS[k]); state = defaultState(); save(); closeSheet(); render(); },
+    // V5.2 (N4-08) : « Exporter puis tout effacer », et l'effacement vide aussi les trajets GPS
+    reset: () => openSheet('<h2>Tout réinitialiser ?</h2><p class="small">Journal, pesées, photos, trajets GPS, réglages : tout sera effacé de cet iPhone. Ta clé IA aussi (elle n\'est jamais dans les sauvegardes).</p><button class="btn orange block" data-a="export-reset">💾 Exporter une sauvegarde, puis tout effacer</button><button class="btn red block" data-a="confirmreset">Tout effacer sans sauvegarde</button><button class="btn gray block" data-a="close">Annuler</button>'),
+    'export-reset': async () => { const ok = await doExport(); if (!ok) return; openSheet('<h2>Sauvegarde exportée ✓</h2><p class="small">Vérifie qu\'elle est bien dans Fichiers ou iCloud Drive, puis efface.</p><button class="btn red block" data-a="confirmreset">Tout effacer maintenant</button><button class="btn gray block" data-a="close">Plus tard</button>'); },
+    confirmreset: async () => {
+      localStorage.removeItem(STORE_KEY); try { localStorage.removeItem(STORE_KEY + '.rescue'); localStorage.removeItem(AI_KEY); } catch (e) { }
+      try { await PhotoDB.clear(); } catch (e) { } Object.keys(PHOTO_URLS).forEach(k => delete PHOTO_URLS[k]);
+      try { await TrackDB.clear(); } catch (e) { }
+      state = defaultState(); state.flags = state.flags || {}; state.flags.fresh = true; save(true); closeSheet(); render(); toast('Tout est effacé · trajets GPS compris');
+    },
 
     // ——— V4.4 ———
     'log-open': el => { state.ui._log = null; openLog(el.dataset.date, el.dataset.slot); },
@@ -3647,7 +3756,20 @@
     'meal-unlog': el => { unlog(el.dataset.date, el.dataset.slot); state.ui._log = null; save(true); closeSheet(); render(); toast('Log annulé : ingrédients remis dans le stock'); },
     'batch-tog': el => { const r = dayRec(el.dataset.date); r.batch = r.batch || {}; r.batch.din = !r.batch.din; save(true); render(); toast(r.batch.din ? '🍳 Recette affichée pour 2 portions (×2)' : 'Recette affichée pour 1 portion'); },
     'mep-chk': el => { const r = dayRec(el.dataset.date); r.mep = r.mep || {}; const m = r.mep[el.dataset.slot] = r.mep[el.dataset.slot] || {}; m[el.dataset.k] = !m[el.dataset.k]; el.classList.toggle('on', !!m[el.dataset.k]); save(true); const box = el.closest('.mep'); if (box) { const h = box.querySelector('.mep-h span'); if (h) h.textContent = box.querySelectorAll('.mep-it.on').length + '/' + box.querySelectorAll('.mep-it').length; } },
-    'postpone-day': () => postponeDay(),
+    'postpone-day': () => postponeAsk(),
+    'postpone-day-ok': () => postponeDay(),
+    // V5.2 (N2-03) : « Je n'ai pas mangé » — le repas est réglé à 0 kcal, rien ne glisse
+    'meal-missed': el => {
+      const date = el.dataset.date, slot = el.dataset.slot; const r = dayRec(date);
+      const was = { eaten: !!r.eaten[slot], skip: !!(r.skip && r.skip[slot]), post: !!(r.postponed && r.postponed[slot]), log: r.log && r.log[slot] ? JSON.parse(JSON.stringify(r.log[slot])) : null };
+      if (r.eaten[slot] && !(r.skip && r.skip[slot])) unlog(date, slot);
+      r.eaten[slot] = false; if (r.skip) delete r.skip[slot]; if (r.postponed) delete r.postponed[slot];
+      r.missed = r.missed || {}; r.missed[slot] = true; save(true); closeSheet(); render();
+      undoToast(SLOT_NAMES[slot] + ' : pas mangé (0 kcal)', () => { const rr = dayRec(date); delete rr.missed[slot]; if (was.log) { rr.log = rr.log || {}; rr.log[slot] = was.log; rr.eaten[slot] = true; if (!was.skip) applyInventory(date, slot, 1); } else rr.eaten[slot] = was.eaten; if (was.skip) { rr.skip = rr.skip || {}; rr.skip[slot] = true; } if (was.post) { rr.postponed = rr.postponed || {}; rr.postponed[slot] = true; } save(true); render(); });
+    },
+    'meal-unmissed': el => { const r = dayRec(el.dataset.date); if (r.missed) delete r.missed[el.dataset.slot]; save(true); closeSheet(); render(); toast('Repas remis « prévu »'); },
+    // V5.2 (N3-14) : réponse à « Tu as tout noté aujourd'hui ? »
+    'day-noted': el => { const r = dayRec(el.dataset.date); const yes = el.dataset.v === '1'; r.complete = yes; r.incomplete = !yes; r.notedAt = Date.now(); save(true); render(); toast(yes ? '✓ Journée complète : elle compte pour ta dépense mesurée' : 'Noté : cette journée ne compte pas dans le calcul (rien n\'est faussé)'); },
     'journal-open': () => openJournal(),
     // ——— V4.3 ———
     rsub: el => {
@@ -3841,22 +3963,75 @@
     _coachMemo = { key, series, days, exp, proj, now: series.length ? series[series.length - 1] : null };
     return _coachMemo;
   }
+  /* V5.2 (N2-09, N4-05) : une seule source pour le poids et la dépense.
+   *  • profile.weightKg suit ton POIDS TENDANCE dès la première pesée (kcal des pas, trajets, g de protéines par kg…) ;
+   *  • profile.tdeeLive = ta dépense mesurée (arrondie à 50) dès 50 % de calibrage : la pause maintien et la sortie
+   *    de sèche visent ce chiffre au lieu des 2 050 kcal fixes / de la maintenance du profil. */
+  function syncFromCoach() {
+    let C; try { C = coachData(); } catch (e) { return false; }
+    const pf = state.profile; let changed = false;
+    const live = C.exp && C.exp.measured != null && C.exp.calib >= 0.5 ? Math.round(C.exp.tdee / 50) * 50 : 0;
+    if ((pf.tdeeLive || 0) !== live) { if (live) pf.tdeeLive = live; else delete pf.tdeeLive; changed = true; }
+    if (C.now) { const w = Math.round(C.now.t * 10) / 10; if (Math.abs((pf.weightKg || 0) - w) >= 0.05) { pf.weightKg = w; changed = true; } pf.weightFromTrend = true; }
+    return changed;
+  }
   function coachProfile() {
     const pf = state.profile; const st = stepsState(); const vals = Object.keys(st.log || {}).sort().slice(-14).map(d => st.log[d].n).filter(n => n > 0);
     return Object.assign({}, pf, { stepsAvg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : (pf.stepsAvg || 8000), sessionsWk: pf.sessionsWk || (state.sport && state.sport.plan ? 3 : 0) });
   }
   /* Une journée compte pour le calcul de la dépense si tu l'as vraiment enregistrée */
+  /* V5.2 (N2-03, N3-14) : une journée ne compte pour la dépense mesurée que si
+   *  • chaque repas prévu est RÉGLÉ : mangé (comme prévu ou autre chose), reporté, ou « je n'ai pas mangé » ;
+   *  • et, les jours où une partie est hors plan (vendredi, dimanche, samedi), si tu as répondu « oui, j'ai tout noté ».
+   * Un repas simplement oublié ne fait donc plus croire au coach que tu manges moins.
+   * Les journées notées avant la V5.2 gardent l'ancienne règle, pour ne pas perdre ton calibrage. */
+  function mealSettled(r, slot) { return !!(r && ((r.eaten && r.eaten[slot]) || (r.postponed && r.postponed[slot]) || (r.missed && r.missed[slot]))); }
+  function plannedSlots(date) { const pd = planDayFor(date); if (pd) return pd.meals.map(m => m.slot); const r = state.days[date]; return r && r.snapSlots ? r.snapSlots : null; }
+  function unsettledOn(date) { const sl = plannedSlots(date); const r = state.days[date] || {}; return sl ? sl.filter(s => !mealSettled(r, s)) : []; }
+  function partialDay(date) { const pd = planDayFor(date); if (pd) return !!pd.partial; const r = state.days[date]; return r && r.snapSlots ? !!r.snapPartial : true; }
   function dayComplete(date) {
     const r = state.days[date]; if (!r) return false;
     if (isPaused(date) || r.incomplete) return false;
-    if (r.complete) return true;
+    if (r.complete) return true; // « oui, j'ai tout noté »
     if (state.profile.weekendMode === 'off' && weekdayKey(date) === 'sam') return false;
     const pd = planDayFor(date);
-    const cov = pd ? (pd.meals.length ? pd.meals.filter(m => (r.eaten && r.eaten[m.slot]) || (r.postponed && r.postponed[m.slot])).length / pd.meals.length : 0) : (r.snapCov || 0);
-    const partial = pd ? !!pd.partial : !!r.snapPartial;
-    const ext = (r.extras || []).reduce((s, x) => s + (x.kcal || 0), 0);
-    if (cov >= 0.75) return partial ? ext >= 400 : true; // vendredi / dimanche : le reste de la journée doit aussi être noté
-    return ext >= 1200; // week-end : saisie globale suffisante
+    if (date < (state.flags.v52from || '0000-00-00')) { // ancienne règle (V5.1), seulement pour les jours d'avant la mise à jour
+      const cov = pd ? (pd.meals.length ? pd.meals.filter(m => (r.eaten && r.eaten[m.slot]) || (r.postponed && r.postponed[m.slot])).length / pd.meals.length : 0) : (r.snapCov || 0);
+      const partial = pd ? !!pd.partial : !!r.snapPartial;
+      const ext = (r.extras || []).reduce((s, x) => s + (x.kcal || 0), 0);
+      if (cov >= 0.75) return partial ? ext >= 400 : true;
+      return ext >= 1200;
+    }
+    if (!plannedSlots(date)) return false;        // jour hors planning (samedi…) : seulement sur ta réponse
+    if (unsettledOn(date).length) return false;   // un repas n'est ni mangé, ni reporté, ni « pas mangé »
+    return !partialDay(date);                     // vendredi / dimanche : il faut aussi ta réponse du soir
+  }
+  /* V5.2 : la question du soir (et du lendemain matin si tu l'as ratée) */
+  function settleCard() {
+    const now = nowMin(); const today = todayISO();
+    const ask = [];
+    if (now >= 20 * 60) ask.push(today);
+    if (now < 14 * 60) ask.push(addDays(today, -1));
+    for (const date of ask) {
+      const r = state.days[date]; if (isPaused(date)) continue;
+      if (r && (r.complete || r.incomplete)) continue;
+      if (!r && date !== today) continue;
+      const open = unsettledOn(date); const pd = planDayFor(date);
+      const needNoted = !plannedSlots(date) || partialDay(date);
+      if (!open.length && !needNoted) continue;
+      const when = date === today ? 'aujourd\'hui' : 'hier';
+      let h = '<div class="card wcard settle"><div class="kicker">' + (date === today ? 'Ce soir' : 'Hier, ' + esc(fmtDayDate(date))) + '</div>';
+      if (open.length) {
+        const sl = open[0]; const m = pd && pd.meals.find(x => x.slot === sl);
+        h += '<b>Ton ' + SLOT_NAMES[sl].toLowerCase() + (m ? ' (' + esc(mealTitle(m)) + ')' : '') + ', tu l\'as mangé ?</b>' + (open.length > 1 ? '<div class="xs muted">Encore ' + (open.length - 1) + ' autre' + (open.length > 2 ? 's' : '') + ' repas à régler ensuite.</div>' : '') +
+          '<div class="row wrap mt">' + (m ? '<button class="btn sm" data-a="eat-planned" data-date="' + date + '" data-slot="' + sl + '">Oui, comme prévu</button>' : '') + '<button class="btn sm tint" data-a="eat-other" data-date="' + date + '" data-slot="' + sl + '">Autre chose</button><button class="btn sm gray" data-a="meal-missed" data-date="' + date + '" data-slot="' + sl + '">Je n\'ai pas mangé</button></div>';
+      } else {
+        h += '<b>Tu as tout noté ' + when + ' ?</b><div class="xs muted">Une partie de la journée était hors plan. Si oui, elle compte pour mesurer ta dépense ; sinon, elle est simplement mise de côté.</div>' +
+          '<div class="row wrap mt"><button class="btn sm" data-a="day-noted" data-date="' + date + '" data-v="1">Oui, tout est noté</button><button class="btn sm tint" data-a="journal-open-d" data-date="' + date + '">Compléter</button><button class="btn sm gray" data-a="day-noted" data-date="' + date + '" data-v="0">Non, il manque des choses</button></div>';
+      }
+      return h + '</div>';
+    }
+    return '';
   }
   function isPaused(date) { return (state.pauses || []).some(p => p.from && date >= p.from && (!p.to || date <= p.to)); }
   function constance(date) { let n = 0; for (let i = 0; i < 7; i++) { const d = addDays(date, -i); const r = state.days[d]; if (r && ((r.log && Object.keys(r.log).length) || (r.extras && r.extras.length) || (r.eaten && Object.values(r.eaten).some(Boolean)))) n++; } return n; }
@@ -3933,6 +4108,8 @@
     deficit: ['Déficit', 'La différence entre ta dépense et ce que tu manges. 7 700 kcal de déficit ≈ 1 kg de gras (approximation).'],
     calib: ['Calibrage', 'Les 2 à 3 premières semaines, l\'app part d\'une formule (taille, poids, âge, pas) et la remplace petit à petit par ta dépense réelle mesurée.']
   };
+  /* V5.2 (N5-04) : date en fin de phrase sans double point (« le 28 nov. » et pas « le 28 nov.. ») */
+  function dateEnd(d) { const t = fmtDayDate(d); return /\.$/.test(t) ? t : t + '.'; }
   function qmark(k) { return '<button class="qmark" data-a="qhelp" data-k="' + k + '" aria-label="Explication">?</button>'; }
   function openExpWhy() {
     const C = coachData(); const e = C.exp;
@@ -4028,6 +4205,7 @@
     return '<div class="cart"><div class="row"><b class="grow">🧺 Panier · ' + c.length + ' ligne' + (c.length > 1 ? 's' : '') + '</b><span class="small">' + fmtInt(T.kcal) + ' kcal · P ' + r0(T.p) + ' g</span></div>' +
       c.map((x, i) => '<div class="cart-l"><span class="grow small">' + esc(x.name) + (x.g ? ' · ' + fmtN(x.g, 0) + ' g' : '') + (x.range ? ' <span class="cb est">' + fmtInt(x.range[0]) + '–' + fmtInt(x.range[1]) + '</span>' : '') + ' ' + confBadge(x.conf || FOOD5.CONF.est) + '</span><b class="small">' + fmtInt(x.kcal) + '</b><button class="mini" data-a="cart-del" data-i="' + i + '" aria-label="Retirer">✕</button></div>').join('') +
       (needOil ? '<button class="chip mt" data-a="cart-oil">🫒 Huile de cuisson ? +1 c. à café (4 g · 36 kcal)</button>' : '') +
+      (c.some(cartBig) ? '<div class="t5-big mt" role="alert"><span class="small">⚠️ ' + c.filter(cartBig).map(x => '<b>' + esc(x.name) + '</b> : ' + (x.g ? fmtN(x.g, 0) + ' g · ' : '') + fmtInt(x.kcal) + ' kcal').join(' ; ') + '. C\'est beaucoup pour une seule ligne : vérifie, ou supprime-la avec ✕.</span>' + (state.ui._cartBigAsk ? '<button class="btn sm mt" data-a="cart-commit-force">Oui, c\'est juste : valider quand même</button>' : '') + '</div>' : '') +
       '<button class="btn orange block mt" data-a="cart-commit">Valider dans « ' + esc((SLOTS5.find(s => s[0] === P.slot) || [0, 'Hors repas'])[1]) + ' »</button></div>';
   }
   function addToCart(item) { cart().push(item); Haptic.tap(); }
@@ -4035,8 +4213,12 @@
     const mac = FOOD5.macrosFor(e, g);
     return { name: e.n, g, unit: unit || 'g', qty: qty || g, kcal: mac.kcal, p: mac.p, c: mac.c, f: mac.f, conf: e.conf, key: e.key, x: e.x ? e.x.map(v => v == null ? null : Math.round(v * g) / 100) : null, oilHint: (e.cat === 'viande' || e.cat === 'poisson') && e.state === 'cuit' };
   }
-  function commitCart() {
+  function cartBig(x) { return !x.okBig && ((x.kcal || 0) > FOOD5.BIG_KCAL || (x.g || 0) > FOOD5.BIG_G); }
+  function commitCart(force) {
     const P = plusCtx(); const r = dayRec(P.date); const c = cart(); if (!c.length) return;
+    // V5.2 (N1-01, N1-02) : une ligne au-delà de 2 000 kcal ou 1 kg demande une confirmation avant d'entrer dans le journal
+    if (!force && c.some(cartBig)) { state.ui._cartBigAsk = true; refreshNamedSheet(); toast('Vérifie la ligne signalée ⚠️ avant de valider.'); return; }
+    state.ui._cartBigAsk = false;
     const ids = [];
     c.forEach(x => { const id = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); ids.push(id); r.extras.push({ id, slot: x.copySlot || P.slot, x: x.x || null, name: x.name, g: x.g || null, unit: x.unit || null, kcal: x.kcal, p: x.p, c: x.c, f: x.f, conf: (x.conf || FOOD5.CONF.est).k, key: x.key || null, range: x.range || null, ts: Date.now() }); });
     if (P.skipSlot) { r.skip = r.skip || {}; r.skip[P.skipSlot] = true; r.eaten[P.skipSlot] = true; P.skipSlot = null; }
@@ -4059,14 +4241,27 @@
     const favs = state.favFoods || {};
     return Object.values(map).map(m => Object.assign(m, { fav: !!favs[(m.key || m.name).toLowerCase()] })).sort((a, b) => (b.fav - a.fav) || (b.slotN - a.slotN) || (b.n - a.n)).slice(0, 10);
   }
+  /* V5.2 (N3-08) : tes produits remontent en tête — plan de la semaine et liste de courses, favoris, derniers ajouts */
+  let _boost = null, _boostKey = '';
+  function foodBoost() {
+    const key = todayISO() + '|' + (state.savedAt || 0);
+    if (_boost && _boostKey === key) return _boost;
+    const plan_ = new Set(), recent = {}, favs = state.favFoods || {};
+    try { plan.days.forEach(d => d.meals.forEach(m => m.items.forEach(it => plan_.add(it.id)))); } catch (e) { }
+    Object.keys((state.week && state.week.shopExtra) || {}).forEach(id => plan_.add(id));
+    Object.keys(state.inventory || {}).forEach(id => { if ((state.inventory[id] || {}).g > 0) plan_.add(id); });
+    for (let i = 0; i < 30; i++) { const r = state.days[addDays(todayISO(), -i)]; if (r && r.extras) r.extras.forEach(x => { const k = (x.key || x.name || '').toLowerCase(); recent[k] = (recent[k] || 0) + 1; }); }
+    _boostKey = key;
+    return (_boost = e => { const k = e.key.toLowerCase(); return (favs[k] || favs[(e.n || '').toLowerCase()] ? 3 : 0) + (e.src === 'cat' && plan_.has(e.id) ? 2.5 : 0) + Math.min(2, (recent[k] || 0) * 0.5); });
+  }
   /* --- Recherche --- */
   function openSearch(q) {
     const S = state.ui._srch = state.ui._srch || { q: '', f: 'all' };
     if (q != null) S.q = q;
-    const res = FOOD5.search(foodIndex(), S.q, S.f, 30);
-    let h = '<button class="icon-btn sheet-close" data-a="plus-back">‹</button><h2>Recherche</h2><input type="search" id="s5-q" class="grow" value="' + esc(S.q) + '" placeholder="Poulet, skyr, cramique…" data-c="s5-q" autocomplete="off">' +
+    const res = FOOD5.search(foodIndex(), S.q, S.f, 30, foodBoost());
+    let h = '<button class="icon-btn sheet-close" data-a="plus-back" aria-label="Retour">‹</button><h2>Recherche</h2><input type="search" id="s5-q" class="grow" value="' + esc(S.q) + '" placeholder="Poulet, skyr, cramique…" data-c="s5-q" autocomplete="off">' +
       '<div class="chips mt">' + [['all', 'Tout'], ['label', 'Étiquette / vérifié'], ['delhaize', 'Delhaize'], ['mine', 'Mes aliments']].map(x => '<button class="chip ' + (S.f === x[0] ? 'on' : '') + '" data-a="s5-f" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
-      '<div class="group mt" id="s5-res">' + searchRows(res) + '</div><div class="xs muted mt">Recherche en français, tolère les fautes de frappe. Noms néerlandais : pas encore dans la base.</div>' + cartHTML();
+      '<div class="group mt" id="s5-res">' + searchRows(res) + '</div><div class="xs muted mt">Recherche sans accents, tolère les fautes de frappe. Tes produits (plan, favoris, derniers ajouts) passent en premier.</div>' + cartHTML();
     openSheet(h, 'search');
   }
   NAMED_SHEETS.search = () => openSearch();
@@ -4098,11 +4293,26 @@
   /* --- Texte libre / voix --- */
   function openText5() {
     const T = state.ui._t5 = state.ui._t5 || { text: '', res: [] };
-    let h = '<button class="icon-btn sheet-close" data-a="plus-back">‹</button><h2>🎙 Voix ou texte</h2><div class="small muted">Dicte avec le micro du clavier ou écris : « 200 g de poulet, 80 g de riz cru, une cuillère à soupe d\'huile ».</div>' +
+    let h = '<button class="icon-btn sheet-close" data-a="plus-back" aria-label="Retour">‹</button><h2>🎙 Voix ou texte</h2><div class="small muted">Dicte avec le micro du clavier ou écris : « 200 g de poulet cru, 80 g de riz cru, une cuillère à soupe d\'huile, 1/2 avocat ».</div>' +
       '<textarea id="t5-text" rows="3" class="mt" data-c="t5-text">' + esc(T.text) + '</textarea><div class="row"><button class="btn grow" data-a="t5-parse">Analyser</button>' + (window.webkitSpeechRecognition || window.SpeechRecognition ? '<button class="btn tint" data-a="t5-voice">🎙 Parler</button>' : '') + '</div>';
-    if (T.res.length) h += '<div class="group mt">' + T.res.map((x, i) => x.e ? '<div class="cell"><div class="grow"><div class="t small">' + esc(pn(x.e.n)) + ' · <b>' + fmtN(x.g, 0) + ' g</b></div><div class="s">« ' + esc(x.text) + ' » · ' + fmtInt(x.mac.kcal) + ' kcal · P ' + fmtN(x.mac.p, 0) + (x.alt && x.alt.length ? ' · autre : ' + x.alt.map((a, j) => '<a data-a="t5-alt" data-i="' + i + '" data-j="' + j + '">' + esc(a.n) + '</a>').join(', ') : '') + '</div></div>' + confBadge(x.e.conf) + '</div>' : '<div class="cell small">❔ « ' + esc(x.text) + ' » non reconnu</div>').join('') + '</div><button class="btn orange block mt" data-a="t5-add">＋ Tout ajouter au panier</button>';
+    if (T.res.length) {
+      const pending = T.res.filter(x => x.e && (x.ask || (x.big && !x.okBig))).length;
+      h += '<div class="group mt">' + T.res.map((x, i) => {
+        if (!x.e) return '<div class="cell small">❔ « ' + esc(x.text) + ' » non reconnu · <a data-a="t5-search" data-i="' + i + '">chercher</a></div>';
+        const alt = x.alt && x.alt.length ? ' · autre : ' + x.alt.map((a, j) => '<a data-a="t5-alt" data-i="' + i + '" data-j="' + j + '">' + esc(pn(a.n)) + '</a>').join(', ') : '';
+        // V5.2 (N2-12) : cru ou cuit, demandé avec 2 boutons quand la phrase ne le dit pas
+        const ask = x.ask ? '<div class="t5-ask"><span class="small"><b>Pesé cru ou cuit ?</b> (' + fmtN(x.g, 0) + ' g)</span><div class="row"><button class="btn sm" data-a="t5-st" data-i="' + i + '" data-v="cru">Cru</button><button class="btn sm" data-a="t5-st" data-i="' + i + '" data-v="cuit">Cuit</button></div></div>' : '';
+        // V5.2 (N1-01, N1-02) : au-delà de 2 000 kcal ou 1 kg sur une ligne, confirmation obligatoire
+        const big = x.big && !x.okBig ? '<div class="t5-big" role="alert"><span class="small">⚠️ <b>' + fmtN(x.g, 0) + ' g · ' + fmtInt(x.mac.kcal) + ' kcal</b> sur une seule ligne : c\'est bien ça ?</span><div class="row"><button class="btn sm" data-a="t5-okbig" data-i="' + i + '">Oui, c\'est juste</button><button class="btn sm tint" data-a="t5-edit" data-i="' + i + '">Corriger le poids</button></div></div>' : '';
+        const st = x.e.state && !x.ask ? ' <a class="xs" data-a="t5-st" data-i="' + i + '" data-v="' + (x.e.state === 'cru' ? 'cuit' : 'cru') + '">(' + x.e.state + ' · changer)</a>' : '';
+        const nm = x.ask ? x.e.n.replace(/\s+(crue?s?|cuite?s?)(?=\s|$)/i, '').trim() : x.e.n; // tant que tu n'as pas répondu, ni « cru » ni « cuit » dans le nom
+        return '<div class="cell t5-line"><div class="grow"><div class="t small">' + esc(pn(nm)) + st + ' · <b>' + fmtN(x.g, 0) + ' g</b> <a class="xs" data-a="t5-edit" data-i="' + i + '" aria-label="Modifier le poids">✎</a></div><div class="s">« ' + esc(x.text) + ' » · ' + (x.ask ? 'kcal selon ta réponse' : fmtInt(x.mac.kcal) + ' kcal · P ' + fmtN(x.mac.p, 0)) + alt + '</div>' + ask + big + '</div>' + confBadge(x.e.conf) + '</div>';
+      }).join('') + '</div>' +
+        (pending ? '<div class="xs muted mt">Réponds d\'abord ' + (pending > 1 ? 'aux ' + pending + ' questions' : 'à la question') + ' ci-dessus.</div><button class="btn block mt" disabled>＋ Tout ajouter au panier</button>' : '<button class="btn orange block mt" data-a="t5-add">＋ Tout ajouter au panier</button>');
+    }
     openSheet(h + cartHTML(), 'text5');
   }
+  function t5Parse(text) { return FOOD5.parseText(foodIndex(), text, state.rawCooked || {}); }
   NAMED_SHEETS.text5 = openText5;
   /* --- Ajout rapide (kcal, macros, fourchette resto) --- */
   function openQuick5() {
@@ -4174,7 +4384,9 @@
     const over = eaten.kcal > tg.kcal;
     h += '<div class="card"><div class="row"><div class="grow"><div class="kicker">' + (over ? 'Au-dessus de la cible' : 'Consommé') + '</div><div class="hero-k">' + fmtInt(eaten.kcal) + ' <small>/ ' + fmtInt(tg.kcal) + ' kcal</small></div></div></div><div class="small tab">Protéines <b>' + r0(eaten.p) + '</b> / ' + tg.p + ' g · Glucides <b>' + r0(eaten.c) + '</b> g · Lipides <b>' + r0(eaten.f) + '</b> g</div>' + (() => { const md = microDay(date); return md ? '<div class="xs muted tab mt">' + ['Sucres', 'Saturés', 'Fibres', 'Sel'].map((l, i) => md.known[i] ? l + ' ≈ ' + fmtN(md.t[i], i === 3 ? 1 : 0) + ' g' : '').filter(Boolean).join(' · ') + (md.missing ? ' (certains aliments non mesurés)' : '') + '</div>' : ''; })() +
       (over ? '<div class="xs muted mt">Journée au-dessus de la cible, la semaine reste dans le rythme. Rien à rattraper demain.</div>' : '') +
-      '<label class="row small mt"><span class="toggle"><input type="checkbox" data-c="j-incomplete" ' + (rec.incomplete ? 'checked' : '') + '><span></span></span><span class="grow">Je n\'ai pas tout noté ce jour-là <span class="xs muted">(exclu du calcul de dépense)</span></span></label></div>';
+      '<label class="row small mt"><span class="toggle"><input type="checkbox" data-c="j-incomplete" ' + (rec.incomplete ? 'checked' : '') + ' aria-label="Je n\'ai pas tout noté ce jour-là"><span></span></span><span class="grow">Je n\'ai pas tout noté ce jour-là <span class="xs muted">(exclu du calcul de dépense)</span></span></label>' +
+      ((!plannedSlots(date) || partialDay(date)) && !rec.incomplete ? '<label class="row small"><span class="toggle"><input type="checkbox" data-c="j-complete" ' + (rec.complete ? 'checked' : '') + ' aria-label="J\'ai tout noté ce jour-là"><span></span></span><span class="grow">J\'ai tout noté ce jour-là <span class="xs muted">(compte pour la dépense mesurée)</span></span></label>' : '') +
+      '<div class="xs mt ' + (dayComplete(date) ? 'ok-t' : 'muted') + '">' + (isPaused(date) ? 'Jour en pause : hors calcul.' : dayComplete(date) ? '✓ Journée complète : elle compte pour ta dépense mesurée.' : rec.incomplete ? 'Mise de côté : elle ne compte pas dans le calcul.' : unsettledOn(date).length ? 'Pas encore comptée : ' + unsettledOn(date).map(s => SLOT_NAMES[s].toLowerCase()).join(', ') + ' à régler (mangé, autre chose, reporté ou « pas mangé » — appui long sur le repas).' : 'Pas encore comptée : réponds « J\'ai tout noté » quand ta journée est saisie.') + '</div></div>';
     const slots = SLOTS5.filter(s => s[0] === 'extra' || (pd && pd.meals.some(m => m.slot === s[0])) || (rec.extras || []).some(x => x.slot === s[0]) || !pd);
     slots.forEach(([sl, nm]) => {
       const meal = pd && pd.meals.find(m => m.slot === sl);
@@ -4184,7 +4396,7 @@
       if (meal && rec.eaten[sl] && !(rec.skip && rec.skip[sl])) tot += lg && lg.kcal != null ? lg.kcal : meal.mac.kcal;
       h += '<div class="jslot"><div class="sec-title"><b>' + nm + '</b><span>' + fmtInt(tot) + ' kcal</span></div><div class="group">';
       if (meal) {
-        const st = rec.postponed && rec.postponed[sl] ? '⏭ reporté à demain' : rec.skip && rec.skip[sl] ? 'remplacé par du hors-plan' : rec.eaten[sl] ? (lg ? '✓ ' + (lg.pct !== 100 ? lg.pct + ' % · ' : '') + (lg.stars ? '★'.repeat(lg.stars) : 'loggé') : '✓ mangé') : 'prévu';
+        const st = rec.postponed && rec.postponed[sl] ? '⏭ reporté à demain' : rec.skip && rec.skip[sl] ? 'remplacé par du hors-plan' : rec.eaten[sl] ? (lg ? '✓ ' + (lg.pct !== 100 ? lg.pct + ' % · ' : '') + (lg.stars ? '★'.repeat(lg.stars) : 'noté') : '✓ mangé') : rec.missed && rec.missed[sl] ? '🚫 pas mangé · 0 kcal' : 'prévu · pas encore réglé';
         h += '<div class="cell jplan' + (rec.eaten[sl] && !(rec.skip && rec.skip[sl]) ? ' on' : '') + '" data-lp="meal" data-date="' + date + '" data-slot="' + sl + '"><div class="grow"><div class="t small">' + esc(mealTitle(meal)) + '</div><div class="s">' + esc(st) + ' · ' + fmtInt(lg && lg.kcal != null ? lg.kcal : meal.mac.kcal) + ' kcal</div></div>' + logBtn(date, sl, true) + '</div>';
       }
       lines.forEach(o => {
@@ -4496,7 +4708,7 @@
     if (decision === 'refuse' && !r.delta && ['calib', 'info', 'keep', 'wait', 'floor'].indexOf(r.status) >= 0) decision = 'info'; // simple information lue
     if (decision === 'accept' || decision === 'modify') {
       if (r.status === 'goal') { pf.mode = 'reverse'; pf.reverseStart = state.week.start; applied = 'sortie de sèche'; }
-      else { const d = decision === 'modify' ? delta : r.delta; if (d) { pf.kcalAdjust = (pf.kcalAdjust || 0) + d; applied = (d > 0 ? '+' : '−') + Math.abs(d) + ' kcal/jour'; } }
+      else { const d = decision === 'modify' ? delta : r.delta; if (d) { const got = applyAdjust(d, { silent: true }); applied = got ? (got > 0 ? '+' : '−') + Math.abs(got) + ' kcal/jour' + (got !== d ? ' (limité par ton plancher)' : '') : null; } }
     }
     co.history = (co.history || []).concat([Object.assign({}, r, { decision, applied, decidedAt: todayISO(), delta: decision === 'modify' ? delta : r.delta })]).slice(-60);
     co.pending = null; save(true); closeSheet(); render();
@@ -4597,12 +4809,12 @@
       '<div class="card"><table class="kv"><tr><td>' + (measured ? 'Ta dépense mesurée' : 'Dépense estimée (formule)') + '</td><td>' + fmtInt(prior) + (measured ? ' ± ' + ex.margin : '') + ' kcal</td></tr><tr><td>Calories moyennes par jour</td><td><b>' + fmtInt(avgK) + ' kcal</b></td></tr><tr><td>Date d\'arrivée estimée</td><td><b>' + (weeks ? esc(fmtDayDate(addDays(todayISO(), Math.round(weeks * 7)))) + '</b> (' + Math.round(weeks) + ' sem.)' : '—') + '</td></tr></table></div>' + (d.ratePct > 0.95 ? '<div class="small">Au-delà de 1 % par semaine, le risque de perdre du muscle augmente : un rythme plus doux garde mieux ta force.</div>' : '');
     else if (k === 'jours') body = '<h2>Types de journées</h2><div class="small muted">Chaque type a sa cible ; c\'est la moyenne de la semaine qui compte.</div><table class="kv mt"><tr><td>😴 Repos</td><td><b>' + fmtInt(avgK - 100) + ' kcal</b></td></tr><tr><td>🏋️ Muscu</td><td><b>' + fmtInt(avgK) + ' kcal</b></td></tr><tr><td>🚶 Grosse marche</td><td><b>' + fmtInt(avgK + 250) + ' kcal</b></td></tr></table><div class="xs muted mt">Protéines fixes : ' + state.profile.protG + ' g par jour, quel que soit le type.</div>';
     else if (k === 'regles') body = '<h2>Tes règles alimentaires</h2><div class="small">Je n\'en veux jamais :</div><div class="chips">' + ['thon', 'charcuterie industrielle', 'porc', 'saumon', 'crevettes', 'œufs', 'tofu'].map(x => '<button class="chip ' + (d.exclusions.indexOf(x) >= 0 ? 'on' : '') + '" data-a="ob-excl" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>' + f('Riz : maximum par semaine (0 = pas de limite)', inp('rizMax')) + '<label class="row small"><span class="toggle"><input type="checkbox" data-c="ob-chk" data-k="noPowder" ' + (d.noPowder ? 'checked' : '') + '><span></span></span><span class="grow">Pas de poudre protéinée</span></label>' + f('Allergies et intolérances', inp('allergies', 'text'), 'déjà appliquées : amande (stricte), champignons exclus, lactose modéré');
-    else if (k === 'cuisine') body = '<h2>Ta cuisine</h2><div class="grid2">' + ['taques', 'casseroles', 'poele'].map(x => f({ taques: 'Taques', casseroles: 'Casseroles', poele: 'Poêle / poêlon' }[x], '<input type="number" data-c="ob-kit" data-k="' + x + '" value="' + d.kitchen[x] + '">')).join('') + f('Type de taques', '<select data-c="ob-kit" data-k="taqueType">' + ['électriques', 'vitrocéramique', 'induction', 'gaz'].map(m => '<option ' + (d.kitchen.taqueType === m ? 'selected' : '') + '>' + m + '</option>').join('') + '</select>') + '</div>' +
+    else if (k === 'cuisine') body = '<h2>Ta cuisine</h2><div class="grid2">' + ['taques', 'casseroles', 'poele'].map(x => f({ taques: 'Taques', casseroles: 'Casseroles', poele: 'Poêle / poêlon' }[x], '<input type="number" inputmode="numeric" data-c="ob-kit" data-k="' + x + '" value="' + d.kitchen[x] + '">')).join('') + f('Type de taques', '<select data-c="ob-kit" data-k="taqueType">' + ['électriques', 'vitrocéramique', 'induction', 'gaz'].map(m => '<option ' + (d.kitchen.taqueType === m ? 'selected' : '') + '>' + m + '</option>').join('') + '</select>') + '</div>' +
       ['couvercle', 'bouilloire', 'microondes', 'four'].map(x => '<label class="row small"><span class="toggle"><input type="checkbox" data-c="ob-kitchk" data-k="' + x + '" ' + (d.kitchen[x] ? 'checked' : '') + '><span></span></span><span class="grow">' + { couvercle: 'Couvercles de casserole', bouilloire: 'Bouilloire électrique', microondes: 'Micro-ondes', four: 'Four' }[x] + '</span></label>').join('') +
       f('Niveau', '<select data-c="ob" data-k="level">' + ['grand débutant', 'débutant', 'intermédiaire', 'confirmé'].map(m => '<option ' + (d.level === m ? 'selected' : '') + '>' + m + '</option>').join('') + '</select>') + f('Temps max par repas (min)', inp('maxMin'));
     else if (k === 'budget') body = '<h2>Budget et magasin</h2>' + f('Enseigne habituelle', '<select data-c="ob" data-k="shop">' + ['Delhaize', 'Colruyt', 'Carrefour', 'Aldi', 'Lidl', 'Albert Heijn'].map(m => '<option ' + (d.shop === m ? 'selected' : '') + '>' + m + '</option>').join('') + '</select>', d.shop !== 'Delhaize' ? 'Prix et liens : seul Delhaize est dans le catalogue pour l\'instant' : '') + f('Budget par semaine (€)', inp('budgetWeek')) + '<div class="small">Jour des courses</div>' + seg('shopDay', [['lun', 'Lun'], ['mar', 'Mar'], ['mer', 'Mer'], ['jeu', 'Jeu'], ['sam', 'Sam']]) + '<div class="xs muted mt">Carte SuperPlus : réglée dans Moi.</div>';
     else if (k === 'horaires') body = '<h2>Tes horaires</h2><div class="grid2">' + f('Réveil', '<input type="time" data-c="ob" data-k="wake" value="' + esc(d.wake) + '">') + f('Heures de sommeil', inp('sleepH')) + '</div><div class="small">Noms des repas : déjeuner (matin), dîner (midi), collation, souper (soir).</div>';
-    else if (k === 'calibrage') body = measured ? '<h2>Calibrage déjà fait</h2><div class="small">Grâce à tes ' + ex.nDays + ' journées complètes et à tes pesées, ta dépense est mesurée : <b>' + fmtInt(ex.tdee) + ' ± ' + ex.margin + ' kcal</b> (la formule disait ' + fmtInt(formula) + '). Je continue de l\'affiner chaque semaine.</div>' : '<h2>2 à 3 semaines de calibrage</h2><div class="small">Je pars d\'une estimation par formule (' + fmtInt(prior) + ' kcal). Pendant 2 à 3 semaines, j\'apprends ta vraie dépense à partir de ce que tu enregistres et de ton poids tendance. Ensuite, chaque semaine, je te propose (et tu décides) d\'ajuster.</div><div class="tip small">Pour un calibrage rapide : pèse-toi le matin et logge tes repas au moins 6 jours sur 7.</div>';
+    else if (k === 'calibrage') body = measured ? '<h2>Calibrage déjà fait</h2><div class="small">Grâce à tes ' + ex.nDays + ' journées complètes et à tes pesées, ta dépense est mesurée : <b>' + fmtInt(ex.tdee) + ' ± ' + ex.margin + ' kcal</b> (la formule disait ' + fmtInt(formula) + '). Je continue de l\'affiner chaque semaine.</div>' : '<h2>2 à 3 semaines de calibrage</h2><div class="small">Je pars d\'une estimation par formule (' + fmtInt(prior) + ' kcal). Pendant 2 à 3 semaines, j\'apprends ta vraie dépense à partir de ce que tu enregistres et de ton poids tendance. Ensuite, chaque semaine, je te propose (et tu décides) d\'ajuster.</div><div class="tip small">Pour un calibrage rapide : pèse-toi le matin et note tes repas au moins 6 jours sur 7.</div>';
     else body = '<h2>Résumé</h2><div class="card"><table class="kv"><tr><td>Cible du jour (moyenne)</td><td><b>' + fmtInt(avgK) + ' kcal</b></td></tr><tr><td>Protéines</td><td><b>' + state.profile.protG + ' g</b></td></tr><tr><td>Arrivée estimée</td><td><b>' + (weeks ? esc(fmtDayDate(addDays(todayISO(), Math.round(weeks * 7)))) : '—') + '</b></td></tr></table></div>' +
       '<div class="small">Tes cibles actuelles : repos ' + dayTargets(state, 'repos').kcal + ' · muscu ' + dayTargets(state, 'muscu').kcal + ' · marche ' + dayTargets(state, 'marche').kcal + ' kcal.</div>' +
       (O.short ? '<button class="link-btn mt" data-a="ob-full">＋ Régler aussi ma cuisine, mon budget et mes horaires</button>' : '') +
@@ -4624,7 +4836,8 @@
       const shift = d.goalKind === 'prise' ? 250 : d.goalKind === 'recompo' ? -150 : d.goalKind === 'maintien' ? 0 : -(pf.ratePct || 0.6) / 100 * w * 7700 / 7;
       const avgK = Math.max(pf.kcalFloor || KCAL_FLOOR, Math.round((prior + shift) / 25) * 25);
       const fl = Math.max(KCAL_FLOOR, pf.kcalFloor || 0);
-      pf.customKcal = { repos: Math.max(fl, avgK - 100), muscu: Math.max(fl, avgK), marche: Math.max(fl, avgK + 250) }; pf.kcalAdjust = 0; pf.tdeePrior = formula;
+      const comp = pf.phase === 2 ? -PHASE2_DELTA : 0; // V5.2 : la Phase 2 s'applique par-dessus, on vise juste
+      pf.customKcal = { repos: Math.max(fl, avgK - 100) + comp, muscu: Math.max(fl, avgK) + comp, marche: Math.max(fl, avgK + 250) + comp }; pf.kcalAdjust = 0; pf.tdeePrior = formula;
     }
     applyUserExclusions(); state.flags.onboarded = todayISO(); delete state.flags.fresh; state.ui._ob = null;
     save(true); closeSheet(); state.ui.tab = isV5() ? 'plan' : 'repas'; state.ui.planView = 'repas'; render();
@@ -4704,7 +4917,7 @@
   }
   function pauseBanner() {
     const p = currentPause(); if (!p) return '';
-    return '<div class="banner info"><span style="font-size:22px">⏸</span><div class="grow small"><b>Mode pause depuis le ' + esc(fmtDayDate(p.from)) + '</b>' + (p.to ? 'jusqu\'au ' + esc(fmtDayDate(p.to)) + '. ' : '') + 'Ces jours ne comptent ni dans la constance ni dans le calcul de ta dépense.</div><button class="btn sm" data-a="pause-end">Reprendre</button></div>';
+    return '<div class="banner info"><span style="font-size:22px">⏸</span><div class="grow small"><b>Mode pause depuis le ' + esc(fmtDayDate(p.from)) + '</b>' + (p.to ? 'jusqu\'au ' + esc(dateEnd(p.to)) + ' ' : '') + 'Ces jours ne comptent ni dans la constance ni dans le calcul de ta dépense.</div><button class="btn sm" data-a="pause-end">Reprendre</button></div>';
   }
   function viewTodayV5() {
     const date = todayISO(); const rec = dayRec(date); const type = dayTypeFor(date); const pd = planDayFor(date); const tg = dayTargets(state, type);
@@ -4720,7 +4933,9 @@
       '<button class="icon-btn ' + (needBackup ? 'warn' : '') + '" data-a="export" aria-label="Sauvegarder">💾</button></div>';
     const left = r0(tg.kcal - eaten.kcal);
     h += '<div class="headline">' + (paused ? 'Mode <span class="or">pause</span><br>souffle un peu' : left > 0 ? 'Encore <span class="or">' + fmtInt(left) + ' kcal</span><br>pour ta journée' : left > -50 ? 'Cible du jour <span class="or">atteinte</span><br>bien joué ✓' : 'Cible du jour <span class="or">passée</span><br>la semaine compte, pas le jour') + '</div>';
-    if (!paused) h += '<div class="head-sub tab">' + (pd && pd.partial ? 'Cible du jour ' + fmtInt(tg.kcal) + ' kcal, dont ' + fmtInt(pd.mac.kcal) + ' planifiés · le reste est libre' : !pd ? 'Cible du jour ' + fmtInt(tg.kcal) + ' kcal · journée hors planning' : 'Cible du jour ' + fmtInt(tg.kcal) + ' kcal · P ' + tg.p + ' g') + '</div>';
+    // V5.2 (V51-03) : une seule ligne pour les kcal (le titre) ; la ligne du dessous ne répète jamais le même chiffre
+    const none = eaten.kcal < 1;
+    if (!paused) h += '<div class="head-sub tab">' + (pd && pd.partial ? fmtInt(pd.mac.kcal) + ' kcal planifiés · ' + fmtInt(Math.max(0, tg.kcal - pd.mac.kcal)) + ' libres pour la suite' + (none ? '' : ' · mangé ' + fmtInt(eaten.kcal)) : !pd ? 'Journée hors planning' + (none ? ' · protéines visées ' + tg.p + ' g' : ' · mangé ' + fmtInt(eaten.kcal) + ' kcal') : none ? 'Protéines visées ' + tg.p + ' g · rien noté pour l\'instant' : 'Mangé ' + fmtInt(eaten.kcal) + ' / ' + fmtInt(tg.kcal) + ' kcal · P ' + r0(eaten.p) + ' / ' + tg.p + ' g') + '</div>';
     h += '<main>';
     h += onboardCard();
     h += '<div class="searchrow"><button class="searchpill" data-a="plus-mode" data-v="search">🔍 <span class="grow">Ajouter un aliment…</span></button><button class="scanbtn" data-a="scan-open" data-for="food" aria-label="Scanner un article">▦</button><button class="filterbtn" data-a="day-open" aria-label="Réglages du jour">☀️</button></div>';
@@ -4729,7 +4944,7 @@
       const t = (i < DAY_KEYS.length ? state.week.dayTypes[DAY_KEYS[i]] : state.week.dayTypes[k]) || 'repos';
       return '<button class="daycard ' + (d === date ? 'today' : '') + '" data-a="goday" data-i="' + i + '"><b>' + (WD_NAMES[k] || '').slice(0, 3) + '</b><span class="n">' + parseDate(d).getDate() + '</span><span class="e">' + (TYPE_ICON[t] || '') + '</span></button>';
     }).join('') + '</div>';
-    h += versionBanner() + pauseBanner() + backupWeekBanner() + activeSessionBanner() + recBanner() + prepBanner() + expiryAdviceHTML();
+    h += versionBanner() + pauseBanner() + backupWeekBanner() + activeSessionBanner() + recBanner() + prepBanner() + expiryAdviceHTML() + settleCard();
     if (state.profile.mode === 'maintien') h += '<div class="banner info"><span style="font-size:22px">⚖️</span><div class="grow"><b>Pause maintien</b><span class="small">' + fmtInt(tg.kcal) + ' kcal aujourd\'hui</span></div><button class="btn sm" data-a="mode" data-m="seche">Reprendre</button></div>';
     if (state.profile.mode === 'reverse') h += '<div class="banner info"><span style="font-size:22px">📈</span><div class="grow"><b>Sortie de sèche</b><span class="small">Semaine ' + tg.revWeek + ' · ' + tg.kcal + ' kcal aujourd\'hui</span></div></div>';
     const souple = isWeekendSouple(date); const wm = state.profile.weekendMode || 'souple';
@@ -4752,14 +4967,14 @@
       const r = state.days[pd.date]; if (!r || !r.eaten) return;
       let m = { kcal: 0, p: 0, c: 0, f: 0 }; let done = 0;
       pd.meals.forEach(meal => {
-        if ((r.eaten && r.eaten[meal.slot]) || (r.postponed && r.postponed[meal.slot])) done++;
+        if ((r.eaten && r.eaten[meal.slot]) || (r.postponed && r.postponed[meal.slot]) || (r.missed && r.missed[meal.slot])) done++;
         if (!r.eaten[meal.slot] || (r.skip && r.skip[meal.slot])) return;
         const lg = r.log && r.log[meal.slot];
         if (lg && lg.c != null) { m.kcal += lg.kcal; m.p += lg.p; m.c += lg.c; m.f += lg.f; return; }
         const f = lg && lg.pct != null ? lg.pct / 100 : 1; m.kcal += meal.mac.kcal * f; m.p += meal.mac.p * f; m.c += meal.mac.c * f; m.f += meal.mac.f * f;
       });
       r.snapPlan = { kcal: Math.round(m.kcal), p: Math.round(m.p), c: Math.round(m.c), f: Math.round(m.f) };
-      r.snapCov = pd.meals.length ? Math.round(done / pd.meals.length * 100) / 100 : 0; r.snapPartial = !!pd.partial;
+      r.snapCov = pd.meals.length ? Math.round(done / pd.meals.length * 100) / 100 : 0; r.snapPartial = !!pd.partial; r.snapSlots = pd.meals.map(x => x.slot); // V5.2 : pour savoir plus tard quels repas étaient prévus
     });
   }
   /* Jours en pause (plusieurs périodes conservées) */
@@ -4787,7 +5002,7 @@
     let h = header('Recettes', DINNERS.length + ' soupers pensés pour le kot · 2 taques électriques, sans couvercle');
     h += '<main>';
     const chip = (k, v, lab) => '<button class="chip ' + (F[k] === v ? 'on' : '') + '" data-a="rc-filter" data-k="' + k + '" data-v="' + v + '">' + lab + '</button>';
-    h += '<div class="chips">' + chip('frigo', 1, '🧊 Avec ce que j\'ai') + chip('pot', 1, '🍲 1 casserole') + chip('t', 15, '⏱ ≤ 15 min') + chip('t', 30, '⏱ ≤ 30 min') + chip('p', 30, '💪 ≥ 30 g prot.') + chip('p', 40, '💪 ≥ 40 g') + chip('k', 500, '🔥 ≤ 500 kcal') + chip('k', 650, '🔥 ≤ 650 kcal') + chip('b', 2, '💶 ≤ 2 €') + chip('b', 3, '💶 ≤ 3 €') + chip('batch', 1, '🥡 Batch ×2') + '</div>' +
+    h += '<div class="chips">' + chip('frigo', 1, '🧊 Avec ce que j\'ai') + chip('pot', 1, '🍲 1 casserole') + chip('t', 15, '⏱ ≤ 15 min') + chip('t', 30, '⏱ ≤ 30 min') + chip('p', 30, '💪 ≥ 30 g prot.') + chip('p', 40, '💪 ≥ 40 g') + chip('k', 500, '🔥 ≤ 500 kcal') + chip('k', 650, '🔥 ≤ 650 kcal') + chip('sort', 1, '💶 Trier par prix') /* V5.2 (N3-06) */ + chip('b', 2, '💶 ≤ 2 €') + chip('b', 3, '💶 ≤ 3 €') + chip('batch', 1, '🥡 Batch ×2') + '</div>' +
       '<div class="xs muted">Toutes les recettes se font sans couvercle (assiette plate) sur 2 taques électriques.</div>';
     const inv = Object.keys(state.inventory).filter(id => state.inventory[id].g > 0 && CAT_INDEX[id] && !CAT_INDEX[id].stock);
     let list = DINNERS.filter(t => !userExcluded(t)).map(t => ({ t, m: recipeMetrics(t) }));
@@ -4799,9 +5014,10 @@
     if (F.pot) list = list.filter(x => toolIcons(x.m.tools).pots <= 1);
     let score = {};
     if (F.frigo) { rankDinnersForLeftovers(inv).forEach(r => { score[r.tpl.id] = r.score; }); list = list.filter(x => score[x.t.id] > 0).sort((a, b) => score[b.t.id] - score[a.t.id]); }
+    else if (F.sort) list.sort((a, b) => (a.m.cost || 99) - (b.m.cost || 99));
     else list.sort((a, b) => (a.m.costP30 || 99) - (b.m.costP30 || 99));
     const excl = DINNERS.filter(userExcluded).length;
-    h += '<div class="xs muted">' + list.length + ' recette' + (list.length > 1 ? 's' : '') + (F.frigo ? ' · triées par ce qu\'il te reste au frigo' : ' · triées par coût pour 30 g de protéines') + (excl ? ' · ' + excl + ' masquée' + (excl > 1 ? 's' : '') + ' (tes exclusions)' : '') + '</div>';
+    h += '<div class="xs muted">' + list.length + ' recette' + (list.length > 1 ? 's' : '') + (F.frigo ? ' · triées par ce qu\'il te reste au frigo' : F.sort ? ' · triées par prix de la portion' : ' · triées par coût pour 30 g de protéines') + (excl ? ' · ' + excl + ' masquée' + (excl > 1 ? 's' : '') + ' (tes exclusions)' : '') + '</div>';
     if (F.frigo && !inv.length) h += '<div class="card small muted">Ton stock est vide : ajoute ce qu\'il te reste dans Courses → Stock.</div>';
     list.forEach(({ t, m }) => {
       const di = state.week.dinners.indexOf(t.id);
@@ -4810,7 +5026,7 @@
         '<div class="rmeta">⏱ ' + m.time + ' min · ' + ti.html + ' · 👶 grand débutant' + (m.batch ? ' · 🥡 se double' : '') + '</div>' +
         '<div class="stat4 mt"><div><b>' + fmtInt(m.mac.kcal) + '</b><span>kcal</span></div><div><b>' + r0(m.mac.p) + ' g</b><span>protéines</span></div><div><b>' + (m.est ? '≈ ' : '') + euro(m.cost) + '</b><span>la portion</span></div><div><b>' + (m.costP30 != null ? euro(m.costP30) : '—') + '</b><span>/ 30 g prot.</span></div></div>' +
         '<div class="xs muted mt">Conservation : ' + (m.batch ? '1 jour au frigo en boîte fermée' : 'à manger tout de suite') + ' · macros ' + (m.items.every(it => it.role === 'S' || !it.pr || it.pr.ms === 'label') ? '<span class="cb label">Étiquette</span>' : '<span class="cb est">estimé</span>') + (F.frigo && score[t.id] ? ' · utilise ton stock' : '') + '</div>' +
-        '<div class="row mt"><button class="btn sm grow" data-a="rc-menu" data-id="' + t.id + '">📅 Mettre au menu</button><button class="btn sm tint grow" data-a="rc-view" data-id="' + t.id + '">📖 Ingrédients & étapes</button></div></div>';
+        '<div class="row mt"><button class="btn sm grow" data-a="rc-menu" data-id="' + t.id + '">🗓 Mettre au menu</button><button class="btn sm tint grow" data-a="rc-view" data-id="' + t.id + '">📖 Ingrédients & étapes</button></div></div>';
     });
     const R = state.myRecipes || [];
     h += '<div class="sec-title"><b>Mes recettes</b><span>pesées à la casserole</span></div>' + (R.length ? '<div class="group">' + R.map(r => '<div class="cell"><div class="grow"><div class="t small">' + esc(r.name) + '</div><div class="s">' + fmtInt(r.mac.kcal / r.cookedG * 100) + ' kcal · P ' + fmtN(r.mac.p / r.cookedG * 100, 1) + ' g /100 g cuits · portion ' + (r.portionG || '?') + ' g</div></div><button class="mini" data-a="myrec-del" data-id="' + r.id + '" aria-label="Supprimer">✕</button></div>').join('') + '</div>' : '<div class="card small muted">Aucune pour l\'instant.</div>') +
@@ -4835,7 +5051,7 @@
       '<div class="xs muted mt">Ustensiles : ' + esc((m.tools || []).join(', ')) + '</div>' +
       '<div class="sec-title"><b>Ingrédients</b></div><div class="group">' + m.items.map(it => '<div class="cell"><span class="grow small">' + esc(it.pr ? pn(it.pr.n) : it.id) + '</span><b class="small">' + esc(it.role === 'S' ? (it.txt || '') : fmtQty(it.pr, it.g, { noCooked: true })) + '</b></div>').join('') + '</div>' +
       '<div class="sec-title"><b>Étapes</b></div><div class="card">' + steps.map(st => st.indexOf('## ') === 0 ? '<div class="cook-h">' + esc(st.slice(3)) + '</div>' : '<div class="step-c"><span class="num">' + (++n) + '</span><div class="txt">' + esc(st) + '</div></div>').join('') + '</div>' +
-      '<button class="btn orange block" data-a="rc-menu" data-id="' + id + '">📅 Mettre au menu</button>');
+      '<button class="btn orange block" data-a="rc-menu" data-id="' + id + '">🗓 Mettre au menu</button>');
   }
   function openRecipeMenu(id) {
     const t = DINNERS.find(d => d.id === id); const ti = Math.max(0, daysBetween(state.week.start, todayISO()));
@@ -5220,7 +5436,8 @@
       else if (v === 'more') openMore5();
     },
     'cart-del': el => { cart().splice(+el.dataset.i, 1); refreshNamedSheet(); },
-    'cart-oil': () => { const e = foodIndex().find(x => x.key === 'gen:huile'); addToCart(e ? Object.assign(entryFromFood(e, 4, 'c. à café', 1), { name: 'Huile de cuisson (1 c. à café)' }) : { name: 'Huile de cuisson (1 c. à café)', g: 4, kcal: 36, p: 0, c: 0, f: 4, conf: FOOD5.CONF.est }); refreshNamedSheet(); },
+    'cart-commit-force': () => commitCart(true),
+    'cart-oil': () => { const e = foodIndex().find(x => x.key === 'gen:g-huile-olive'); addToCart(e ? Object.assign(entryFromFood(e, 4, 'c. à café', 1), { name: 'Huile de cuisson (1 c. à café)' }) : { name: 'Huile de cuisson (1 c. à café)', g: 4, kcal: 36, p: 0, c: 0, f: 4, conf: FOOD5.CONF.est }); refreshNamedSheet(); },
     'cart-commit': () => commitCart(),
     undo: () => { const u = state.ui._undo; state.ui._undo = null; $('#toast').classList.add('hidden'); if (u) { u(); toast('Annulé'); } },
     's5-f': el => { state.ui._srch.f = el.dataset.v; openSearch(); },
@@ -5229,21 +5446,26 @@
     'f5-unit': el => { const F = state.ui._f5d; const e = foodIndex().find(x => x.key === F.key); const g = FOOD5.toGrams(e, F.qty, F.unit); F.unit = el.dataset.v; F.qty = F.unit === 'g' ? Math.round(g) : Math.max(0.5, Math.round(g / (e.units[F.unit] || FOOD5.UNIT_G[F.unit] || 100) * 2) / 2); openFood5(F.key); },
     'f5-add': () => { const F = state.ui._f5d; const e = foodIndex().find(x => x.key === F.key); if (!e) return; const inp = $('#f5-qty'); if (inp) F.qty = parseFloat(String(inp.value).replace(',', '.')) || F.qty; const g = FOOD5.toGrams(e, F.qty, F.unit); addToCart(entryFromFood(e, g, F.unit, F.qty)); state.ui._f5d = null; if (state.ui._srch) openSearch(); else openPlus(); toast('Ajouté au panier · ' + fmtInt(FOOD5.macrosFor(e, g).kcal) + ' kcal'); },
     'f5-fav': () => { const F = state.ui._f5d; const k = F.key.toLowerCase(); state.favFoods = state.favFoods || {}; if (state.favFoods[k]) delete state.favFoods[k]; else state.favFoods[k] = true; save(); openFood5(F.key); },
-    't5-parse': () => { const T = state.ui._t5; T.text = ($('#t5-text') || {}).value || T.text; T.res = FOOD5.parseText(foodIndex(), T.text); openText5(); },
+    't5-parse': () => { const T = state.ui._t5; T.text = ($('#t5-text') || {}).value || T.text; T.res = t5Parse(T.text); openText5(); },
     't5-voice': () => {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
       const r = new SR(); r.lang = 'fr-FR'; r.interimResults = false; toast('🎙 Je t\'écoute…');
-      r.onresult = e => { const T = state.ui._t5; T.text = ((T.text || '') + ' ' + e.results[0][0].transcript).trim(); T.res = FOOD5.parseText(foodIndex(), T.text); openText5(); };
+      r.onresult = e => { const T = state.ui._t5; T.text = ((T.text || '') + ' ' + e.results[0][0].transcript).trim(); T.res = t5Parse(T.text); openText5(); };
       r.onerror = () => toast('Dictée indisponible : utilise le micro du clavier'); try { r.start(); } catch (e) { }
     },
-    't5-alt': el => { const T = state.ui._t5; const x = T.res[+el.dataset.i]; const a = x && x.alt[+el.dataset.j]; if (!a) return; x.alt = [x.e].concat(x.alt.filter(z => z !== a)); x.e = a; x.mac = FOOD5.macrosFor(a, x.g); openText5(); },
-    't5-add': () => { const T = state.ui._t5; T.res.filter(x => x.e).forEach(x => addToCart(entryFromFood(x.e, x.g, x.unit, x.qty))); state.ui._t5 = null; openPlus(); },
+    't5-alt': el => { const T = state.ui._t5; const x = T.res[+el.dataset.i]; const a = x && x.alt[+el.dataset.j]; if (!a) return; x.alt = [x.e].concat(x.alt.filter(z => z !== a)); x.e = a; x.mac = FOOD5.macrosFor(a, x.g); x.ask = false; x.big = x.mac.kcal > FOOD5.BIG_KCAL || x.g > FOOD5.BIG_G; openText5(); },
+    // V5.2 (N2-12) : cru / cuit choisi pour la ligne, et retenu pour les prochaines fois
+    't5-st': el => { const T = state.ui._t5; const i = +el.dataset.i; const x = T.res[i]; if (!x || !x.e) return; const nx = FOOD5.setState(foodIndex(), x, el.dataset.v); nx.okBig = x.okBig; T.res[i] = nx; if (nx.pairKey) { state.rawCooked = state.rawCooked || {}; state.rawCooked[nx.pairKey] = el.dataset.v; save(); } openText5(); },
+    't5-okbig': el => { const x = state.ui._t5.res[+el.dataset.i]; if (x) x.okBig = true; openText5(); },
+    't5-edit': el => { const T = state.ui._t5; const x = T.res[+el.dataset.i]; if (!x || !x.e) return; const v = prompt('Poids en grammes pour « ' + x.text + ' »', String(Math.round(x.g))); const g = parseFloat(String(v || '').replace(',', '.')); if (!(g > 0)) return; x.g = Math.round(g); x.unit = 'g'; x.qty = x.g; x.mac = FOOD5.macrosFor(x.e, x.g); x.big = x.mac.kcal > FOOD5.BIG_KCAL || x.g > FOOD5.BIG_G; x.okBig = false; openText5(); },
+    't5-search': el => { const x = state.ui._t5.res[+el.dataset.i]; openSearch(x ? x.text.replace(/[\d.,]+\s*(g|kg|ml|cl|l)?\b/gi, ' ').trim() : ''); },
+    't5-add': () => { const T = state.ui._t5; if (T.res.some(x => x.e && (x.ask || (x.big && !x.okBig)))) { toast('Réponds d\'abord aux questions de la liste.'); return; } T.res.filter(x => x.e).forEach(x => addToCart(Object.assign(entryFromFood(x.e, x.g, x.unit, x.qty), { okBig: !!x.okBig }))); state.ui._t5 = null; openPlus(); },
     'q5-mode': el => { state.ui._q5m = el.dataset.v; openQuick5(); },
     'q5-add': () => {
       const v = id => { const e = $('#' + id); return e ? parseFloat(String(e.value).replace(',', '.')) : NaN; };
       const n = (($('#q5-n') || {}).value || '').trim() || 'Ajout rapide';
       if ((state.ui._q5m || 'exact') === 'range') { const a = v('q5-min'), b = v('q5-max'); if (!(a > 0) || !(b >= a)) { toast('Indique une fourchette, ex. 650 à 850'); return; } const p = v('q5-p') || 0; const mid = (a + b) / 2; addToCart({ name: n, kcal: Math.round(mid), p, c: Math.max(0, Math.round((mid - p * 4) * 0.55 / 4)), f: Math.max(0, Math.round((mid - p * 4) * 0.45 / 9)), range: [a, b], conf: FOOD5.CONF.est }); }
-      else { const k = v('q5-k'); if (!(k >= 0)) { toast('Indique au moins les calories'); return; } addToCart({ name: n, kcal: Math.round(k), p: v('q5-p') || 0, c: v('q5-c') || 0, f: v('q5-f') || 0, conf: FOOD5.CONF.perso }); }
+      else { const k = v('q5-k'); if (!(k >= 0)) { toast('Indique au moins les calories'); return; } const p = v('q5-p') || 0, c = v('q5-c') || 0, fi = v('q5-f'); addToCart({ name: n, kcal: Math.round(k), p, c, f: fi >= 0 ? fi : Math.max(0, Math.round((k - 4 * p - 4 * c) / 9 * 10) / 10), conf: FOOD5.CONF.perso }); } // V5.2 (N2-10) : lipides vides → déduits
       openPlus();
     },
     'l5-add': () => {
@@ -5266,6 +5488,7 @@
       const r = dayRec(date); r.skip = r.skip || {}; r.skip[slot] = true; r.eaten[slot] = true; save(true); render();
       state.ui._plus = { slot, date }; openPlus(); toast('Repas du plan mis de côté · ajoute ce que tu as mangé');
     },
+    'journal-open-d': el => { state.ui.tab = isV5() ? 'journal' : 'today'; state.ui.jDate = el.dataset.date; save(); render(); window.scrollTo(0, 0); },
     'journal-tab': () => { state.ui.tab = isV5() ? 'journal' : 'today'; state.ui.jDate = todayISO(); save(); render(); window.scrollTo(0, 0); },
     'remain-mode': el => { state.ui.remainMode = el.dataset.v; save(); render(); refreshNamedSheet(); },
     'wdg-edit': () => openWidgetEdit(),
@@ -5340,7 +5563,7 @@
     'rb-open': () => { openRecipeBuilder(); },
     'rb-del': el => { rbState().lines.splice(+el.dataset.i, 1); openRecipeBuilder(); },
     'rb-addf': el => { const e = foodIndex().find(x => x.key === el.dataset.k); if (!e) return; rbState().lines.push(rbLine(e, 100)); openRecipeBuilder(); toast('Ajouté : règle le poids (g)'); },
-    'rb-parse': () => { const R = rbState(); R.text = ($('#rb-text') || {}).value || ''; const res = FOOD5.parseText(foodIndex(), R.text); let n = 0; res.forEach(x => { if (x.e) { R.lines.push(rbLine(x.e, x.g)); n++; } }); R.text = ''; openRecipeBuilder(); toast(n + ' ingrédient' + (n > 1 ? 's' : '') + ' reconnu' + (n > 1 ? 's' : '') + (res.length > n ? ' · ' + (res.length - n) + ' à ajouter à la main' : '')); },
+    'rb-parse': () => { const R = rbState(); R.text = ($('#rb-text') || {}).value || ''; const res = t5Parse(R.text); let n = 0; res.forEach(x => { if (x.e) { R.lines.push(rbLine(x.e, x.g)); n++; } }); R.text = ''; openRecipeBuilder(); toast(n + ' ingrédient' + (n > 1 ? 's' : '') + ' reconnu' + (n > 1 ? 's' : '') + (res.length > n ? ' · ' + (res.length - n) + ' à ajouter à la main' : '')); },
     'rb-save': () => {
       const R = rbState(); const ck = +R.cookedG; if (!R.lines.length || !(ck > 0)) return;
       const T = rbTotals(R); const pz = Math.max(1, +R.portions || 1);
@@ -5426,8 +5649,8 @@
   let _qsLast = null;
   document.addEventListener('input', e => {
     const el = e.target; const c = el.dataset && el.dataset.c; if (!c) return;
-    if (c === 's5-q') { const S = state.ui._srch; S.q = el.value; const box = $('#s5-res'); if (box) box.innerHTML = searchRows(FOOD5.search(foodIndex(), S.q, S.f, 30)); }
-    else if (c === 'rb-q') { const box = $('#rb-res'); if (box) { const res = el.value.trim().length > 1 ? FOOD5.search(foodIndex(), el.value, 'all', 8) : []; box.innerHTML = res.map(x => '<button class="cell tap" data-a="rb-addf" data-k="' + esc(x.key) + '"><span class="grow small">' + esc(x.n) + '</span><span class="xs muted">' + fmtInt(x.m[0]) + ' kcal/100 g</span></button>').join(''); } }
+    if (c === 's5-q') { const S = state.ui._srch; S.q = el.value; const box = $('#s5-res'); if (box) box.innerHTML = searchRows(FOOD5.search(foodIndex(), S.q, S.f, 30, foodBoost())); }
+    else if (c === 'rb-q') { const box = $('#rb-res'); if (box) { const res = el.value.trim().length > 1 ? FOOD5.search(foodIndex(), el.value, 'all', 8, foodBoost()) : []; box.innerHTML = res.map(x => '<button class="cell tap" data-a="rb-addf" data-k="' + esc(x.key) + '"><span class="grow small">' + esc(x.n) + '</span><span class="xs muted">' + fmtInt(x.m[0]) + ' kcal/100 g</span></button>').join(''); } }
     else if (c === 'qs-range') {
       const Q = state.ui._qs; if (!Q) return; const g = +el.value;
       if (g !== _qsLast) { _qsLast = g; Haptic.tap(); }

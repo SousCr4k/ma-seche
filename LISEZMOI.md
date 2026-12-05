@@ -1,4 +1,127 @@
-# Ma sèche — V5.1
+# Ma sèche — V5.2
+
+**V5.2** (corrections du contre-audit de la V5.1, dans l'ordre demandé) :
+
+### Tests lancés avant livraison
+- `node tests/parse.test.js` : **133 vérifications réussies**. Il rejoue les **17 phrases de l'annexe C**, plus les unités collées, les litres, les garde-fous, les fractions et le cru / cuit.
+- `node tests/coach.test.js` : **198 vérifications réussies** (193 de la V5.1 + 5 nouvelles pour V51-01). La marge de la dépense est aussi vérifiée plus strictement (10 % des estimations hors marge au plus, au lieu de 15 %).
+- En plus : les tests navigateur des V5.0, V5.1 et V5.2, le premier lancement, et la comparaison avec la V4.5 en disposition classique. Seules les différences voulues apparaissent : bannière, mots « Noter », zoom autorisé, rotation des déjeuners et collations.
+
+Résultats de l'annexe C :
+
+| Phrase | Résultat V5.2 |
+|---|---|
+| 200 g de poulet | Poulet · 200 g · **demande cru ou cuit** (220 kcal cru, ≈ 330 kcal cuit) |
+| 80 g de riz | Riz · 80 g · **demande cru ou cuit** (282 kcal cru, ≈ 105 kcal cuit) |
+| 1 c. à soupe d'huile d'olive | Huile d'olive · 10 g · 90 kcal |
+| une cuillère à soupe de l'huile | Huile d'olive · 10 g · 90 kcal (avant : 9 000 kcal) |
+| 2 oeufs | Œuf entier · 100 g · 143 kcal |
+| 1/2 avocat | Avocat · 70 g · 112 kcal (avant : maki avocat) |
+| un demi avocat | Avocat · 70 g · 112 kcal |
+| 2 bières | Bière pils · 500 ml · 210 kcal |
+| une pinte de jupiler | Bière pils · 250 ml · 105 kcal (avant : rien trouvé) |
+| 3 tranches de pain | Pain gris / complet · 90 g · 221 kcal |
+| un kebab | Kebab / durum · 400 g · 750 kcal |
+| 1 pomme | **Pomme** · 150 g · 80 kcal (avant : pommes de terre) |
+| 250 ml de lait | Lait demi-écrémé · 250 ml · 115 kcal |
+| une boîte de thon | Thon égoutté · 112 g · 129 kcal (avant : 52 g ; « petite boîte » = 52 g) |
+| 1,5 kg de pommes de terre | 1 500 g · **demande cru ou cuit**, puis **confirmation** (> 1 kg) |
+| 100g skyr | Skyr · 100 g · 63 kcal (avant : 9 450 kcal) |
+| un café au lait | Café au lait · 250 ml · 60 kcal |
+
+### Points corrigés, par identifiant
+**Niveau 1**
+- **N1-05** : le journal n'est **plus jamais effacé**. La purge des jours de plus de 90 jours est supprimée de la migration. Si la mémoire de l'iPhone est pleine, l'app te le dit sans rien effacer.
+- **N1-01, N1-02** (saisie en texte libre) :
+  - le nombre est séparé de l'unité avant l'analyse (« 100g », « 1,5kg », « 25cl ») ;
+  - les cuillères sont testées **avant** le litre, et « l » n'est un litre que juste après un nombre (« de l'huile » ≠ 1 L) ;
+  - une ligne au-delà de **2 000 kcal ou 1 kg** est marquée ⚠️ et doit être confirmée (« Oui, c'est juste » ou « Corriger le poids »). La même vérification existe au moment de valider le panier, pour toutes les façons d'ajouter (recherche, scan, texte, ajout rapide).
+
+**Niveau 2**
+- **N2-11** : fractions (« 1/2 », « ½ », « 3/4 ») et « demi » (« un demi avocat » = 0,5 ; « deux et demi » = 2,5). Le nom ou l'alias exact passe devant : « pomme » = le fruit, « pommes de terre » = les pommes de terre.
+- **N2-12** : quand la phrase ne dit pas cru ou cuit, la ligne **demande** « Pesé cru ou cuit ? » (2 boutons), et le bouton « Tout ajouter » reste grisé tant que tu n'as pas répondu. **Ta réponse est retenue par aliment** pour les fois suivantes, et on peut toujours la changer sur la ligne.
+- **N2-01** : les anciennes règles V3 sur le poids et le rythme sont retirées de `progress.js` (« Passe en Phase 2 », « stagnation », « perte trop rapide », « objectif atteint » sur la moyenne 7 jours, pause des semaines 7–8). Un seul conseiller : le bilan du coach. Restent seulement l'énergie basse et la baisse de force, qui passent par les mêmes réglages et limites que le coach.
+- **N2-08** : un seul poids partout, le **poids tendance** (Progrès, ancienne vue, graphique, rythme / semaine). Le rythme est comparé à **ton** rythme visé (0,6 % du poids par semaine), plus à 0,35–0,55 kg.
+- **N2-02** : changer de phase **ne remet plus à 0** l'ajustement du coach et **n'efface plus** tes cibles personnalisées. La Phase 2 retire 100 kcal par-dessus tes cibles. Pour ne rien changer à tes cibles du jour, la migration compense une fois si tu étais en Phase 2 avec des cibles personnalisées.
+- **N2-09** : pause maintien et sortie de sèche visent **ta dépense mesurée** par le coach (dès 50 % de calibrage), plus l'écart du type de journée, au lieu des 2 050 kcal fixes. Sans mesure, elles visent ta maintenance du profil.
+- **N2-03** : une journée ne compte pour la dépense mesurée que si **chaque repas est réglé** : mangé (comme prévu ou autre chose), reporté, ou le nouveau **« Je n'ai pas mangé »** (appui long sur le repas, 0 kcal, annulable). Les jours avec une partie hors plan (vendredi, dimanche, samedi) demandent en plus ta réponse « J'ai tout noté ». Le Journal dit, jour par jour, si la journée compte et ce qui manque. Les journées d'avant la mise à jour gardent l'ancienne règle, pour que tu ne perdes pas ton calibrage.
+- **N2-10** : champ **Lipides** dans l'Extra classique. S'il reste vide, les lipides sont déduits des calories (kcal − 4P − 4G) ÷ 9, au lieu de 0 g. Même calcul dans l'ajout rapide.
+- **N2-14** : « Reporter à demain » montre d'abord les repas concernés et demande **confirmation**, puis propose **Annuler** pendant quelques secondes (la semaine, les achats et le journal reviennent exactement comme avant). Le bouton n'apparaît toujours que 45 min après l'heure d'un repas manqué.
+
+**Niveau 3**
+- **N3-14** : la **question du soir** sur Aujourd'hui, après 20 h (et le lendemain matin jusqu'à 14 h si tu l'as ratée) : « Ton souper (…), tu l'as mangé ? » (Oui, comme prévu / Autre chose / Je n'ai pas mangé), puis « Tu as tout noté aujourd'hui ? » les jours en partie hors plan.
+- **N3-13** : Moi → Mon profil et mes objectifs : **« Recalculer depuis ma dépense mesurée »** (dès 50 % de calibrage). Calcul : dépense − déficit visé = cible des jours de muscu ; −100 kcal les jours de repos, +250 kcal les jours de grosse marche (même écart que l'assistant de démarrage). Un tableau « avant → après » s'affiche, et rien n'est appliqué sans ton accord. Ton ajustement en cours est intégré dans les nouvelles cibles et repart de 0. Les valeurs fixes du code ne servent plus que de départ.
+- **N3-06** : **3 soupers express de 15 min** :
+  - riz sauté dinde, petits pois et œuf ;
+  - spaghetti poulet–tomate au paprika et courgette ;
+  - crevettes à l'ail, épinards et couscous perlé.
+
+  Ils tiennent grâce à la bouilloire et à des cuissons courtes, et chacun fait 2 portions avec un réchauffage sans couvercle. Deux entrent dans le cycle des **semaines à venir**, en respectant toutes les règles (frais lundi-mardi, pas deux fois le même féculent d'affilée) : la semaine 2 et la semaine 4 du cycle. La semaine en cours ne change pas, et les plats remplacés restent dans Recettes. Nouveau tri « 💶 Trier par prix » (prix de la portion). « Sans couvercle » : déjà vrai pour toutes les recettes (assiette plate).
+- **N3-08** : dans la recherche, **tes produits passent en premier** : plan de la semaine, liste de courses, stock, favoris, derniers ajouts.
+- **N3-09** : **80 aliments courants de plus hors connexion** (149 au lieu de 69), par exemple :
+  - fruits : avocat, kiwi, poire, fraises, mangue, clémentine… ;
+  - déjeuner : muesli, granola, corn flakes, croissant, couque au chocolat, pistolet, confiture, sirop de Liège, pâte à tartiner choco-noisette, margarine… ;
+  - plats belges : fricadelle, américain préparé, carbonnades, vol-au-vent, croquette aux crevettes… ;
+  - boissons et snacks : bière pils (Jupiler, pinte), bière spéciale, cidre, vin, café, café au lait, barre protéinée, chips… ;
+  - sauces : andalouse, samouraï…
+
+  La recherche ignore les accents. La boîte de thon standard fait 112 g égouttés (« petite boîte » = 52 g).
+- **N3-12** : une promo n'est plus affichée que **7 jours** après le relevé du catalogue (ou jusqu'à sa date de fin), puis elle disparaît partout.
+- **N3-04** : Courses en **liste simple par défaut** (case, nom court, quantité, prix). Badges et actions passent dans l'appui long : j'en ai déjà, **corriger le prix** (nouveau), rupture, déplacer, fiche, lien Delhaize. « Détaillée » remet l'ancienne vue.
+- **N3-15** : **2 exercices de jambes** avec tes haltères de 12 kg : fentes bulgares et soulevé de terre jambes tendues, 2 séries chacun, avec dessin, muscles et consignes. Ils sont ajoutés à ton programme mais **désactivés au départ** : avec eux, la séance passe de 18,5 à 22,5 séries (≈ +9 min), au-delà de ta règle de 16 à 20. Une carte dans Sport les active en 1 toucher.
+- **N3-16** : les tests de la saisie texte existent (`tests/parse.test.js`), en plus de ceux du coach.
+
+**Niveau 4**
+- **N4-01** : en thème clair, le gris et l'orange des **textes** sont plus foncés : gris #67625b (5,4:1) et orange #b8440a (4,9:1). Les grands chiffres gardent un orange vif (≥ 3:1), et les badges et boutons orange ont un texte foncé. La carte « prochain repas » est sur un orange plus profond (texte blanc à 4,7:1). Les textes de la carte d'exercice sont maintenant lisibles en thème sombre.
+- **N4-02** : boutons, puces, onglets de segment, « ? », prix, « + Noter », « Bu », mise en place, menus : **au moins 44 px** de haut. Sur Courses, 0 élément sous 44 px dans le test.
+- **N4-05** : le poids du profil **suit ton poids tendance** dès la première pesée. Il sert pour les kcal des pas et des trajets, les g de protéines par kg et la dépense de départ. Dans Objectifs, le champ devient « Poids actuel : suit ton poids tendance ».
+- **N4-06** : **une seule fonction** modifie l'ajustement : boutons ±50, conseils et bilan du coach. Les limites sont les mêmes partout : ±800 kcal, et jamais un jour sous ton plancher. Plus de saut de −600 à −500 en un toucher.
+- **N4-07** : l'**âge n'est plus effacé** à la migration. Un champ Âge est dans Objectifs, avec un avertissement s'il manque.
+- **N4-08** : « Tout réinitialiser » propose **« Exporter une sauvegarde, puis tout effacer »**. L'effacement vide aussi les **trajets GPS** et la clé IA (qui n'est jamais dans les sauvegardes).
+- **N4-10** : 3 prix estimés remplacés par les prix vus sur delhaize.be le 5 déc. :
+  - pangasius surgelé : 675 g à 4,15 € (au lieu de « 1 kg, 7,49 € ») ;
+  - crevettes décortiquées 21/25 : 450 g à 14,59 € (au lieu de « 400 g, 7,99 € ») ;
+  - thon au naturel : 3 × 200 g à 4,59 € (au lieu de « 3 × 52 g, 3,99 € »).
+
+  Le maquereau au naturel garde une estimation, avec la raison affichée dans sa fiche.
+- **N4-11** : le service worker charge le **JS et le CSS par le réseau d'abord** (le cache ne sert qu'hors connexion, ou si le réseau met plus de 3 s). Plus de mélange d'anciens et de nouveaux fichiers, même si le numéro de version n'a pas changé. Le cache des photos Open Food Facts est **limité à 300 images**.
+
+**Niveau 5**
+- **N5-01** : plus aucun libellé sous 11 px (barre d'onglets, axes des graphiques).
+- **N5-04** : plus de double point après une date abrégée (« le 28 nov. Macros… »).
+- **N5-05** : 🗓 au lieu de 📅 (iOS affichait « July 17 »).
+- **N5-06** : `id` dans le manifeste, et une vraie icône « maskable » avec marge de sécurité (`icons/icon-maskable-512.png`).
+- **N5-07** : `inputmode` sur **tous** les champs numériques (sport compris) : clavier chiffres direct.
+- **N5-08** : « Logger » remplacé par **« Noter »** partout dans l'interface.
+- **N5-09** : kcal d'une séance de muscu **selon sa durée** (≈ 3,5 kcal par kg et par heure, 45 min si la durée manque). Avec le coach calibré, seul l'écart par rapport à ta moyenne de séances est ajouté.
+
+**Nouveaux défauts de la V5.1**
+- **V51-01** : « Tu perds moins que prévu » n'apparaît que si c'est vrai. Si tu perds déjà au rythme visé, le bilan dit « C'est dans le rythme : cibles inchangées », même quand la dépense mesurée suggérerait de baisser.
+- **V51-02** : marge de la dépense élargie (340/√semaines au lieu de 300, plus un terme pour les journées non notées). En simulation, 3 % des estimations sortent de leur marge, au lieu de 10 %. Les ajustements restent possibles après 3 semaines complètes.
+- **V51-03** : une seule ligne pour les kcal du jour, avec **espace des milliers garanti** (« 1 650 »). La ligne du dessous ne répète plus le même chiffre : protéines visées, ou mangé / cible, ou planifiés / libres le vendredi.
+- **V51-04** : clé `cat` en double supprimée dans `foods5.js`.
+
+### Corrigés en partie
+- **N3-11** : **10 liens directs** ajoutés (yaourt grec, spaghetti, lentilles corail, balsamique, graines de tournesol, cabillaud 675 g, pangasius, crevettes, thon, noix). Restent en lien de recherche :
+  - l'huile de tournesol et le maquereau au naturel : pas de page produit trouvée sur delhaize.be ;
+  - 4 produits exclus que l'app ne propose jamais (champignons, couscous classique, quinoa, amandes).
+- **N4-10** : le prix du **maquereau au naturel** reste estimé (pas de version Delhaize « au naturel » en ligne). Relève-le en magasin : appui long sur l'article → Corriger le prix.
+- **N3-05** : 3 recettes de plus (14 soupers, 23 recettes au total), mais pas les 60 avec photos. Les photos du résultat doivent être **les tiennes** (bouton « ma photo » déjà présent sur chaque recette), et 60 recettes testées pour le kot demandent plusieurs versions.
+- **N5-02** : aucun nouveau `!important` dans le CSS de la V5.2, mais le CSS n'est pas encore dédoublonné (raison : voir N3-17).
+
+### Pas faits, avec la raison
+- **N2-13 et N3-10** (produits vérifiés sur étiquette) : il faut **tes** scans en magasin ou tes photos d'étiquettes, je ne peux pas les faire d'ici. L'outil est prêt : Moi → Ma cuisine et mes courses → 🏷 « Vérifier mes produits » (0/115 vérifiés pour l'instant).
+- **N3-17** (découper `app.js`, 640 Ko, en modules) : gros risque de régression sans étape de construction, sur une version qui corrige déjà beaucoup de comportements. Je le propose dans une version dédiée **sans aucun changement de fonction**, testée écran par écran, avec le dédoublonnage du CSS (N5-02).
+
+### À savoir
+- **Changements visibles** :
+  - Courses s'ouvre en **liste simple** (« Détaillée » pour l'ancienne vue) ;
+  - la carte « prochain repas » est d'un orange plus profond ;
+  - la pause maintien vise 2 100 / 2 200 / 2 400 kcal selon le jour tant que le coach n'est pas calibré, puis ta dépense mesurée ;
+  - le produit « Noix de Grenoble 1 kg » est remplacé par les **cerneaux 125 g** (le 1 kg n'existe plus en ligne).
+- **Données** : tout est repris automatiquement depuis la V5.1, rien n'est effacé. La nouvelle règle « journée complète » s'applique à partir du jour de la mise à jour.
+- Le script Scriptable n'a pas changé depuis la V4.2. **Aucune fonction retirée.**
+
 
 **V5.1** (corrections de l'audit de la V5.0) :
 - **Coach fiable** : poids tendance à lissage double (il suit la pente d'une sèche sans prendre de retard) ; une pesée n'est « aberrante » que si elle s'écarte de plus de 2,5 % de la médiane de tes 5 dernières pesées, et 2 écarts de suite dans le même sens sont pris comme un vrai changement (fini la tendance bloquée 1,5 kg trop haut après la perte d'eau du début). Dépense mesurée sur toutes les pesées de la période (méthode robuste aux repas salés). Aucun ajustement tant que la marge dépasse ± 200 kcal (au moins 14 journées complètes), et le texte le dit. Quand c'est ton plancher qui bloque, le bilan le dit au lieu d'afficher « dans le rythme », avec 3 leviers en 1 toucher (+2 000 pas, rythme plus lent, pause maintien).

@@ -42,8 +42,23 @@ const SPORT_DEFAULT = [
       { key: 'side', name: 'Planche latérale (par côté)', min: 30, max: 45, variants: ['Planche latérale sur les genoux', 'Planche latérale', 'Planche latérale, jambe du dessus levée'], variant: 1 }
     ],
     cue: 'Bas du dos plaqué, côtes rentrées vers le bassin. Expire à fond avant de tenir, puis respire en continu sans te crisper.'
+  },
+  /* V5.2 (contre-audit N3-15) : 2 exercices de jambes avec tes haltères de 12 kg. Les jambes sont les plus gros muscles :
+   * les garder actives aide à conserver du muscle pendant la sèche. Désactivés au départ, parce qu'ils font passer la séance
+   * de 18,5 à 22,5 séries (≈ +9 min), au-delà de ta règle de 16 à 20 : un toucher dans Sport les active. */
+  {
+    id: 'bulgarian', name: 'Fentes bulgares', kind: 'reps', sets: 2, min: 8, max: 12, rest: 90, perSide: true, legs: true, enabled: false,
+    variants: ['Fentes bulgares au poids du corps', 'Fentes bulgares, 1 haltère 12 kg', 'Fentes bulgares, 2 haltères 12 kg', 'Fentes bulgares 2 × 12 kg, tempo 3 s'], variant: 1,
+    kgVariants: [1, 2, 3], kg: 12,
+    cue: 'Pied arrière posé sur une chaise calée contre un mur, buste droit, genou avant dans l\'axe du pied. Descends jusqu\'à ce que le genou arrière frôle le sol. Reps comptées par jambe.'
+  },
+  {
+    id: 'rdl', name: 'Soulevé de terre jambes tendues', kind: 'kg', sets: 2, min: 10, max: 15, rest: 90, kg: 12, legs: true, enabled: false,
+    variants: ['Soulevé de terre jambes tendues, 2 haltères 12 kg', 'Sur une jambe, 1 haltère 12 kg', 'Sur une jambe, 2 haltères 12 kg', 'Jambes tendues 2 × 12 kg, tempo 3 s'], variant: 0,
+    cue: 'Genoux légèrement fléchis et fixes, dos plat du début à la fin. Pousse les fesses en arrière, haltères le long des cuisses jusqu\'à mi-tibia, puis remonte en serrant les fessiers. Si le dos s\'arrondit, arrête-toi plus haut. Charge : un haltère de 12 kg dans chaque main.'
   }
 ];
+const LEG_IDS = ['bulgarian', 'rdl'];
 
 const VACUUM = { name: 'Stomach vacuum (à jeun)', sets: 5, min: 15, max: 20, cue: 'Debout ou à 4 pattes : expire tout l\'air, rentre le nombril vers la colonne et tiens, sans respirer, entre 15 et 20 s. Récupère entre les séries.' };
 
@@ -65,7 +80,7 @@ function progressionThreshold(ex) {
 }
 function targetText(ex) {
   if (ex.kind === 'circuit') return ex.sets + ' tours · ' + ex.stations.map(s => s.name + ' ' + s.min + '–' + s.max + ' s').join(' · ');
-  return ex.sets + ' × ' + ex.min + '–' + ex.max + ' reps' + (ex.perSide ? ' / bras' : '') + (exerciseUsesKg(ex) ? ' · ' + (ex.kg || 12) + ' kg' : '') + (ex.tempo ? ' · tempo 3 s' : '');
+  return ex.sets + ' × ' + ex.min + '–' + ex.max + ' reps' + (ex.perSide ? (ex.legs ? ' / jambe' : ' / bras') : '') + (exerciseUsesKg(ex) ? ' · ' + (ex.kg || 12) + ' kg' : '') + (ex.tempo ? ' · tempo 3 s' : '');
 }
 function restText(sec) { const m = Math.floor(sec / 60), s = sec % 60; return m ? m + ' min' + (s ? ' ' + String(s).padStart(2, '0') : '') : s + ' s'; }
 

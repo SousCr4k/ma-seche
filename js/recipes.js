@@ -497,6 +497,136 @@ const DINNERS = [
       'Retire le couvercle : encore 2 min pour que les pommes de terre redeviennent croustillantes. Le poulet doit être brûlant au centre.'
     ],
     leftover: 'Réchauffe au poêlon, couvercle 5 min, puis 2 min sans couvercle.'
+  },
+  /* ===== V5.2 (contre-audit N3-06) : 3 soupers EXPRESS en 15 minutes =====
+   * Le temps tient grâce à la bouilloire (l'eau bout pendant que tu prépares), à des féculents rapides,
+   * et à une protéine qui cuit en 4–6 min. Toujours 2 portions : le souper + le dîner du lendemain. */
+  {
+    id: 'riz-saute-express', n: 'Riz sauté express : dinde, petits pois & œuf', express: true,
+    prot: 'volaille', carb: 'riz', rice: true, time: '15 min',
+    items: [
+      { id: 'dinde', role: 'P', g: 110, min: 70, max: 190, label: 'en fines lanières' },
+      { id: 'basmati', role: 'C', g: 60, min: 30, max: 100 },
+      { id: 'pois-s', role: 'V', g: 100 },
+      { id: 'oeufs6', role: 'X', g: 50, label: '1 œuf par portion' },
+      { id: 'soja', role: 'X', g: 8, label: 'à la fin' },
+      { id: 'huile-ev', role: 'F', g: 6 },
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 1 pincée' }
+    ],
+    mep: { dinde: 'en fines lanières de 1 cm', oeufs6: 'battus dans un bol avec 1 pincée de sel', 'pois-s': 'surgelés, restent au congélateur jusqu\'à leur tour' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole, le poêlon, la passoire, un bol, une fourchette, la planche, un couteau, une cuillère en bois, la balance et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1,5 L d\'eau et lance-la maintenant : elle chauffe pendant que tu prépares.',
+      'Taques 1 et 2 — Allume-les à vide tout de suite (taque 1 à {feu:vif}, taque 2 à {feu:moyen-vif}) : elles chauffent pendant que tu coupes.',
+      'Pèse le riz ({basmati}). Rince-le une fois dans la passoire sous l\'eau froide.',
+      'Pèse la dinde ({dinde}) et coupe-la en fines lanières de 1 cm de large : fines, elles cuisent en 4 min. Lave tout de suite tes mains, la planche et le couteau au savon.',
+      'Casse les œufs ({oeufs6}) dans le bol, ajoute 1 pincée de sel et bats-les 20 s à la fourchette.',
+      '## Cuisson',
+      'Taque 1 — Verse l\'eau bouillante de la bouilloire dans la grande casserole + 1 c. à café rase de sel, puis le riz. Remue 10 s. Laisse à {feu:moyen-vif}, sans couvrir. Compte 11 min.',
+      'Taque 2 — Huile ({huile-ev}) dans le poêlon, puis la dinde en une seule couche. N\'y touche pas pendant 2 min, puis retourne les lanières : encore 2 min.',
+      'Taque 2 — Ajoute les petits pois surgelés ({pois-s}) directement + 2 c. à soupe d\'eau. Remue pendant 3 min.',
+      'Taque 2 — Pousse tout sur un côté du poêlon. Verse les œufs battus dans la place libre. Attends 20 s, puis remue doucement 1 min : ils deviennent des petits morceaux d\'omelette.',
+      'Taque 2 — Coupe la plus grosse lanière de dinde : plus aucune trace rose = cuite. Ajoute la sauce soja ({soja}) + 1 c. à café rase d\'ail granulé. Mélange 30 s, puis éteins.',
+      'Taque 1 — Goûte un grain de riz : tendre, sans cœur dur = prêt. Éteins et égoutte dans la passoire au-dessus de l\'évier.',
+      'Verse le riz dans le poêlon (taque éteinte) et mélange 30 s avec la dinde, les pois et l\'œuf.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. Mets l\'autre dans la boîte, sans la fermer, pour qu\'elle tiédisse : 30 min maximum. Puis ferme-la et mets-la au frigo. Le riz cuit ne reste jamais plus d\'1 h hors du frigo.'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau (le riz a séché au frigo).',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen}. Compte 5 min et remue à mi-temps.',
+      'Vérifie : ça doit fumer et être brûlant au centre. Sinon, 2 min de plus. Le riz se réchauffe toujours à fond, jamais tiède.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 2 c. à soupe d\'eau, jusqu\'à ce que ce soit brûlant au centre.',
+    tip: 'Express : la bouilloire fait bouillir l\'eau en 3 min au lieu de 8 sur la taque.'
+  },
+  {
+    id: 'spaghetti-poulet-express', n: 'Spaghetti express poulet–tomate au paprika & courgette', express: true,
+    prot: 'volaille', carb: 'pates', time: '15 min',
+    items: [
+      { id: 'poulet-aig', role: 'P', g: 120, min: 80, max: 200 },
+      { id: 'spaghetti', role: 'C', g: 70, min: 30, max: 110 },
+      { id: 'courgette', role: 'V', g: 120 },
+      { id: 'pulpe', role: 'V', g: 120 },
+      { id: 'huile-ev', role: 'F', g: 6 },
+      { id: 'paprika', role: 'S', txt: '1 c. à café rase' },
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 1 pincée' }
+    ],
+    mep: { courgette: 'lavée, en demi-rondelles fines de 0,5 cm', 'poulet-aig': 'aiguillettes coupées en 2' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole, le poêlon, la passoire, la planche, un couteau, une cuillère en bois, une pince ou une fourchette, la balance et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1,5 L d\'eau et lance-la maintenant.',
+      'Taques 1 et 2 — Allume-les à vide tout de suite (taque 1 à {feu:vif}, taque 2 à {feu:moyen-vif}).',
+      'Pèse les spaghetti ({spaghetti}).',
+      'Lave la courgette ({courgette}), coupe les 2 bouts, coupe-la en deux dans la longueur, puis en demi-rondelles fines de 0,5 cm : fines, elles cuisent en 5 min.',
+      'Pèse le poulet ({poulet-aig}) et coupe chaque aiguillette en 2. Lave tout de suite tes mains, la planche et le couteau au savon.',
+      'Ouvre la pulpe de tomate et prends {pulpe}. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
+      '## Cuisson',
+      'Taque 1 — Verse l\'eau bouillante de la bouilloire dans la grande casserole + 1 c. à café rase de sel. Quand ça rebout (1 min), plonge les spaghetti : pousse-les doucement avec la cuillère à mesure qu\'ils ramollissent. Remue 10 s. {feu:moyen-vif}, sans couvrir. Compte 9 min et remue 2 fois.',
+      'Taque 2 — Huile ({huile-ev}) dans le poêlon, puis le poulet. 2 min sans toucher, puis retourne et ajoute la courgette. Compte 4 min en remuant toutes les minutes.',
+      'Taque 2 — Ajoute la pulpe de tomate + 1 c. à café rase de paprika + 1 c. à café rase d\'ail + 1 pincée de sel. Remue et laisse frémir 3 min à {feu:moyen}.',
+      'Coupe le plus gros morceau de poulet en deux : plus aucune trace rose et jus clair = cuit. Sinon, 1 min de plus.',
+      'Taque 1 — Goûte un spaghetti : tendre avec un petit cœur ferme = prêt. Garde 2 c. à soupe d\'eau de cuisson dans un verre, puis égoutte.',
+      'Taque 2 — Éteins. Verse les spaghetti dans le poêlon avec les 2 c. à soupe d\'eau de cuisson et mélange 30 s avec la pince : la sauce enrobe les pâtes.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. L\'autre tiédit 30 min maximum dans la boîte ouverte, puis boîte fermée et frigo.'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 3 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen-doux}. Compte 5 min, remue à mi-temps.',
+      'Le poulet doit être brûlant au centre.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 3 c. à soupe d\'eau, assiette plate dessus, 5 min.',
+    tip: 'Express : spaghetti (9 min) plutôt que penne complètes (11–12 min), et légumes coupés fin.'
+  },
+  {
+    id: 'crevettes-ail-express', n: 'Crevettes à l\'ail, épinards & couscous perlé citronné', express: true,
+    prot: 'poisson-blanc', carb: 'couscous-perle', time: '15 min',
+    items: [
+      { id: 'crevettes-s', role: 'P', g: 130, min: 90, max: 210, label: 'surgelées' },
+      { id: 'couscous-perle', role: 'C', g: 60, min: 30, max: 100 },
+      { id: 'epinard-s', role: 'V', g: 150 },
+      { id: 'tomcerise', role: 'V', g: 80 },
+      { id: 'citron', role: 'X', g: 15, label: 'jus' },
+      { id: 'huile-ev', role: 'F', g: 7 },
+      { id: 'ail-gran', role: 'S', txt: '1 c. à café rase' },
+      { id: 'poivre', role: 'S', txt: '2 pincées' },
+      { id: 'sel', role: 'S', txt: '1 pincée (eau) + 1 pincée' }
+    ],
+    mep: { 'crevettes-s': 'sorties du congélateur, rincées 30 s à l\'eau froide dans la passoire', tomcerise: 'coupées en deux', citron: 'coupé en deux' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : la petite casserole, le poêlon, la passoire, la planche, un couteau, une cuillère en bois, la balance et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1 L d\'eau et lance-la maintenant.',
+      'Taques 1 et 2 — Allume-les à vide tout de suite (taque 1 à {feu:vif}, taque 2 à {feu:moyen}).',
+      'Pèse le couscous perlé ({couscous-perle}).',
+      'Pèse les crevettes surgelées ({crevettes-s}), mets-les dans la passoire et rince-les 30 s à l\'eau froide pour enlever le givre. Laisse-les égoutter.',
+      'Lave les tomates cerises ({tomcerise}) et coupe-les en deux. Coupe le citron ({citron}) en deux.',
+      '## Cuisson',
+      'Taque 1 — Verse 750 ml d\'eau bouillante de la bouilloire dans la petite casserole + 1 pincée de sel, puis le couscous perlé. Remue 10 s. {feu:moyen}, sans couvrir. Compte 9 min en remuant 2 fois.',
+      'Taque 2 — Mets les épinards surgelés ({epinard-s}) dans le poêlon avec 3 c. à soupe d\'eau. Compte 4 min en remuant : ils fondent.',
+      'Taque 2 — Ajoute l\'huile ({huile-ev}), les crevettes et 1 c. à café rase d\'ail granulé. Monte à {feu:moyen-vif}. Compte 4 min en remuant : les crevettes deviennent roses et opaques partout.',
+      'Coupe la plus grosse crevette en deux : blanche et opaque au centre, brûlante = cuite. Sinon, 1 min de plus.',
+      'Taque 2 — Ajoute les tomates cerises + 2 pincées de poivre, remue 1 min, puis éteins.',
+      'Taque 1 — Goûte une perle : tendre avec un tout petit cœur ferme = prêt. Égoutte dans la passoire.',
+      'Verse le couscous perlé dans le poêlon (taque éteinte), presse le jus du citron dessus et mélange 30 s.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. Mets l\'autre dans la boîte, ouverte 30 min maximum pour tiédir, puis fermée au frigo. À manger le lendemain, pas plus tard : les fruits de mer ne se gardent qu\'1 jour une fois cuits.'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen-doux}. Compte 4 min, remue à mi-temps.',
+      'Les crevettes doivent être brûlantes au centre. Ne prolonge pas : trop cuites, elles deviennent caoutchouteuses.'
+    ],
+    leftover: 'Réchauffe 4 min au poêlon avec 2 c. à soupe d\'eau, assiette plate dessus. Brûlant au centre, sans prolonger.',
+    tip: 'Express : crevettes et épinards cuisent surgelés, en 8 min à eux deux.'
   }
 ];
 
@@ -708,7 +838,10 @@ const MARMITON_Q = {
   'ff-pomme': 'fromage blanc pomme cannelle',
   'tartines-oeufs': 'tartines oeufs brouillés tomates cerises',
   'croque-oeuf': 'oeuf au plat pain grillé',
-  'skyr-framboises': 'skyr framboises'
+  'skyr-framboises': 'skyr framboises',
+  'riz-saute-express': 'riz sauté dinde petits pois oeuf',
+  'spaghetti-poulet-express': 'spaghetti poulet tomate courgette paprika',
+  'crevettes-ail-express': 'crevettes ail épinards'
 };
 function marmitonUrl(id) {
   const q = MARMITON_Q[id];
@@ -720,7 +853,7 @@ function marmitonUrl(id) {
 const PREP_TIMES = {
   'curry-poulet': [10, 20, 7], 'pates-poulet': [10, 20, 6], 'sardines-pdt': [10, 20, 5], 'colin-puree': [10, 25, 8], 'dahl': [10, 25, 7],
   'tofu-boulgour': [10, 20, 6], 'tortilla': [10, 30, 5], 'maquereau-pates': [10, 15, 6], 'dinde-polenta': [10, 20, 7], 'colin-tomate': [8, 22, 8],
-  'poulet-cuisse-pdt': [10, 30, 7], 'porridge': [3, 5], 'avoine-oeufs': [4, 6], 'bol-ff': [3, 2], 'ff-banane': [2, 0], 'ff-pomme': [2, 0], 'pdj-placard': [4, 6]
+  'poulet-cuisse-pdt': [10, 30, 7], 'riz-saute-express': [4, 11, 6], 'spaghetti-poulet-express': [5, 10, 6], 'crevettes-ail-express': [4, 11, 5], 'porridge': [3, 5], 'avoine-oeufs': [4, 6], 'bol-ff': [3, 2], 'ff-banane': [2, 0], 'ff-pomme': [2, 0], 'pdj-placard': [4, 6]
 };
 [].concat(DINNERS, BREAKFASTS, SNACKS).forEach(r => {
   const t = PREP_TIMES[r.id]; const total = parseInt(r.time, 10) || 10;
