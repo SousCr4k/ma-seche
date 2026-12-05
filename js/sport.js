@@ -160,12 +160,65 @@ function applySuggestion(plan, sug, choice) {
     return;
   }
   if (choice === 'tempo') { ex.tempo = true; return; }
+  if (choice === 'reps') { ex.min += 2; ex.max += 2; return; } // V5.4
+  if (choice === 'rest') { ex.rest = Math.max(45, ex.rest - 15); return; } // V5.4
   if (choice === 'variant') {
     if (ex.variant < ex.variants.length - 1) { ex.variant++; ex.tempo = false; }
     else { ex.sets = Math.min(ex.sets + 1, 5); }
   }
 }
 
+/* =====================================================================
+ * V5.4 — SUIVI DE PROGRESSION : reps de chaque séance, stagnation, progression suivante
+ * Un exercice « stagne » quand 2 séances de suite (même variante, même tempo) ne font pas mieux que celle d'avant
+ * (total de reps, ou de secondes pour le gainage). On propose alors la progression suivante, dans cet ordre :
+ * plus de reps (fourchette +2), tempo lent (3 s), version un bras / une jambe ou variante supérieure, repos plus court.
+ * Si TOUT stagne, on suggère des haltères réglables.
+ * ===================================================================== */
+function sessionVolume(item) {
+  if (!item) return 0;
+  const done = item.sets.filter(s => s.done);
+  if (item.kind === 'circuit') return done.reduce((a, s) => a + Object.keys(s.vals || {}).reduce((b, k) => b + (+s.vals[k] || 0), 0), 0);
+  return done.reduce((a, s) => a + (s.reps || 0) * (item.usesKg && s.kg ? s.kg / 12 : 1), 0);
+}
+/* Historique comparable d'un exercice (même variante et même tempo), du plus ancien au plus récent */
+function exerciseSeries(history, exId) {
+  const out = [];
+  (history || []).forEach(h => { const it = (h.items || []).find(x => x.exId === exId); if (it && it.sets.some(s => s.done)) out.push({ date: h.date, id: h.id, vol: Math.round(sessionVolume(it) * 10) / 10, variant: it.variant, tempo: !!it.tempo, label: it.label || it.name }); });
+  return out;
+}
+function progressStatus(series) {
+  const n = series.length; if (n < 2) return { st: 'new', n };
+  const last = series[n - 1]; const same = series.filter(x => x.variant === last.variant && x.tempo === last.tempo);
+  if (same.length < 3) return { st: same.length >= 2 && same[same.length - 1].vol > same[same.length - 2].vol ? 'up' : 'new', n, same: same.length };
+  const [a, b, c] = same.slice(-3).map(x => x.vol);
+  if (Math.max(b, c) <= a) return { st: 'stag', n, a, b, c }; // 2 séances de suite sans faire mieux que la séance de référence
+  return { st: c > b ? 'up' : 'flat', n, a, b, c };
+}
+function nextProgressions(ex) {
+  const out = [];
+  if (ex.kind === 'circuit') return out;
+  const top = exerciseUsesKg(ex) ? 15 : 20;
+  if (ex.max < top) out.push({ c: 'reps', label: 'Plus de reps : ' + (ex.min + 2) + '–' + (ex.max + 2) });
+  if (!ex.tempo) out.push({ c: 'tempo', label: 'Tempo lent (3 s de descente)' });
+  const next = ex.variant < ex.variants.length - 1 ? ex.variants[ex.variant + 1] : null;
+  if (next) out.push({ c: 'variant', label: (/unilat|une jambe|un bras/i.test(next) ? 'Version un bras / une jambe : « ' : 'Variante supérieure : « ') + next + ' »' });
+  if (ex.rest > 60) out.push({ c: 'rest', label: 'Repos plus court : ' + restText(Math.max(45, ex.rest - 15)) });
+  return out;
+}
+function stagnationSuggestions(history, plan) {
+  const out = []; let active = 0, stag = 0;
+  plan.filter(e => e.enabled !== false && e.kind !== 'circuit').forEach(ex => {
+    const ps = progressStatus(exerciseSeries(history, ex.id)); if (ps.st === 'new') return;
+    active++;
+    if (ps.st !== 'stag') return;
+    stag++;
+    const opts = nextProgressions(ex); if (!opts.length) return;
+    out.push({ exId: ex.id, kind: 'stag', opts, text: exerciseLabel(ex) + ' : 2 séances de suite sans progresser (' + [ps.a, ps.b, ps.c].map(v => Math.round(v)).join(' → ') + ' reps). Passe à la progression suivante.' });
+  });
+  if (active >= 3 && stag === active) out.push({ exId: '_gear', kind: 'gear', text: 'Tout stagne depuis 2 séances : tes haltères de 12 kg deviennent trop légers. Des haltères réglables (jusqu\'à 20–25 kg par main) te permettraient d\'ajouter de la charge.' });
+  return out;
+}
 /* Conflits de planning sport */
 function planWarnings(dayTypes) {
   const order = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
@@ -179,4 +232,4 @@ function planWarnings(dayTypes) {
   return w;
 }
 
-if (typeof module !== 'undefined') module.exports = { SPORT_DEFAULT, sportDefaults, newSession, progressionSuggestions, applySuggestion, progressionThreshold, planWarnings, previousPerf, perfText, estimatedMinutes, effectiveSets };
+if (typeof module !== 'undefined') module.exports = { SPORT_DEFAULT, sportDefaults, newSession, progressionSuggestions, applySuggestion, stagnationSuggestions, exerciseSeries, progressStatus, nextProgressions, sessionVolume, progressionThreshold, planWarnings, previousPerf, perfText, estimatedMinutes, effectiveSets };

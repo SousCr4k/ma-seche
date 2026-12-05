@@ -1,4 +1,96 @@
-# Ma sèche — V5.3
+# Ma sèche — V5.4
+
+**V5.4** (doc d'audit à jour : onglets « Contre-audit V5.3 » et « V5.4 : goûts & semaine à valider », dans l'ordre demandé). Tes données V5.3 sont reprises automatiquement. **Ta semaine en cours ne change pas** : elle est considérée comme validée (tes courses sont faites). La première « semaine à valider » arrive dimanche.
+
+### Tests lancés avant livraison
+- `node tests/parse.test.js` : **166 vérifications réussies** (inchangé).
+- `node tests/coach.test.js` : **367 vérifications réussies** (279 + 88 nouvelles : vitesse limitée à 0,8 %/semaine, +100 kcal).
+- `node tests/rotation.test.js` : **3 567 vérifications réussies** ; le couscous perlé est maintenant vérifié à **≤ 1 souper** par semaine sur 104 semaines (V53-01).
+- `node tests/preferences.test.js` (nouveau) : **3 492 vérifications réussies**. Banque d'aliments, verrous, équivalents, plats masqués, garde-fous, pauses, plat d'essai, et le **nouveau test de l'audit « un décochage ne fait jamais passer une journée sous 125 g de protéines »** : chacun des 74 aliments cochés décoché seul, puis 40 combinaisons de 2 ou 3 aliments, sur 8 semaines différentes de celles du garde-fou (3 424 journées vérifiées). 107 décochages acceptés, 7 refusés par le garde-fou ; la journée la plus basse reste à **1,5 g au-dessus du plancher**.
+- `node tests/semaine.test.js` (nouveau) : **5 444 vérifications réussies**. **Chaque remplaçant proposé respecte les tolérances** (452 remplaçants de souper sur 30 semaines, recalculés indépendamment : ± 40 kcal, protéines −3 g au plus, lipides +4 g au plus, sur le souper ET le dîner du lendemain ; riz, couscous perlé, 2 poissons, viande rouge ≤ 300 g, casseroles, temps), 505 remplaçants de déjeuners et collations, la faisabilité après validation, l'échange de deux soirs, le bandeau, et **la semaine validée génère la même liste que l'aperçu**.
+- `node tests/sport.test.js` (nouveau) : **16 vérifications réussies** (stagnation, progression suivante, haltères réglables).
+- Les vues « mode cuisine » de 40 semaines (soupers, dîners, déjeuners, collations) : aucune quantité manquante, aucun « couvercle ».
+- Navigateur (iPhone 15 simulé) : **60 / 60** pour la V5.4 (migration, Mes aliments, Mes plats, note du souper, Ma semaine, validation, lundi 8 h, coach, sport, V53-07), et les tests des V4.4, V4.5, V5.0, V5.1, V5.2 et V5.3 repassent (**38 / 38** pour la V5.3). Différences voulues : bannière V5.4 ; un changement de souper **non faisable** dans une semaine déjà validée est maintenant refusé avec la raison (test V5.0 adapté) ; quelques kcal de différence dans les plats (V53-02, V53-03). Seules erreurs de console : la carte Leaflet, que le bac à sable de test empêche de télécharger (sans rapport avec la V5.4).
+
+Moteur sur 960 journées (4 graines × 60 semaines) : protéines au plus bas **126,5 g** (V5.3 : 122,0 g), écart de calories au pire **105 kcal** (V5.3 : 161 kcal), viande rouge au plus **300 g** par semaine (V5.3 : jusqu'à 325 g).
+
+### 1. Corrections V53-01 à V53-07
+- **V53-01** : couscous perlé **1 souper par semaine + son reste**, comme le riz. `engine.js` : `> 2` → `> 1` aux deux endroits (`dinnersPractical` et `rotationSearch`), plus le contrôle « couscous perlé » des échanges et du bandeau. Test ajouté dans `rotation.test.js`.
+- **V53-02** : curry de pois chiches et tofu-couscous : **−20 g** de couscous perlé cru (25 g et 45 g de base) ; cabillaud moutarde : **+40 g** de pommes de terre (240 g). **Le recalage automatique s'applique bien** : chaque jour, le moteur ajuste la protéine (P) et le féculent (C) de chaque repas pour tomber sur tes cibles du jour ; les quantités de base servent de point de départ (et de proportions entre les ingrédients). Les bases corrigées évitent qu'un plat parte trop haut ou trop bas.
+- **V53-03** : salade sardines-pommes de terre : **+1 œuf dur par portion**, cuit dans l'eau des pommes de terre (étapes, mise en place, service et réchauffage écrits pour un débutant) ; cuisses de poulet : **+30 g** (150 g, maximum 220 g).
+- **V53-04** : la section « Mettre à jour l'app » disait encore « V5.1 » : corrigée (V5.4, et la liste des fichiers vraiment nouveaux).
+- **V53-05** : `tofu-boulgour` s'appelle **`tofu-couscous`** partout (recettes, ancien cycle `MONTH_CYCLE`). Migration : semaine, historique de rotation, favoris, journal, restes au frigo, notes, et ta photo de la recette suit le nouveau nom.
+- **V53-06** : les fins d'astuces « X remplace Y (exclu chez toi) » sont retirées (**12 astuces**). Les phrases utiles restent (ex. « compte comme une de tes 2 fois de riz »).
+- **V53-07** : bœuf 5 % (6,99 €) et choux de Bruxelles (1,99 €) : « (à vérifier) » est retiré du nom ; à la place, un badge **« 💶 prix à vérifier »** dans ta liste de courses. Touche-le en magasin, entre le vrai prix (« Corriger le prix ») : le badge disparaît. **Les prix eux-mêmes restent à relever par toi en magasin.**
+
+### 2. Fonction 1 — Moi → Mes aliments
+- **95 aliments** sous un nom simple (« Pomme de terre », « Cabillaud », « Pain complet »…), triés par rayon, avec une recherche. Touche un nom : les produits Delhaize qu'il regroupe, avec leur prix. **Ta liste de courses garde toujours le produit exact.** (L'audit visait 70 à 80 : j'ai gardé séparés les épices, les huiles et les produits avec lactose, pour que tu puisses refuser le cumin sans refuser le paprika.)
+- **3 états** : ✓ J'aime · ⏸ Pause 2 ou 4 semaines (il se recoche tout seul à la date affichée) · ☐ Pas pour moi.
+- **Décochés au départ** : thon, jambon, lardons, bacon, saucisse, salami, chorizo, champignons, couscous classique, quinoa, boulgour, Ebly, poudre de protéines, sodas, sirops. Ceux qui n'existaient pas au catalogue sont ajoutés à la banque (« pas au catalogue »). Tes exclusions de l'assistant (thon, porc…) sont reprises.
+- **🔒 Verrouillés** : amandes (allergie) et les 5 aliments avec lactose (fromage frais, lait, skyr, yaourt, yaourt grec classiques). On ne les déverrouille que dans **Moi → Mon profil → Aliments verrouillés**, avec une confirmation ; ils restent ensuite décochés tant que tu ne les coches pas.
+- **Décocher** : équivalent automatique quand il existe (même groupe, même conservation : cabillaud → colin, poulet → dinde, skyr → fromage blanc sans lactose ; un produit de garde n'est jamais remplacé par du frais, une épice ou un condiment est simplement retiré du plat), sinon les plats sont masqués. Avant de confirmer : « **Saumon décoché : 1 souper concerné, 0 adapté, 1 masqué** » et la liste des plats. Les soupers masqués de ta semaine en cours sont remplacés par un équivalent.
+- **Garde-fous** : moins de 20 soupers, moins de 6 déjeuners ou 5 collations, pas assez de poissons pour en garder 2 par semaine (4 semaines simulées) → avertissement et **pause proposée à la place** ; une journée sous 125 g de protéines → refusé.
+- **Recocher un aliment « Pas pour moi »** : il est placé une fois dans la semaine suivante, dans le souper où il y en a le moins, puis une carte « **Tu gardes ?** » apparaît sur Aujourd'hui après l'avoir mangé.
+
+### 3. Fonction 2 — Plan → Recettes → Mes plats
+- Onglets **Soupers / Déjeuners / Collations**, avec le nombre de plats actifs. Les mêmes 3 états, plus **★ Favori** (revient plus souvent, au plus une fois toutes les 2 semaines ; pour les déjeuners et collations, il compte double dans la rotation).
+- Un plat bloqué par un aliment est grisé avec la raison (« contient du saumon (décoché) ») ; un plat adapté reste actif (« adapté : colin »).
+- **Garde-fou** : au moins 20 soupers, 6 déjeuners et 5 collations actifs.
+- **Note après chaque souper** : sur Aujourd'hui, « tu lui mets combien ? » (1 à 5 ★). Deux notes de 1 ou 2 ★ d'affilée → pause proposée.
+
+### 4. Fonction 3 — Ma semaine (dimanche → validation)
+- **Dimanche**, la semaine suivante est prête (dimanche souper → vendredi dîner) : bannière sur Aujourd'hui et dans Plan → Repas, et un **rappel le dimanche à 14 h** « Ta semaine est prête » dans tes rappels (réimporte tes rappels 🔔 une fois pour l'avoir sur l'iPhone).
+- **Une ligne par jour** : déjeuner, dîner (🔗 reste du souper de la veille), collation, souper.
+- **Changer un plat** : **3 remplaçants équivalents**, classés par ingrédients déjà prévus, puis moins cher, puis plus rapide ; « 🔄 Autre » en montre 3 de plus. Tous respectent les tolérances : ± 40 kcal, protéines jamais plus de 3 g en dessous, lipides jamais plus de 4 g au-dessus, sur le souper ET le dîner du lendemain ; riz et couscous perlé 1 fois, 2 poissons, viande rouge ≤ 300 g, budget, pas plus de casseroles, pas plus long un soir de semaine. **Avant de confirmer**, l'app te montre que le dîner du lendemain (son reste) change aussi.
+- **Échanger deux soirs** : appui long sur un souper (ou le bouton ⇅). Chaque soir impossible affiche sa raison (« Dimanche soir : seulement du placard ou du congélateur… », « Même féculent deux soirs de suite… ») et l'échange est refusé.
+- **Tout regénérer** garde les soupers épinglés 📌.
+- **Bandeau « La sèche ne change pas »** : semaine proposée → ta version, pour les calories, protéines et lipides par jour, le coût des courses, les soupers de poisson, de riz et de couscous perlé. Vert si tout est dans les tolérances, sinon orange avec l'explication.
+- **Valider ma semaine** fige le plan et prépare ta liste de lundi (Courses affiche « Liste provisoire » avant). Sans action de ta part, **validation automatique lundi à 8 h** (à la première ouverture de l'app après 8 h). Ensuite : plus de nouveau tirage, et « Changer un plat », « Proposer un autre souper » et « Mettre au menu » ne proposent que des plats **faisables avec ce que tu as acheté ou en stock** (ou ce que tu achètes jeudi, pour jeudi et vendredi).
+- Avant la validation, « Voir toutes les recettes » reste libre.
+
+### 5. Vitesse de perte et sport
+- **Vitesse limitée à 0,8 % du poids par semaine** : au-delà, 2 semaines de suite, le coach propose **+100 kcal** (ni plus ni moins). Le rythme visé se règle maintenant de 0,25 à **0,8 %** (un ancien réglage au-dessus est ramené à 0,8 %).
+- **Sport → Suivi de progression** : pour chaque exercice, les reps des 4 dernières séances et un badge (progresse / stable / stagne). Si un exercice **stagne 2 séances de suite** (même variante, même tempo), la progression suivante est proposée : plus de reps (fourchette +2), tempo lent, version un bras / une jambe (ou variante supérieure), repos plus court. **Si tout stagne** : suggestion d'haltères réglables.
+
+### Pas fait, ou en partie (avec la raison)
+- **Remplaçants** : sur 150 soupers testés, il y en a en moyenne 3, mais **moins de 3 pour 91 d'entre eux**, souvent le dimanche (seulement du placard) et le mercredi (pas de frais), à cause de tes règles (même féculent ou même protéine deux soirs de suite, temps, casseroles). Je n'ai assoupli aucune règle : l'écran le dit et propose d'échanger avec un autre soir.
+- **Après validation**, les remplaçants faisables sont rares si ton stock (Courses → Stock) est vide : c'est voulu (« seulement avec ce que j'ai déjà »). Les échanges entre deux soirs restent possibles.
+- **Échange de deux soirs par glissement** : fait par appui long et par le bouton ⇅ ; pas par glissement, qui change déjà de jour dans Plan → Repas.
+- Le **rappel de 14 h** passe par tes rappels (Scriptable / calendrier) : une web app ne peut pas envoyer seule une notification à heure fixe.
+- Les nouvelles recettes et les œufs durs de la salade de sardines sont **calculés et relus, pas cuisinés**.
+
+### Ce qui a changé, fichier par fichier
+- **js/app.js**
+  - Version V5.4 et bannière.
+  - Migration `flags.v54` : renommage `tofu-boulgour` → `tofu-couscous` dans toutes les données, exclusions de l'assistant → `prefs.foods`, semaine en cours « validée », rythme plafonné à 0,8 %.
+  - Mes aliments : `prefsObj`, `applyPrefs` (fin des pauses), `withPrefs`, `foodImpact`, `impactLine`, `impactList`, `viewMesAliments`, `filterFoodRows`, `openFood`, `foodSet`, `foodOk`, `trialDishWith`, `syncProfileExcl`, `exclToPrefs`, `replaceMasked`, `lockCells`, actions `food-*`, `unlock-*`, `trial-keep`.
+  - Mes plats : `viewMesPlats`, `dishReason`, `ratingsOf`, `dishSet`, `rateCard`, `rateDin`, actions `rc-mode`, `plats-tab`, `plat-view`, `dish-set`, `dish-fav`, `rate-din`, `rate-skip`.
+  - Ma semaine : `weekStatus`, `mon8`, `weekNeed`, `swapOpts`, `weekCmp`, `bandeauHTML`, `openSemaine`, `openWkChange`, `wkPick`, `openXchg`, `changeFeasibleIssue`, `validateWeek` (stock compris), `weekAuto`, `prepareNextWeek`, `weekReadyBanner`, actions `wk-*`.
+  - Actions existantes enrichies (rien n'est retiré) : `newweek`, `reroll`, `swap-do`, `swap-tpl`, `regen-din`.
+  - `render` : semaine suivante préparée le dimanche, validation automatique lundi 8 h. `applyUserExclusions` : ne garde que la règle « poudre » (le reste passe par Mes aliments). `rotGen` (plat d'essai), `newWeekObj` (statut, proposition), `favBoost` (au plus une fois toutes les 2 semaines), `userExcluded`.
+  - Écrans : Recettes (bascule Mes plats), Moi (page Mes aliments, verrous dans Mon profil), Aujourd'hui (bannière, note du souper, « Tu gardes ? »), Repas (bouton Ma semaine), Courses (liste provisoire, badge V53-07 : `chkBadge`), carte du repas (« adapté (… décoché) »), appui long `wkdin`, 📌 au lieu de 🔒 pour épingler un souper, rappel du dimanche 14 h (`remindersFor`), rythme 0,25–0,8 %.
+  - Sport : `progressCard`, suggestions de stagnation dans `finishSession` et dans l'onglet Sport.
+  - Correctif : « Annuler » dans le message juste après un glissement n'est plus avalé par le filtre « clic fantôme » ; ta photo de `tofu-boulgour` suit le nouveau nom.
+- **js/engine.js**
+  - `isAllowed` : pour les produits du catalogue, c'est l'état de l'aliment qui décide (verrous compris) ; tes produits scannés gardent les règles d'origine.
+  - Mes aliments : `FOOD_EXTRAS`, `FOOD_DEFAULT_OFF`, `foodSlug`, `foodKeyOf`, `foodBank`, `foodState`, `prodForm`, `prefAlt`, `PREF_DROP_GROUPS`, `setFoodPrefs`, `PREF_SUBS`, `itemPrefStatus`, `recipeFoods`, `dishFoodStatus`.
+  - Mes plats : `DISH_OFF`, `DISH_FAV`, `dishState`, `setDishPrefs`, `dishActive`, `activeCounts`, `MIN_ACTIVE`, `slotRotation`.
+  - `templateFor` : déjeuners et collations limités à tes plats actifs, choix manuel de Ma semaine (`mealOv`). `dinnerAllowed`, `dinnersPractical` et `rotationSearch` (V53-01, plats masqués, plat d'essai), `generateDinners` (plat d'essai placé d'office).
+  - `buildWeek` et `effSubs` : équivalents automatiques. `buildDay` : protéines à 1,5 g près sous la cible, 10 passes, plancher, puis dernier recours à +15 % au-dessus du maximum d'une recette. `solveMeal` : bœuf ≤ 150 g par portion (≤ 300 g par semaine). `MONTH_CYCLE` : V53-05.
+  - Ma semaine : `SWAP_TOL`, `RED_MEAT_MAX`, `tplMin`, `tplPots`, `weekRuleIssues`, `newIssues`, `feasibleWith`, `swapCandidates`, `slotCandidates`, `swapEveningsIssue`, `weekMetrics`, `weekCompare`, `prefsHealth`, `trialDish`.
+- **js/recipes.js** : V53-02, V53-03 (œuf dur dans la salade de sardines), V53-05, V53-06.
+- **js/catalogue.js** : champ `s` (nom simple) sur les 106 produits → 85 noms ; rayon « Boissons » ; V53-07 (`chk`, « (à vérifier) » retiré du nom) ; description des champs.
+- **js/coach.js** : `MAX_LOSS_PCT` = 0,8 et `FAST_ADD` = 100 ; règle et texte « plus de 0,8 % de ton poids ».
+- **js/sport.js** : `sessionVolume`, `exerciseSeries`, `progressStatus`, `nextProgressions`, `stagnationSuggestions` ; `applySuggestion` accepte « plus de reps » et « repos plus court ».
+- **styles.css** : bloc « V5.4 » à la fin (boutons ✓ ⏸ ☐, recherche, Mes plats, étoiles, bandeau, lignes de Ma semaine, badge prix).
+- **sw.js** : cache `ma-seche-v5.4.0`.
+- **tests/** : `preferences.test.js`, `semaine.test.js` et `sport.test.js` (nouveaux) ; `rotation.test.js` (couscous ≤ 1) et `coach.test.js` (0,8 %) complétés.
+- **LISEZMOI.md** : cette section et V53-04.
+- Pas changés : index.html, manifest.webmanifest, catalogue-extra.js, foods5.js, foodsdb.js, device.js, scanner.js, scan-worker.js, schedule.js, progress.js, exercises.js, activity.js, ex_preview.html, icônes, assets, scriptable.
+
+---
+
+## Rappel : V5.3
 
 **V5.3** (doc d'audit à jour : onglets « Défilement & glissements » et « Recettes : audit & banque », plus les défauts restants du contre-audit V5.2). Tes données V5.2 sont reprises automatiquement. **Ta semaine en cours ne change pas** : la nouvelle rotation des soupers démarre à la prochaine « Nouvelle semaine ».
 
@@ -372,9 +464,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V5.3)
+## Mettre à jour l'app (ex. passer à la V5.4)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier les nouveaux `js/coach.js` et `js/foods5.js`, ainsi que `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Moi (ex-Réglages), la version affichée doit être **V5.1** ; au premier lancement, une bannière « Mise à jour V5.1 installée » s'affiche.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip, accepte de remplacer les fichiers existants, puis Commit. En V5.4, il n'y a **aucun nouveau fichier de l'app** : 9 fichiers existants changent (`js/app.js`, `js/engine.js`, `js/recipes.js`, `js/catalogue.js`, `js/coach.js`, `js/sport.js`, `styles.css`, `sw.js`, `LISEZMOI.md`), et 3 fichiers de tests sont nouveaux (`tests/preferences.test.js`, `tests/semaine.test.js`, `tests/sport.test.js` ; ils ne servent pas à l'app sur l'iPhone). Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. Tes données sont conservées. Dans Moi, la version affichée doit être **V5.4** ; au premier lancement, une bannière « Mise à jour V5.4 installée » s'affiche. Pour avoir le rappel « Ta semaine est prête » du dimanche 14 h, réimporte une fois tes rappels (🔔).
 
 ## Sauvegarde
 

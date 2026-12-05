@@ -11,6 +11,8 @@
  * ===================================================================== */
 const COACH = (() => {
   const KCAL_PER_KG = 7700;
+  const MAX_LOSS_PCT = 0.8; // V5.4 : vitesse de perte maximale (% du poids par semaine)
+  const FAST_ADD = 100;     // V5.4 : calories rendues quand tu perds plus vite, 2 semaines de suite
   /* V5.1 — poids tendance à lissage DOUBLE (niveau + pente, méthode de Holt) : suit la pente d'une sèche sans retard.
    * Une pesée n'est « aberrante » que si elle s'écarte de plus de 2,5 % de la MÉDIANE de tes 5 dernières pesées
    * (et plus de la tendance, qui peut elle-même être en retard) ; 2 pesées de suite dans le même sens = vrai changement. */
@@ -148,11 +150,11 @@ const COACH = (() => {
     if (exp.nDays < 14 || exp.margin > CALIB_MARGIN || lossKg == null) return Object.assign(base, { status: 'calib', text: 'Calibrage en cours : ' + exp.nDays + ' journée' + (exp.nDays > 1 ? 's' : '') + ' complète' + (exp.nDays > 1 ? 's' : '') + ' mesurée' + (exp.nDays > 1 ? 's' : '') + ', dépense ' + fr(exp.tdee) + ' ± ' + exp.margin + ' kcal. Je n\'ajuste rien tant que la marge dépasse ± ' + CALIB_MARGIN + ' kcal (il faut au moins 14 journées complètes et des pesées régulières : 3 à 4 semaines si tu notes presque tous les jours que tu suis ; les jours « sans suivi » ne comptent pas comme des oublis).' });
     if (inp.flags && inp.flags.length) return Object.assign(base, { status: 'wait', text: 'Cette semaine : ' + inp.flags.join(', ') + '. Ça fait bouger l\'eau, pas le gras : j\'attends une semaine avant d\'ajuster.' });
     const prev = (inp.prevReviews || []).slice(-1)[0];
-    const fast = lossPct > 1 && prev && prev.lossPct > 1;
+    const fast = lossPct > MAX_LOSS_PCT && prev && prev.lossPct > MAX_LOSS_PCT; // V5.4 : vitesse limitée à 0,8 % du poids par semaine
     const desired = exp.tdee - targetKg * KCAL_PER_KG / 7;
     let delta = round(desired - inp.currentAvg, 25);
     delta = Math.max(-200, Math.min(200, delta)); // progressif : jamais plus de 200 kcal d'un coup
-    if (fast && delta < 100) delta = Math.max(100, delta);
+    if (fast) delta = FAST_ADD; // V5.4 : au-delà de 0,8 %/sem. 2 semaines de suite → +100 kcal, ni plus ni moins
     const rawDelta = delta;
     const minType = Math.min.apply(null, Object.values(inp.typeKcal || { repos: inp.currentAvg }));
     const floor = inp.floor || 1500;
@@ -172,7 +174,7 @@ const COACH = (() => {
     const t = inp.typeKcal || {};
     const ex = t.repos ? ' (' + fr(t.repos + delta) + ' kcal les jours de repos)' : '';
     const text = fast
-      ? 'Tu perds ' + kg(lossKg) + ' par semaine depuis 2 semaines (plus de 1 % de ton poids) : risque de perte musculaire. Je propose +' + delta + ' kcal par jour' + ex + ', en glucides.'
+      ? 'Tu perds ' + kg(lossKg) + ' par semaine depuis 2 semaines (plus de 0,8 % de ton poids) : risque de perte musculaire. Je propose +' + delta + ' kcal par jour' + ex + ', en glucides.'
       : done + ' Je propose ' + (delta > 0 ? '+' : '−') + Math.abs(delta) + ' kcal par jour' + ex + ', uniquement sur les glucides : tes protéines restent à ' + (inp.protG || pf.protG) + ' g.';
     return Object.assign(base, { status: fast ? 'fast' : 'adjust', delta, floored, text: text + (floored ? ' (limité par ton plancher de ' + floor + ' kcal)' : '') + (brk ? ' Une pause diète de 5 jours au maintien est aussi possible.' : '') });
   }
@@ -226,6 +228,6 @@ const COACH = (() => {
   /* 1RM estimé (Epley) */
   function e1rm(kgv, reps) { return kgv > 0 && reps > 0 ? kgv * (1 + reps / 30) : 0; }
 
-  return { trend, trendAt, slope, formulaTDEE, expenditure, review, projection, navyBF, observations, e1rm, KCAL_PER_KG, add, diff };
+  return { trend, trendAt, slope, formulaTDEE, expenditure, review, projection, navyBF, observations, e1rm, KCAL_PER_KG, MAX_LOSS_PCT, FAST_ADD, add, diff };
 })();
 if (typeof module !== 'undefined') module.exports = COACH;

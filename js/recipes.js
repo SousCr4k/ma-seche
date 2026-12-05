@@ -116,6 +116,7 @@ const DINNERS = [
     prot: 'poisson-gras', carb: 'pdt', time: '30 min',
     items: [
       { id: 'sardines-dlz', role: 'P', g: 90, min: 60, max: 135, label: 'égouttées, servies froides à côté' },
+      { id: 'oeufs6', role: 'X', g: 50, label: '1 œuf dur par portion' }, // V5.4 (V53-03) : 28 → ≈ 34 g de protéines
       { id: 'pdt', role: 'C', g: 220, min: 80, max: 320, label: 'épluchées' },
       { id: 'hv-s', role: 'V', g: 200 },
       { id: 'moutarde', role: 'X', g: 10 },
@@ -123,10 +124,10 @@ const DINNERS = [
       { id: 'huile-ev', role: 'F', g: 4 },
       { id: 'poivre', role: 'S', txt: '3 pincées' }
     ],
-    mep: { pdt: 'épluchées, en dés de 1,5 cm', 'sardines-dlz': 'égouttées, sur une assiette (servies froides)', 'hv-s': 'surgelés, restent au congélateur jusqu\'à leur tour', citron: 'coupé en deux' },
+    mep: { pdt: 'épluchées, en dés de 1,5 cm', 'sardines-dlz': 'égouttées, sur une assiette (servies froides)', oeufs6: 'cuit dur avec les pommes de terre', 'hv-s': 'surgelés, restent au congélateur jusqu\'à leur tour', citron: 'coupé en deux' },
     steps: [
       '## Avant d\'allumer les taques',
-      'Sors : la grande casserole, la passoire, un saladier (ou grand bol), une assiette, la planche, un couteau, un économe, une fourchette et 1 boîte.',
+      'Sors : la grande casserole, la passoire, un saladier (ou grand bol), une assiette, un bol d\'eau froide, une cuillère, la planche, un couteau, un économe, une fourchette et 1 boîte.',
       'Bouilloire — Remplis-la avec 1 L d\'eau et lance-la maintenant : elle chauffe pendant que tu coupes (bien plus vite que la taque).',
       'Épluche les pommes de terre ({pdt}) à l\'économe, rince-les, puis coupe-les en dés de 1,5 cm, tous de la même taille : ils cuiront en même temps.',
       'Pèse les haricots verts ({hv-s}) : ils restent au congélateur jusqu\'à leur tour.',
@@ -136,20 +137,24 @@ const DINNERS = [
       '## Cuisson',
       'Taque 1 — Dés de pommes de terre dans la casserole, couvre-les avec l\'eau chaude de la bouilloire (2 cm au-dessus). Pas de sel : les sardines sont déjà salées. Couvre avec la grande assiette plate.',
       'Taque 1 — Dès que ça bout (1–2 min), retire l\'assiette avec un torchon (elle est chaude) et baisse à {feu:moyen}. Compte 12 min.',
+      'Taque 1 — Quand il reste 4 min aux pommes de terre : pose doucement {oeufs6} dans l\'eau, un par un, avec la cuillère. Ils cuisent durs avec les pommes de terre et les haricots (9 à 10 min en tout).',
       'Taque 1 — Pique une pomme de terre à la pointe du couteau : elle doit être presque cuite (la pointe entre, avec une petite résistance au centre). Sinon, 2–3 min de plus et repique.',
       'Taque 1 — Seulement maintenant, ajoute les haricots surgelés dans la même casserole. Compte 5 min. (Plus tôt, ils refroidiraient l\'eau, bloqueraient la cuisson des pommes de terre et finiraient trop cuits.)',
       'Pendant ces 5 min, prépare l\'assaisonnement des légumes dans le saladier : moutarde ({moutarde}) + le jus d\'une moitié de citron + huile d\'olive ({huile-ev}) + 2 pincées de poivre + 1 c. à soupe d\'eau chaude de la casserole. Fouette 20 s à la fourchette.',
-      'Taque 1 — Pique encore : la pointe du couteau s\'enfonce sans forcer = cuit. Éteins et égoutte pommes de terre + haricots dans la passoire, 2 min.',
+      'Taque 1 — Pique encore : la pointe du couteau s\'enfonce sans forcer = cuit. Éteins. Sors d\'abord les œufs avec la cuillère et mets-les 2 min dans le bol d\'eau froide. Puis égoutte pommes de terre + haricots dans la passoire, 2 min.',
+      'Écale ton œuf de ce soir (tape-le, roule-le, retire la coquille sous un filet d\'eau) et coupe-le en 4.',
+      '[×2] L\'œuf de demain reste dans sa coquille : il ira au frigo avec la boîte.',
       'Verse les légumes tièdes dans le saladier et mélange doucement avec l\'assaisonnement (moutarde + jus de citron + huile d\'olive + poivre + eau chaude).',
       '## Service',
-      'Dans l\'assiette : les légumes assaisonnés d\'un côté, les sardines froides à côté, sans les mélanger aux légumes chauds et humides. Arrose les sardines du jus de l\'autre moitié de citron et ajoute 1 pincée de poivre.',
+      'Dans l\'assiette : les légumes assaisonnés d\'un côté, les sardines froides et l\'œuf en quartiers à côté, sans les mélanger aux légumes chauds et humides. Arrose les sardines du jus de l\'autre moitié de citron et ajoute 1 pincée de poivre.',
       '## Partage & portion de demain',
       'Partage les légumes en 2 : {part}.',
       'Mange ta portion. Les légumes de demain tiédissent 30 min maximum dans la boîte ouverte, puis boîte fermée au frigo. Garde les sardines de demain à part, dans une petite boîte fermée : tu les serviras froides à côté.'
     ],
     reheat: [
       'Pas besoin de réchauffer : c\'est une salade tiède. Sors la boîte 15 min avant de manger et remue.',
-      'Sers les sardines froides à côté, arrosées d\'un filet de jus de citron et poivrées.'
+      'Sers les sardines froides à côté, arrosées d\'un filet de jus de citron et poivrées.',
+      'Écale l\'œuf dur et coupe-le en 4 par-dessus.'
     ],
     leftover: 'Se mange froid ou à peine tiède : c\'est une salade.',
     tip: 'Petit poisson gras : riche en oméga-3, pauvre en mercure, bien moins cher que le saumon.'
@@ -247,11 +252,11 @@ const DINNERS = [
     tip: 'Les lentilles corail n\'ont pas de peau : ce sont les plus digestes des légumineuses.'
   },
   {
-    id: 'tofu-boulgour', n: 'Tofu doré, poivron & brocoli, couscous perlé',
+    id: 'tofu-couscous', n: 'Tofu doré, poivron & brocoli, couscous perlé', // V5.4 (V53-05) : ancien identifiant tofu-boulgour
     prot: 'tofu', carb: 'couscous-perle', time: '30 min',
     items: [
       { id: 'tofu', role: 'P', g: 160, min: 100, max: 190 }, // V5.3 (R-06) : max 190 g (lipides)
-      { id: 'couscous-perle', role: 'C', g: 65, min: 35, max: 100 },
+      { id: 'couscous-perle', role: 'C', g: 45, min: 25, max: 90 }, // V5.4 (V53-02) : −20 g crus (585 → ≈ 510 kcal)
       { id: 'poivron', role: 'V', g: 100 },
       { id: 'brocoli-s', role: 'V', g: 80 },
       { id: 'pois-s', role: 'V', g: 70 },
@@ -460,7 +465,7 @@ const DINNERS = [
     id: 'poulet-cuisse-pdt', n: 'Cuisses de poulet poêlées, pommes de terre dorées & carottes',
     prot: 'volaille', carb: 'pdt', time: '40 min',
     items: [
-      { id: 'poulet-cuisse', role: 'P', g: 120, min: 80, max: 200 },
+      { id: 'poulet-cuisse', role: 'P', g: 150, min: 100, max: 220 }, // V5.4 (V53-03) : +30 g (29 → ≈ 35 g de protéines)
       { id: 'pdt', role: 'C', g: 220, min: 80, max: 320, label: 'épluchées' },
       { id: 'carotte-s', role: 'V', g: 150 },
       { id: 'huile-ev', role: 'F', g: 8 },
@@ -679,7 +684,7 @@ const DINNERS = [
       'Le poulet doit être brûlant au centre. Ça se mange aussi froid, comme une salade : sors la boîte 10 min avant.'
     ],
     leftover: 'Réchauffe 5 min au poêlon avec 2 c. à soupe d\'eau, ou mange froid comme une salade.',
-    tip: 'Une seule viande à cuire, et les pois chiches ajoutent des fibres sans alourdir. Le couscous perlé remplace le couscous complet (exclu chez toi).'
+    tip: 'Une seule viande à cuire, et les pois chiches ajoutent des fibres sans alourdir.'
   },
   {
     id: 'colin-cumin-polenta', n: 'Colin tomate-cumin & poivron, polenta crémeuse', express: true,
@@ -724,7 +729,7 @@ const DINNERS = [
       'Le poisson doit être bien chaud au centre.'
     ],
     leftover: 'Polenta en tranches et poisson dans sa sauce, au poêlon, assiette dessus, feu doux 7 min.',
-    tip: 'Le poisson maigre cuit dans la sauce, pas dans du gras : très digeste. La polenta remplace le couscous complet (exclu chez toi).'
+    tip: 'Le poisson maigre cuit dans la sauce, pas dans du gras : très digeste.'
   },
   {
     id: 'spaghetti-wok-dinde', n: 'Spaghetti sautés façon wok : dinde, brocoli, carottes & sauce soja-cacahuète légère', express: true,
@@ -901,7 +906,7 @@ const DINNERS = [
       'Vérifie : ça doit fumer et être brûlant au centre. Sinon, 2 min de plus. Le riz se réchauffe toujours à fond, jamais tiède. Ajoute le skyr froid après.'
     ],
     leftover: 'Réchauffe au poêlon avec 3 c. à soupe d\'eau, jusqu\'à ce que ce soit brûlant au centre ; skyr froid après.',
-    tip: 'Version sans haricots rouges (pas encore au catalogue) : le maïs garde l\'esprit chili. Le riz remplace le boulgour (exclu chez toi) : ce souper compte comme une de tes 2 fois de riz de la semaine.'
+    tip: 'Version sans haricots rouges (pas encore au catalogue) : le maïs garde l\'esprit chili. Ce souper compte comme une de tes 2 fois de riz de la semaine.'
   },
   {
     id: 'dahl-express', n: 'Dahl express lentilles corail, tomate & épinards, pain complet grillé', express: true,
@@ -948,7 +953,7 @@ const DINNERS = [
       'Brûlant au centre ? Verse dans l\'assiette et ajoute le skyr froid par-dessus.'
     ],
     leftover: 'Réchauffe avec 4 c. à soupe d\'eau ; pain grillé à sec ; skyr froid après.',
-    tip: 'Les lentilles corail cuisent en 12 min sans trempage : ce sont les plus digestes des légumineuses. Le pain complet grillé remplace le couscous complet (exclu chez toi).'
+    tip: 'Les lentilles corail cuisent en 12 min sans trempage : ce sont les plus digestes des légumineuses.'
   },
   {
     id: 'tofu-laque-haricots', n: 'Tofu en lamelles laqué soja-balsamique, haricots verts & couscous perlé', express: true,
@@ -990,7 +995,7 @@ const DINNERS = [
       'Ajoute 1 trait de sauce soja si c\'est sec. Ça doit être brûlant.'
     ],
     leftover: 'Réchauffe 5 min au poêlon avec 2 c. à soupe d\'eau, assiette plate dessus.',
-    tip: 'Tofu en lamelles : déjà fin, il dore vite avec 2 g d\'huile seulement. Le balsamique donne un côté laqué sans sucre ajouté. Couscous perlé à la place du boulgour (exclu chez toi).'
+    tip: 'Tofu en lamelles : déjà fin, il dore vite avec 2 g d\'huile seulement. Le balsamique donne un côté laqué sans sucre ajouté.'
   },
   {
     id: 'waterzooi', n: 'Waterzooi de poulet allégé (poireaux, carottes, pommes de terre)',
@@ -1169,7 +1174,7 @@ const DINNERS = [
       'Vérifie : ça doit fumer et être brûlant au centre. Sinon, 2 min de plus. Le riz se réchauffe toujours à fond, jamais tiède.'
     ],
     leftover: 'Réchauffe au poêlon avec 3 c. à soupe d\'eau, jusqu\'à ce que ce soit brûlant au centre.',
-    tip: 'La cuisse reste moelleuse en mijotant ; ses lipides sont comptés. Le riz remplace le boulgour (exclu chez toi) : ce souper compte comme une de tes 2 fois de riz de la semaine.'
+    tip: 'La cuisse reste moelleuse en mijotant ; ses lipides sont comptés. Ce souper compte comme une de tes 2 fois de riz de la semaine.'
   },
   {
     id: 'saumon-puree-brocoli', n: 'Saumon poêlé, purée pommes de terre–brocoli au citron',
@@ -1260,7 +1265,7 @@ const DINNERS = [
     prot: 'poisson-blanc', carb: 'pdt', time: '25 min',
     items: [
       { id: 'cabillaud-s', role: 'P', g: 170, min: 110, max: 250 },
-      { id: 'pdt', role: 'C', g: 200, min: 80, max: 320, label: 'épluchées' },
+      { id: 'pdt', role: 'C', g: 240, min: 80, max: 320, label: 'épluchées' }, // V5.4 (V53-02) : +40 g (419 → ≈ 450 kcal)
       { id: 'choufleur-s', role: 'V', g: 180 },
       { id: 'moutarde', role: 'X', g: 10 },
       { id: 'fb-sl', role: 'X', g: 50, label: 'pour la sauce' },
@@ -1304,7 +1309,7 @@ const DINNERS = [
     prot: 'legumineuse', carb: 'couscous-perle', time: '25 min',
     items: [
       { id: 'pchiche', role: 'X', g: 160, label: 'égouttés, rincés' },
-      { id: 'couscous-perle', role: 'C', g: 45, min: 25, max: 90 },
+      { id: 'couscous-perle', role: 'C', g: 25, min: 15, max: 80 }, // V5.4 (V53-02) : −20 g crus (589 → ≈ 515 kcal)
       { id: 'epinard-s', role: 'V', g: 150 },
       { id: 'tomates-cubes', role: 'V', g: 120 },
       { id: 'oignon-s', role: 'V', g: 40 },
@@ -1342,7 +1347,7 @@ const DINNERS = [
       'Brûlant au centre ? Sers avec le skyr froid à côté.'
     ],
     leftover: 'Réchauffe 5 min au poêlon avec 3 c. à soupe d\'eau ; skyr froid à côté.',
-    tip: 'Un souper sans viande à environ 40 g de protéines grâce au skyr. Couscous perlé à la place du couscous complet (exclu chez toi).'
+    tip: 'Un souper sans viande à environ 40 g de protéines grâce au skyr.'
   },
   {
     id: 'lentilles-oeufs', n: 'Lentilles vertes, carottes & oignon, œufs mollets, vinaigrette moutarde',
@@ -1431,7 +1436,7 @@ const DINNERS = [
       'Brûlant au centre ? Ajoute la sauce skyr froide par-dessus.'
     ],
     leftover: 'Réchauffe 5 min au poêlon avec 2 c. à soupe d\'eau ; sauce skyr froide après.',
-    tip: 'Le tempeh est fermenté : plus digeste que beaucoup de légumineuses, avec des protéines complètes. Les penne complètes remplacent le quinoa (exclu chez toi).'
+    tip: 'Le tempeh est fermenté : plus digeste que beaucoup de légumineuses, avec des protéines complètes.'
   },
   {
     id: 'poulet-butternut-curry', n: 'Poulet & butternut au curry doux, couscous perlé',
@@ -1473,7 +1478,7 @@ const DINNERS = [
       'Le poulet doit être brûlant au centre.'
     ],
     leftover: 'Réchauffe 5 min au poêlon avec 3 c. à soupe d\'eau, assiette plate dessus.',
-    tip: 'Le butternut en cubes surgelés : aucun épluchage, doux et naturellement sucré. Couscous perlé à la place du boulgour (exclu chez toi).'
+    tip: 'Le butternut en cubes surgelés : aucun épluchage, doux et naturellement sucré.'
   },
   {
     id: 'goulash-dinde', n: 'Goulash de dinde au paprika, carottes & pommes de terre',
@@ -1604,7 +1609,7 @@ const DINNERS = [
       'Skyr salé-poivré ({skyr-sl}) à côté.'
     ],
     leftover: 'La sauce se réchauffe, et tu y cuis 2 œufs neufs en 7 min : les œufs ne se réchauffent pas.',
-    tip: 'Le pain grillé remplace le couscous (exclu chez toi). Les œufs de demain cuisent demain, dans la sauce faite ce soir : 10 min en tout le midi.'
+    tip: 'Les œufs de demain cuisent demain, dans la sauce faite ce soir : 10 min en tout le midi.'
   },
   {
     id: 'parmentier-poele', n: 'Hachis « parmentier » à la poêle : bœuf 5 %, purée pommes de terre–carottes',
@@ -1692,7 +1697,7 @@ const DINNERS = [
       'Sors la boîte 10 min avant et ajoute la sauce skyr-citron au moment de manger.'
     ],
     leftover: 'Se mange froid, avec la sauce ajoutée au moment de manger. Le lendemain, pas plus tard.',
-    tip: 'Un bol frais, idéal à emporter : il se mange froid. Couscous perlé à la place du quinoa (exclu chez toi).'
+    tip: 'Un bol frais, idéal à emporter : il se mange froid.'
   },
   {
     id: 'poulet-tikka', n: 'Poulet façon tikka (marinade skyr), riz basmati & raïta concombre',
@@ -1822,7 +1827,7 @@ const DINNERS = [
       'Le poisson doit être bien chaud au centre.'
     ],
     leftover: 'Réchauffe doucement au poêlon dans sa sauce, assiette dessus, feu doux 7 min.',
-    tip: 'Le poisson le moins cher du catalogue, au goût très doux. Penne complètes à la place du couscous complet (exclu chez toi).'
+    tip: 'Le poisson le moins cher du catalogue, au goût très doux.'
   },
   {
     id: 'dinde-choux-bxl', n: 'Dinde à la moutarde, choux de Bruxelles poêlés & pommes de terre',
@@ -2271,7 +2276,7 @@ const MARMITON_Q = {
   'sardines-pdt': 'salade pommes de terre sardines',
   'colin-puree': 'colin purée maison',
   'dahl': 'dahl lentilles corail épinards',
-  'tofu-boulgour': 'tofu poêlé poivron brocoli',
+  'tofu-couscous': 'tofu poêlé poivron brocoli',
   'tortilla': 'tortilla espagnole pommes de terre poivron',
   'maquereau-pates': 'pâtes maquereau tomate courgette',
   'dinde-polenta': 'escalope dinde moutarde polenta',
@@ -2339,7 +2344,7 @@ function marmitonUrl(id) {
  * Sert à calculer l'heure de début : repas − (préparation + cuisson + marge réglable). */
 const PREP_TIMES = {
   'curry-poulet': [10, 20, 7], 'pates-poulet': [10, 20, 6], 'sardines-pdt': [10, 20, 5], 'colin-puree': [10, 25, 8], 'dahl': [10, 25, 7],
-  'tofu-boulgour': [10, 20, 6], 'tortilla': [10, 30, 5], 'maquereau-pates': [10, 15, 6], 'dinde-polenta': [10, 20, 7], 'colin-tomate': [8, 22, 8],
+  'tofu-couscous': [10, 20, 6], 'tortilla': [10, 30, 5], 'maquereau-pates': [10, 15, 6], 'dinde-polenta': [10, 20, 7], 'colin-tomate': [8, 22, 8],
   'poulet-cuisse-pdt': [10, 30, 7], 'riz-saute-express': [6, 13, 6], 'spaghetti-poulet-express': [6, 12, 6], 'crevettes-ail-express': [6, 12, 5], /* V5.3 (R-03) : 18–20 min pour un débutant */ 'porridge': [3, 5], 'avoine-oeufs': [4, 6], 'bol-ff': [3, 2], 'ff-banane': [2, 0], 'ff-pomme': [2, 0], 'pdj-placard': [4, 6],
   /* V5.3 — banque */
   'poulet-citron-couscous': [6, 13, 5], 'colin-cumin-polenta': [6, 14, 8], 'spaghetti-wok-dinde': [6, 13, 6], 'penne-crevettes': [5, 14, 5], 'bolognaise-express': [5, 14, 6], 'chili-doux': [6, 13, 7], 'dahl-express': [5, 15, 7], 'tofu-laque-haricots': [6, 12, 6], 'waterzooi': [10, 22, 7], 'stoemp-carottes-dinde': [10, 20, 7], 'stoemp-poireaux-cabillaud': [8, 22, 7], 'poulet-basquaise': [10, 22, 7], 'saumon-puree-brocoli': [8, 22, 6], 'sebaste-poireaux': [8, 18, 7], 'cabillaud-moutarde-choufleur': [7, 18, 7], 'curry-pois-chiches': [7, 16, 6], 'lentilles-oeufs': [10, 27, 4], 'tempeh-brocoli-penne': [7, 15, 6], 'poulet-butternut-curry': [6, 17, 6], 'goulash-dinde': [8, 22, 7], 'pates-sardines-brocoli': [5, 14, 5], 'shakshuka': [5, 15, 10], 'parmentier-poele': [8, 22, 7], 'bol-crevettes': [6, 12, 0], 'poulet-tikka': [12, 15, 7], 'polenta-ragout-poulet': [7, 17, 7], 'pangasius-provencale': [5, 15, 8], 'dinde-choux-bxl': [8, 22, 7], 'overnight-oats': [3, 0], 'pancakes-avoine': [4, 8], 'omelette-epinards': [3, 7], 'tartines-skyr-oeuf': [3, 9], 'muesli-maison': [4, 0], 'porridge-pomme': [3, 6], 'skyr-mandarines': [2, 0], 'tzatziki-pain': [5, 0], 'oeufs-pomme-skyr': [2, 0], 'fb-fruits-rouges': [2, 0], 'soja-flocons-banane': [3, 0]

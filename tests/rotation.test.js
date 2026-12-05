@@ -3,7 +3,8 @@
  * Rejoue 52 semaines comme le fait « Nouvelle semaine » (graine + 104729, historique des 3 semaines d'avant),
  * avec et sans la 2e course du jeudi, et vérifie chaque semaine :
  *  - composition : 1 volaille, 1 volaille ou bœuf, 1 poisson blanc, 1 poisson gras ou crevettes, 1 végétarien ;
- *  - au plus 1 plat avec du riz, au moins 2 express, couscous perlé ≤ 2, pas 2 fois le même plat en 4 semaines ;
+ *  - au plus 1 plat avec du riz, au moins 2 express, couscous perlé ≤ 1 (V5.4, V53-01 : 1 souper + son reste, comme le riz),
+ *    pas 2 fois le même plat en 4 semaines ;
  *  - dimanche 100 % placard/congélateur, viande ou poisson frais seulement lundi, mardi (et jeudi si 2e course) ;
  *  - jamais le même type de protéine ni le même féculent deux soirs de suite ;
  *  - aucune recette avec un produit exclu (thon, charcuterie, whey, lactose, amande, champignon, couscous/boulgour/quinoa).
@@ -54,7 +55,7 @@ function season(thuFresh, weeks, seed0) {
     levels.push(comp ? 'ok' : 'souple');
     ok(new Set(seq).size === 5, '5 plats différents : ' + tag);
     ok(tpls.filter(t => t.rice).length <= 1, 'riz ≤ 1 : ' + tag);
-    ok(tpls.filter(t => t.carb === 'couscous-perle').length <= 2, 'couscous perlé ≤ 2 : ' + tag);
+    ok(tpls.filter(t => t.carb === 'couscous-perle').length <= 1, 'couscous perlé ≤ 1 souper (+ son reste) : ' + tag); // V5.4 (V53-01)
     ok(R('stockDinner')(tpls[0]), 'dimanche placard : ' + tag);
     ok(!R('freshProtein')(tpls[3]), 'mercredi sans frais : ' + tag);
     if (!thuFresh) ok(!R('freshProtein')(tpls[4]), 'jeudi sans frais (pas de 2e course) : ' + tag);

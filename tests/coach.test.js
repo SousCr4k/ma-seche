@@ -90,7 +90,7 @@ for (let k = 0; k < 10; k++) {
   ok(!/dans le rythme/.test(rv.text) && /plancher/.test(rv.text) && /pas/.test(rv.text), 'tirage ' + k + ' : message « ' + rv.text.slice(0, 90) + '… »');
 }
 
-console.log('5. Vitesse max : plus de 1 %/semaine deux semaines de suite → proposer de remonter');
+console.log('5. Vitesse max : plus de 0,8 %/semaine deux semaines de suite → proposer de remonter (V5.4 : 0,8 % au lieu de 1 %)');
 {
   const sim = simulate({ tdee: 2600, intake: 1600, days: 42 }, 5000); const today = COACH.add(start, 42);
   const series = COACH.trend(sim.log, today); const exp = COACH.expenditure(sim.days, series, pf, today);
@@ -143,6 +143,26 @@ for (const off of [['sam'], ['ven', 'sam']]) {
   const sim = simulate({ tdee: 2250, intake: 1830, days: 35, missW: 0.1, missLog: 0.3 }, 8500); const today = COACH.add(start, 35);
   const series = COACH.trend(sim.log, today); const exp = COACH.expenditure(sim.days, series, pf, today);
   ok(exp.missPct > 10, '30 % d\'oublis : la part manquante doit rester comptée (' + exp.missPct + ' %)');
+}
+
+console.log('9. V5.4 — vitesse limitée à 0,8 % du poids par semaine : au-delà 2 semaines de suite → +100 kcal');
+{
+  ok(COACH.MAX_LOSS_PCT === 0.8 && COACH.FAST_ADD === 100, 'constantes : ' + COACH.MAX_LOSS_PCT + ' % et +' + COACH.FAST_ADD + ' kcal');
+  let nFast = 0, nSlow = 0;
+  for (let k = 0; k < 30; k++) {
+    const intake = 1650 + (k % 6) * 60; // de ≈ 1,2 % à ≈ 0,6 %/semaine
+    const sim = simulate({ tdee: 2450, intake, days: 42, missW: 0.1 }, 9000 + k); const today = COACH.add(start, 42);
+    const series = COACH.trend(sim.log, today); const exp = COACH.expenditure(sim.days, series, pf, today);
+    for (const prevPct of [0.85, 0.75]) {
+      const rv = COACH.review({ series, exp, currentAvg: intake, typeKcal: { repos: intake - 50, muscu: intake + 50, marche: intake + 250 }, pf, today, prevReviews: [{ lossPct: prevPct }], feel: { n: 0 }, flags: [], weeksInCut: 6, floor: 1400, protG: 128 });
+      if (rv.status === 'calib' || rv.status === 'goal') continue;
+      const shouldFast = rv.lossPct > 0.8 && prevPct > 0.8;
+      if (shouldFast) { nFast++; ok(rv.status === 'fast' && rv.delta === 100, 'tirage ' + k + ' : perte ' + rv.lossPct.toFixed(2) + ' %/sem. (avant ' + prevPct + ' %) → statut ' + rv.status + ', delta ' + rv.delta + ' (attendu fast, +100)'); ok(/0,8 %/.test(rv.text), 'tirage ' + k + ' : le message doit citer 0,8 %'); }
+      else { nSlow++; ok(rv.status !== 'fast', 'tirage ' + k + ' : perte ' + rv.lossPct.toFixed(2) + ' %/sem. (avant ' + prevPct + ' %) → pas de « trop vite » (statut ' + rv.status + ')'); }
+    }
+  }
+  ok(nFast >= 5 && nSlow >= 5, 'scénarios couverts : ' + nFast + ' trop rapides, ' + nSlow + ' dans la limite');
+  console.log('   ' + nFast + ' revues au-delà de 0,8 % (→ +100 kcal) · ' + nSlow + ' dans la limite');
 }
 
 console.log('\n' + (fails ? '✗ ' + fails + ' échec(s) sur ' + checks + ' vérifications' : '✓ ' + checks + ' vérifications réussies'));

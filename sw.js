@@ -4,7 +4,7 @@
  *    plus de 3 s) : après une mise en ligne, l'iPhone ne mélange plus jamais d'anciens et de nouveaux fichiers,
  *    même si le numéro de version ci-dessous n'a pas été changé ;
  *  • le cache des photos Open Food Facts est limité aux 300 dernières images (comme les tuiles de carte). */
-const VERSION = 'ma-seche-v5.3.0';
+const VERSION = 'ma-seche-v5.4.0';
 const LIB_CACHE = 'ma-seche-lib';
 const TILE_CACHE = 'ma-seche-tiles-osm-v42'; // V4.2 : nouveau cache → l'ancien (tuiles grises « API key required ») est supprimé
 const IMG_CACHE = 'ma-seche-img';
