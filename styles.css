@@ -1147,3 +1147,33 @@ nav.tabs.v5 button { font-size: 11px; }
 .exill .moves figcaption { color: #3d3a36; }
 .exill .xs.muted, .exill .muted { color: #67625b; }
 .exill .link-btn { color: #b8440a; }
+/* ===================== V5.3 ===================== */
+/* V5.3 (G-01) : le geste reste dans le menu ouvert */
+.sheet-card, .full-body, .map-panel { overscroll-behavior: contain; }
+.sheet-bg { touch-action: none; }
+html.scroll-lock body { position: fixed; left: 0; right: 0; overflow: hidden; }
+.sheet-card .grab { height: 5px; padding: 14px 0; background-clip: content-box; box-sizing: content-box; touch-action: none; cursor: grab; }
+/* V5.3 (G-02) */
+main { touch-action: pan-y pinch-zoom; } /* le doigt horizontal reste à l'app, le zoom reste autorisé (N4-04) */
+main.swipe-in-r > :not(.totalbar) { animation: swInR .18s ease-out; }
+main.swipe-in-l > :not(.totalbar) { animation: swInL .18s ease-out; }
+@keyframes swInR { from { transform: translateX(28px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes swInL { from { transform: translateX(-28px); opacity: .4; } to { transform: none; opacity: 1; } }
+/* V5.3 (V52-08) : l'espace des milliers reste visible dans les grands chiffres (« 1 750 kcal », pas « 1750 ») */
+.headline { letter-spacing: -.025em; word-spacing: .12em; }
+.head h1, .rest .big, .hero-k { word-spacing: .12em; }
+/* V5.3 (N4-02) : les dernières zones tactiles sous 44 px */
+button[data-a="log-del"], button[data-a="steps-guide"], .cell .mini[data-a="wdg-move"], .cell .mini[data-a="wdg-tog"] { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.rate button { height: 44px; min-width: 44px; }
+.feel .rate { gap: 4px; }
+.item .side > button, .item .side > a, .qmark { min-width: 44px; min-height: 44px; }
+/* « Bu », « Fait », cases à cocher : 44 × 44 au toucher, le rond visible reste de 30 px */
+.check, .check.on, .ticket .check { width: 44px; height: 44px; flex: 0 0 44px; margin: -7px -7px -7px 0; border-radius: 50%; border: 7px solid transparent; background-clip: padding-box; box-shadow: inset 0 0 0 2px var(--fill2); }
+.check.on { box-shadow: none; }
+.ticket .check { box-shadow: inset 0 0 0 2px rgba(26,10,0,.35); }
+.check::before { display: none; }
+.mini[data-a="have-toggle"], [data-a="man-add"], .btn.sm[data-a="water"] { min-width: 44px; min-height: 44px; justify-content: center; }
+.mini[data-a="have-toggle"] { display: inline-flex; align-items: center; }
+/* V5.3 : questions de la saisie en texte (poids inconnu, quelle cuillère) */
+.t5-ask .row { flex-wrap: wrap; }
+.t5-ask .btn.sm { white-space: nowrap; }

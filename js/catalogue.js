@@ -12,6 +12,7 @@
 const CATALOGUE_DATE = '2026-11-28';
 
 const SOURCES = {
+  hache: 'https://www.delhaize.be/fr/shop/Viande-poisson-et-produits-vegetariens/Preparations/Haches/c/v2MEAPREMIN', // V5.3
   legumes: 'https://www.delhaize.be/fr/shop/Fruits-et-legumes/Legumes-frais/c/v2FRUVEG',
   fruits: 'https://www.delhaize.be/fr/shop/Fruits-et-legumes/Fruits-frais/c/v2FRUFRU',
   pain: 'https://www.delhaize.be/fr/c/v2BAK',
@@ -59,6 +60,8 @@ const GROUP_ALTS = {
   'poisson-blanc': ['poisson-blanc', 'volaille'],
   'poisson-gras': ['poisson-gras', 'poisson-gras-conserve'],
   'poisson-gras-conserve': ['poisson-gras-conserve', 'poisson-gras'],
+  'boeuf': ['boeuf', 'volaille'], // V5.3
+  'crustace': ['crustace', 'poisson-blanc'], // V5.3
   'oeufs': ['oeufs'],
   'laitier-sl': ['laitier-sl'],
   'laitier-maigre': ['laitier-sl'],
@@ -127,6 +130,8 @@ const CATALOGUE = [
   p({ id: 'poulet-cubes', url: 'https://www.delhaize.be/fr/shop/Viandes-poissons-et-produits-vegetariens/Volaille/Poulet/Decoupe-de-poulet/Cubes-de-filet-Poulet/p/F2019081300042380000', b: 'poulet-blanc', n: 'Delhaize Cubes de filet de poulet', r: 'viande', u: '± 400 g', pk: 400, pr: 5.60, st: 'v', ns: 'A', g: 'volaille', key: 'p', m: [112, 23.5, 0, 1.8], cf: 0.75, cold: true, src: 'volaille', note: 'Poids variable (13,99 €/kg).' }),
   p({ id: 'poulet-cuisse', url: 'https://www.delhaize.be/fr/shop/Viandes-poissons-et-produits-vegetariens/Volaille/Poulet/Decoupe-de-poulet/Poulet-Filet-de-cuisse/p/F2019081300042320000', n: 'Delhaize Filet de cuisse de poulet', r: 'viande', u: '± 400 g', pk: 400, pr: 5.20, st: 'v', ns: 'A', g: 'volaille', key: 'p', m: [125, 19.5, 0, 5.2], cf: 0.75, cold: true, src: 'volaille', note: 'Poids variable (12,99 €/kg).' }),
   p({ id: 'dinde', url: 'https://www.delhaize.be/fr/shop/Viandes-poissons-et-produits-vegetariens/Volaille/Dinde/Decoupe-de-dinde/Escalopes-Dinde/p/F1993022600239300000', n: 'Delhaize Escalopes de dinde', r: 'viande', u: '± 385 g', pk: 385, pr: 4.81, st: 'v', ns: 'A', g: 'volaille', key: 'p', m: [107, 23.5, 0, 1.3], cf: 0.75, cold: true, src: 'volaille', note: 'Poids variable (12,49 €/kg).' }),
+  /* V5.3 — ajouté d'après l'audit « Recettes : audit & banque » : VALEURS À VÉRIFIER sur l'étiquette (nom exact, prix, % de matière grasse) */
+  p({ id: 'boeuf5', url: 'https://www.delhaize.be/fr/shop/Viande-poisson-et-produits-vegetariens/Preparations/Haches/Hache-Boeuf/p/F2023041400119920000', n: 'Delhaize Haché pur bœuf 5 % MG (à vérifier)', r: 'viande', u: '500 g', pk: 500, pr: 6.99, st: 'e', sn: 'Prix estimé : à vérifier en magasin', ns: null, g: 'boeuf', key: 'p', m: [125, 20, 0, 5], cf: 0.75, cold: true, verify: true, src: 'hache', note: 'À VÉRIFIER : la page Delhaize « Haché | Boeuf » ne donne ni le prix ni le % de matière grasse. Valeurs d\'étiquette typiques d\'un haché 5 % (125 kcal, 20 g de protéines, 5 g de lipides pour 100 g). Corrige-les avec l\'étiquette (Catalogue → produit → Macros).' }),
 
   /* ---------- POISSONNERIE (frais) ---------- */
   p({ id: 'saumon', url: 'https://www.delhaize.be/fr/shop/Viandes-poissons-et-produits-vegetariens/Poissonnerie/Poissons-frais/Saumon/Filet-de-saumon-Avec-peau/p/F1996110400213800000', n: 'Delhaize Filet de saumon avec peau', r: 'poisson', u: '± 260 g', pk: 260, pr: 5.51, st: 'v', ns: 'A', g: 'poisson-gras', key: 'p', m: [200, 20, 0, 13], cf: 0.8, cold: true, src: 'poisson', note: 'Poids variable (21,19 €/kg).' }),
@@ -219,6 +224,7 @@ const CATALOGUE = [
   p({ id: 'hv-s', url: 'https://www.delhaize.be/fr/shop/Surgeles/Legumes-soupes-et-epices-surgeles/Legumes-nature-surgeles/Haricots-surgeles/Haricots-extra-fins/p/S1992111700270810000', n: 'Delhaize Haricots extra fins surgelés', r: 'surgeles', u: '600 g', pk: 600, pr: 0.99, st: 'v', ns: 'A', g: 'legume', key: 'w', m: [30, 1.8, 4.5, 0.2], src: 'surgLeg' }),
   p({ id: 'brocoli-s', url: 'https://www.delhaize.be/fr/shop/Surgeles/Legumes-soupes-et-epices-surgeles/Legumes-nature-surgeles/Choux-surgeles/Brocolis/p/S1982012100271240000', b: 'brocoli', n: 'Delhaize Brocolis surgelés', r: 'surgeles', u: '600 g', pk: 600, pr: 1.09, st: 'v', ns: 'A', g: 'legume', key: 'w', m: [30, 2.8, 3, 0.4], src: 'surgeles' }),
   p({ id: 'choufleur-s', url: 'https://www.delhaize.be/fr/shop/Surgeles/Legumes-soupes-et-epices-surgeles/Legumes-nature-surgeles/Choux-surgeles/Choux-Fleurs/p/S2016083103667070000', n: 'Delhaize Choux-fleurs surgelés', r: 'surgeles', u: '600 g', pk: 600, pr: 0.69, st: 'v', ns: 'A', g: 'legume', key: 'w', m: [25, 2, 3, 0.3], src: 'surgLeg' }),
+  p({ id: 'choux-bxl-s', url: 'https://www.delhaize.be/fr/shop/Surgeles/Legumes-soupes-et-epices-surgeles/Legumes-nature-surgeles/Choux-surgeles/Choux-de-Bruxelles/p/S1971110100271330000', n: 'Delhaize Choux de Bruxelles surgelés (à vérifier)', r: 'surgeles', u: '750 g', pk: 750, pr: 1.99, st: 'e', sn: 'Prix et format estimés : à vérifier', ns: 'A', g: 'legume', key: 'w', m: [43, 3.4, 5, 0.4], verify: true, src: 'surgeles', note: 'À VÉRIFIER : valeurs d\'étiquette typiques (≈ 43 kcal pour 100 g). Ajouté en V5.3 d\'après l\'audit.' }),
   p({ id: 'carotte-s', url: 'https://www.delhaize.be/fr/shop/Surgeles/Legumes-soupes-et-epices-surgeles/Legumes-nature-surgeles/Carottes-et-pois-surgeles/Carottes-Rondel/p/S2019110400320260000', n: 'Delhaize Carottes en rondelles surgelées', r: 'surgeles', u: '600 g', pk: 600, pr: 0.77, st: 'v', ns: null, g: 'legume', key: 'w', m: [35, 0.8, 7, 0.2], src: 'surgLeg' }),
   p({ id: 'pois-s', url: 'https://www.delhaize.be/fr/shop/Surgeles/Legumes-soupes-et-epices-surgeles/Legumes-nature-surgeles/Carottes-et-pois-surgeles/Petits-pois-Bio/p/S1997082100271550000', n: 'Delhaize Petits pois bio surgelés', r: 'surgeles', u: '450 g', pk: 450, pr: 1.27, st: 'v', ns: 'A', g: 'legume', key: 'w', m: [75, 5.5, 10, 0.5], promo: '2e à −50 %', src: 'surgLeg' }),
   p({ id: 'epinard-s', url: 'https://www.delhaize.be/fr/shop/Surgeles/Legumes-soupes-et-epices-surgeles/Legumes-nature-surgeles/Epinards-surgeles/Epinards-Feuilles-Portions/p/S2024041600763410000', n: 'Delhaize Épinards en feuilles surgelés (portions)', r: 'surgeles', u: '1 kg', pk: 1000, pr: 1.22, st: 'v', ns: 'A', g: 'legume', key: 'w', m: [22, 2.8, 1, 0.4], src: 'surgLeg' }),

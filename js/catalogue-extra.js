@@ -14,7 +14,7 @@ const EXTRA = {
   'pain-harrys': { x: [4, 0.6, 6.5, 1.0], nova: 4, al: ['gluten'] }, 'toast-complet': { x: [3.5, 0.5, 6.5, 1.1], nova: 4, al: ['gluten'] },
   'baguette-grise': { x: [2, 0.4, 5, 1.2], nova: 3, al: ['gluten'] }, 'pain-boerkens': { x: [2.5, 0.5, 7, 1.0], nova: 3, al: ['gluten'] },
   'poulet-filet': { x: [0, 0.5, 0, 0.2], nova: 1 }, 'poulet-aig': { x: [0, 0.5, 0, 0.2], nova: 1 }, 'poulet-cubes': { x: [0, 0.5, 0, 0.2], nova: 1 },
-  'poulet-cuisse': { x: [0, 1.5, 0, 0.2], nova: 1 }, dinde: { x: [0, 0.4, 0, 0.15], nova: 1 },
+  'poulet-cuisse': { x: [0, 1.5, 0, 0.2], nova: 1 }, dinde: { x: [0, 0.4, 0, 0.15], nova: 1 }, boeuf5: { x: [0, 2.2, 0, 0.15], nova: 1 },
   saumon: { x: [0, 2.5, 0, 0.15], nova: 1, al: ['poisson'] }, sebaste: { x: [0, 0.4, 0, 0.2], nova: 1, al: ['poisson'] }, 'cabillaud-f': { x: [0, 0.1, 0, 0.2], nova: 1, al: ['poisson'] },
   oeufs6: { x: [0.4, 2.8, 0, 0.35], nova: 1, al: ['œufs'] }, oeufs10: { x: [0.4, 2.8, 0, 0.35], nova: 1, al: ['œufs'] }, oeufs12: { x: [0.4, 2.8, 0, 0.35], nova: 1, al: ['œufs'] },
   'ff-maigre': { x: [4, 0.1, 0, 0.1], nova: 1, al: ['lait'] }, 'ff-bio': { x: [4, 0.1, 0, 0.1], nova: 1, al: ['lait'] },
@@ -40,7 +40,7 @@ const EXTRA = {
   cacahuete: { x: [4, 7, 8, 0], nova: 1, al: ['arachides'] }, amandes: { x: [4, 4, 12, 0], nova: 1, al: ['fruits à coque'] },
   noix: { x: [2.6, 6, 6.7, 0], nova: 1, al: ['fruits à coque'] }, tournesol: { x: [2.6, 4.5, 8.6, 0], nova: 1 },
   'colin-s': { x: [0, 0.2, 0, 0.25], nova: 1, al: ['poisson'] }, 'pangasius-s': { x: [0, 0.3, 0, 0.2], nova: 1, al: ['poisson'] }, 'crevettes-s': { x: [0, 0.2, 0, 0.6], nova: 1, al: ['crustacés'] }, 'thon-nat': { x: [0, 0.3, 0, 0.8], nova: 1, al: ['poisson'] }, 'maquereau-nat': { x: [0, 3, 0, 0.9], nova: 1, al: ['poisson'] }, 'cabillaud-s': { x: [0, 0.1, 0, 0.2], nova: 1, al: ['poisson'] }, 'cabillaud-s675': { x: [0, 0.1, 0, 0.2], nova: 1, al: ['poisson'] },
-  'hv-s': { x: [2, 0, 3, 0], nova: 1 }, 'brocoli-s': { x: [1.5, 0.1, 2.6, 0], nova: 1 }, 'choufleur-s': { x: [2, 0, 2, 0], nova: 1 }, 'carotte-s': { x: [5, 0, 2.7, 0.1], nova: 1 },
+  'hv-s': { x: [2, 0, 3, 0], nova: 1 }, 'brocoli-s': { x: [1.5, 0.1, 2.6, 0], nova: 1 }, 'choufleur-s': { x: [2, 0, 2, 0], nova: 1 }, 'choux-bxl-s': { x: [3.8, 0.1, 2.2, 0], nova: 1 }, 'carotte-s': { x: [5, 0, 2.7, 0.1], nova: 1 },
   'pois-s': { x: [4.5, 0.1, 5, 0], nova: 1 }, 'epinard-s': { x: [0.4, 0.1, 2.2, 0.1], nova: 1 }, 'poireau-s': { x: [3, 0, 2.2, 0], nova: 1 }, 'oignon-s': { x: [5, 0, 1.7, 0], nova: 1 },
   'champi-s': { x: [0.4, 0, 1.2, 0], nova: 1 }, 'butternut-s': { x: [2.5, 0, 2, 0], nova: 1 }, 'framboise-s': { x: [4.5, 0, 6, 0], nova: 1 }, 'fruitsrouges-s': { x: [6, 0, 4, 0], nova: 1 }
 };

@@ -80,11 +80,21 @@ const COACH = (() => {
     return Math.round(bmr * f / 10) * 10;
   }
 
-  /* days : [{ date, kcal, complete }] (apport du jour, journée utilisable ou non)
+  /* days : [{ date, kcal, complete, untracked }] (apport du jour, journée utilisable ou non ;
+   *   untracked = jour que tu as CHOISI de ne pas suivre : week-end « Sans suivi », pause — V5.3, V52-01)
    * renvoie { tdee, margin, measured, prior, nDays, calib (0–1), window } */
   function expenditure(days, series, pf, today) {
     const prior = pf.tdeePrior || formulaTDEE(pf) || ((pf.maintenanceKcal || 2100) + 100);
-    const from = add(today, -28), to = add(today, -1);
+    // V5.3 (V52-01) : la fenêtre de 28 jours s'allonge des jours « sans suivi » choisis (jusqu'à 42 jours),
+    // pour garder assez de journées mesurées. Sinon, avec le vendredi et le samedi sans suivi, il ne restait que
+    // 20 jours sur 28 et la marge ne descendait jamais sous ± 200 kcal : calibrage sans fin.
+    const to = add(today, -1); let back = 28;
+    for (let k = 0; k < 4; k++) {
+      const f = add(today, -back);
+      const u = days.filter(d => d.date >= f && d.date <= to && d.untracked && !(d.complete && d.kcal > 600)).length;
+      const nb = Math.min(42, 28 + u); if (nb === back) break; back = nb;
+    }
+    const from = add(today, -back);
     const use = days.filter(d => d.date >= from && d.date <= to && d.complete && d.kcal > 600);
     const n = use.length;
     let measured = null, span = 0;
@@ -108,10 +118,15 @@ const COACH = (() => {
     const tdee = measured == null ? prior : prior * (1 - calib) + measured * calib;
     // V5.2 (V51-02) : marge élargie — 340/√(semaines) au lieu de 300, plus un terme pour les journées non notées
     // dans la fenêtre (10 % d'oublis ≈ +25 kcal). Simulation : moins de 10 % des estimations hors marge.
-    const miss = span > 0 ? Math.max(0, 1 - n / span) : 0;
+    // V5.3 (V52-01) : un jour que tu as choisi de ne pas suivre (week-end « Sans suivi », pause) n'est PAS un oubli.
+    // Avant, il comptait comme « manquant » et la marge restait au-dessus de ± 200 kcal : le coach ne sortait jamais du calibrage.
+    let untr = 0;
+    if (span > 0) { const first = use[0].date, last = use[use.length - 1].date; untr = days.filter(d => d.date >= first && d.date <= last && d.untracked && !(d.complete && d.kcal > 600)).length; }
+    const expected = Math.max(n, span - untr);
+    const miss = expected > 0 ? Math.max(0, 1 - n / expected) : 0;
     const dataMargin = 340 / Math.sqrt(Math.max(1, n / 7)) + 250 * miss;
     const margin = round(350 * (1 - calib) + dataMargin * calib, 10);
-    return { tdee: round(tdee, 10), margin, measured: measured == null ? null : Math.round(measured), prior, nDays: n, calib, span };
+    return { tdee: round(tdee, 10), margin, measured: measured == null ? null : Math.round(measured), prior, nDays: n, calib, span, untracked: untr, missPct: Math.round(miss * 100) };
   }
 
   /* Bilan hebdomadaire. inp = { series, exp, currentAvg, planTypes:{repos:n,…}, typeKcal:{repos:…}, pf, today,
@@ -130,7 +145,7 @@ const COACH = (() => {
     Object.assign(base, { lossKg, lossPct, targetKg, trend: now.t });
     if (pf.goalWeight && now.t <= pf.goalWeight) return Object.assign(base, { status: 'goal', text: 'Ton poids tendance (' + kg(now.t) + ') a atteint ton objectif. Je propose la sortie de sèche : +100 kcal par semaine jusqu\'au maintien, pour stabiliser ton poids.' });
     const CALIB_MARGIN = 200;
-    if (exp.nDays < 14 || exp.margin > CALIB_MARGIN || lossKg == null) return Object.assign(base, { status: 'calib', text: 'Calibrage en cours : ' + exp.nDays + ' journée' + (exp.nDays > 1 ? 's' : '') + ' complète' + (exp.nDays > 1 ? 's' : '') + ' mesurée' + (exp.nDays > 1 ? 's' : '') + ', dépense ' + fr(exp.tdee) + ' ± ' + exp.margin + ' kcal. Je n\'ajuste rien tant que la marge dépasse ± ' + CALIB_MARGIN + ' kcal (il faut au moins 14 journées complètes, en pratique environ 3 semaines).' });
+    if (exp.nDays < 14 || exp.margin > CALIB_MARGIN || lossKg == null) return Object.assign(base, { status: 'calib', text: 'Calibrage en cours : ' + exp.nDays + ' journée' + (exp.nDays > 1 ? 's' : '') + ' complète' + (exp.nDays > 1 ? 's' : '') + ' mesurée' + (exp.nDays > 1 ? 's' : '') + ', dépense ' + fr(exp.tdee) + ' ± ' + exp.margin + ' kcal. Je n\'ajuste rien tant que la marge dépasse ± ' + CALIB_MARGIN + ' kcal (il faut au moins 14 journées complètes et des pesées régulières : 3 à 4 semaines si tu notes presque tous les jours que tu suis ; les jours « sans suivi » ne comptent pas comme des oublis).' });
     if (inp.flags && inp.flags.length) return Object.assign(base, { status: 'wait', text: 'Cette semaine : ' + inp.flags.join(', ') + '. Ça fait bouger l\'eau, pas le gras : j\'attends une semaine avant d\'ajuster.' });
     const prev = (inp.prevReviews || []).slice(-1)[0];
     const fast = lossPct > 1 && prev && prev.lossPct > 1;

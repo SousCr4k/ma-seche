@@ -1,4 +1,135 @@
-# Ma sèche — V5.2
+# Ma sèche — V5.3
+
+**V5.3** (doc d'audit à jour : onglets « Défilement & glissements » et « Recettes : audit & banque », plus les défauts restants du contre-audit V5.2). Tes données V5.2 sont reprises automatiquement. **Ta semaine en cours ne change pas** : la nouvelle rotation des soupers démarre à la prochaine « Nouvelle semaine ».
+
+### Tests lancés avant livraison
+- `node tests/parse.test.js` : **166 vérifications réussies** (133 de la V5.2 + 33 nouvelles pour V52-02 à V52-06).
+- `node tests/coach.test.js` : **279 vérifications réussies** (198 + 81 nouvelles : week-end « sans suivi », V52-01).
+- `node tests/rotation.test.js` (nouveau) : **3 563 vérifications réussies**. Il rejoue 52 semaines avec et sans la 2e course du jeudi, et vérifie chaque semaine la composition, le riz, les express, le couscous perlé, la règle des 4 semaines, le dimanche « placard », le frais, les féculents et protéines d'affilée, et les produits interdits dans les 62 recettes.
+- Les 81 vues « mode cuisine » des 42 soupers (souper et dîner du lendemain) : aucune quantité manquante, aucun « couvercle ».
+- Navigateur (iPhone 15 simulé) : **38 / 38** pour la V5.3 (liste ci-dessous), et les tests des V4.4, V4.5, V5.0, V5.1 et V5.2 repassent sans erreur. Seules différences voulues : bannière, filtre « ⚡ Express (≤ 20 min) » au lieu de « ≤ 15 min », 0 bouton sous 44 px sur Aujourd'hui.
+
+Tests de la fin de l'onglet « Défilement & glissements » (simulés au doigt dans Chrome : **à revérifier sur ton iPhone**, comme le dit l'audit) :
+
+| Test | Résultat |
+|---|---|
+| Menu ouvert, page du fond à 400 px, on fait défiler le menu jusqu'au bout et au-delà | le fond reste à 400 px ✓ |
+| Tirer la barre grise de 160 px | le menu se ferme, la page revient à 400 px ✓ |
+| Tirer la barre grise de 60 px lentement | le menu reste ouvert ✓ |
+| Plein écran (mode cuisine) | page bloquée pendant, rendue après ✓ |
+| Glisser une ligne du journal vers la gauche | **elle est toujours supprimée** ✓ (et on reste sur le Journal) |
+| Cartes des exercices | défilent toujours sur le côté ✓ |
+| Zoom à 2 doigts | `main` = `pan-y pinch-zoom`, rien ne bloque le zoom ✓ |
+| Glisser sur chaque réglage de Moi (21 barres, listes et interrupteurs, sur les 6 pages) et sur le type de journée | **aucun réglage ne change** ✓ |
+| Plan → Repas : glisser sur le contenu | jour suivant / précédent ✓ |
+| Plan : glisser sur la barre Repas / Recettes / Courses / Sport | vue suivante ✓ |
+| Courses : glisser le contenu | Semaine → Mois ✓ ; au bout (Catalogue), rien ✓ |
+| Progrès : glisser le contenu | Poids → Corps ✓ ; sur un graphique, rien ✓ |
+| Aujourd'hui, geste vertical, départ à moins de 24 px du bord, petit geste lent, souris, menu ouvert | rien ne change ✓ |
+
+### G-01 et G-02 (onglet « Défilement & glissements »)
+- **G-01** : le code de l'audit est repris tel quel (CSS + `syncScrollLock` + `sheetDrag`). `syncScrollLock()` est appelé à la fin d'`openSheet`, `closeSheet`, `closeOverlay`, et de `renderOverlay` sur **tous** ses chemins de sortie : son ancien corps s'appelle `renderOverlay0`, et `renderOverlay` l'appelle puis bloque ou débloque.
+- **G-02** : le code `swipeNav` de l'audit est repris, avec `data-swipe` sur la barre Semaine / Mois / Stock / Catalogue. **Un seul changement, et il était nécessaire** : dans l'audit, `LP.ghost = true` est posé **avant** `btns[j].click()`. Or l'écouteur « clic fantôme » de l'app avale tout clic qui suit `LP.ghost` : le glissement ne faisait donc **rien** (vérifié au robot : le jour restait « lundi »). Le clic passe maintenant juste avant `LP.ghost = true`. Le reste est identique (seuils, exclusions, animation, « Réduire les animations »).
+
+### Recettes (onglet « Recettes : audit & banque »)
+- **R-01** : `MONTH_CYCLE` est **remplacé par la règle de rotation** (engine.js, `generateDinners`). L'ancien tableau reste dans le code, marqué « héritage », mais rien ne l'utilise. Chaque semaine (dimanche soir → jeudi soir) :
+  - 1 volaille, 1 volaille ou bœuf 5 %, 1 poisson blanc, 1 poisson gras ou crevettes, 1 végétarien (légumineuses, tofu, tempeh ou œufs) ;
+  - **riz au plus 1 souper** (= 2 repas avec le reste du lendemain), **au moins 2 express ⚡**, couscous perlé 2 fois au plus, pommes de terre et pâtes 2 fois au plus ;
+  - pas deux fois le même plat en moins de 4 semaines ; les plats servis il y a le plus longtemps passent en premier (34 à 36 plats différents sur 8 semaines dans les tests, l'exemple de l'audit en a 35) ;
+  - tes règles pratiques restent prioritaires : dimanche 100 % placard / congélateur, viande ou poisson frais seulement lundi, mardi et jeudi (le jeudi seulement si la 2e course du jeudi est active), jamais la même protéine ni le même féculent deux soirs de suite.
+
+  « Autre combinaison », les soupers verrouillés 🔒, « Changer ce plat », les favoris ❤️ et l'aperçu du Mois suivent la même règle. Courses → Mois affiche les 4 semaines qui viendront vraiment. Si une semaine ne peut pas tout respecter (par ex. sans 2e course du jeudi : la viande fraîche ne tient pas jusqu'au jeudi), l'app assouplit dans cet ordre : répétition sur 1 semaine au lieu de 4, puis deux volailles d'affilée, puis les seules règles pratiques. Si tu échanges ou changes un plat hors de la règle, un message te le signale (sans rien bloquer).
+- **R-02** : curry de poulet, étape « Attends la grosse ébullition… environ 8 min » → « Attends que l'eau rebouille (1 à 2 min) ».
+- **R-03** : les express affichent **« ⚡ 15 à 20 min »** (carte du repas, Recettes, « Changer ce plat »). Le badge ⚡ n'était affiché nulle part avant : il l'est maintenant. Le filtre « ≤ 15 min » devient « ⚡ Express (≤ 20 min) ». L'heure de début compte 18 à 19 min pour les 3 express de la V5.2.
+- **R-04** : la banque utilise 30 produits du catalogue qui ne servaient à rien (saumon, sébaste, pangasius, tempeh, tofu en lamelles, lentilles vertes, pois chiches, poireaux, chou-fleur, butternut, concombre, mandarines, oranges, noix, passata, maïs…).
+- **R-05** : légumes et épices variés dans la banque (poireaux, chou-fleur, butternut, choux de Bruxelles ; cumin, paprika, curry, herbes, citron, moutarde).
+- **R-06** : huile **3 g** au lieu de 6 g (tofu doré) et 8 g (tortilla) ; tofu plafonné à 190 g. Poisson gras ou crevettes **1 fois par semaine** via la rotation. Les nouveaux plats aux œufs restent à 2 œufs par portion.
+
+**39 recettes ajoutées à `recipes.js`** (même format que les autres : rôles P/C/V/X/F/S, min/max, mise en place, étapes « grand débutant » avec quantités, feu et repères de cuisson, réchauffage, reste, astuce, temps, lien Marmiton), toutes passées par `kotTransform` : ustensiles extraits, bouilloire, grande assiette plate au lieu du couvercle, préchauffage des taques. Il y a maintenant **42 soupers, 12 déjeuners et 8 collations**.
+
+Adaptations à tes règles (l'audit utilisait des produits que tu as exclus) :
+
+| Recette de l'audit | Changement |
+|---|---|
+| 1. Poulet citron-cumin | couscous complet → **couscous perlé** |
+| 2. Colin tomate-cumin | couscous complet → **polenta** |
+| 6. Chili doux bœuf | boulgour → **riz basmati** (compte comme riz) |
+| 7. Dahl express | couscous complet → **pain complet grillé** |
+| 8. Tofu laqué | boulgour → **couscous perlé** |
+| 12. Poulet basquaise | boulgour → **riz basmati** (compte comme riz) |
+| 16. Curry de pois chiches | couscous complet → **couscous perlé** |
+| 18. Tempeh doré | quinoa → **penne complètes** |
+| 19. Poulet & butternut | boulgour → **couscous perlé** |
+| 24. Bol crevettes | quinoa → **couscous perlé** |
+| 27. Pangasius provençale | couscous complet → **penne complètes** |
+| 17. Lentilles vertes & œufs | 2 œufs fixes par portion (au lieu de « 2 à 3 ») pour rester sous 15 g de lipides |
+
+Autres choix :
+- le couscous perlé cuit 9 min dans l'eau de la bouilloire (il ne se prépare pas « dans un bol » comme le couscous fin) ; les recettes express le restent (15 à 20 min) ;
+- les crevettes ont leur propre catégorie (`crustace`) : le crevettes à l'ail express compte maintenant comme « poisson gras ou crevettes » ;
+- **shakshuka** et **lentilles & œufs mollets** : les œufs ne se réchauffent pas bien. Quand tu cuisines en double, la shakshuka met la moitié de la sauce de côté et tu y poches 2 œufs neufs le midi ; les œufs du lendemain des lentilles cuisent 9 min (durs). Pour ça, une étape peut commencer par `[×2]` (affichée seulement en double) ou `[×1]` (seulement pour 1 portion) ;
+- **overnight oats** : préparé la veille. La carte du souper de la veille affiche « 🌙 Ce soir : prépare le déjeuner de demain » ;
+- yaourt soja, flocons & banane : collation « option végétale », moins protéinée (13 g), comme le dit l'audit ;
+- muscade, aneth : « si tu en as », pas ajoutés au catalogue.
+
+Exemple réel de la rotation sur 8 semaines (avec la 2e course du jeudi) :
+
+| | Dimanche | Lundi | Mardi | Mercredi | Jeudi |
+|---|---|---|---|---|---|
+| S1 | Lentilles vertes & œufs | ⚡ Spaghetti poulet express | Cabillaud moutarde | ⚡ Bol crevettes | Dinde moutarde & polenta |
+| S2 | Colin purée | Tempeh doré | Stoemp carottes & dinde | ⚡ Pâtes sardines-brocoli | ⚡ Poulet citron-cumin |
+| S3 | Sardines & pommes de terre | Curry pois chiches | Cuisses de poulet | ⚡ Pangasius provençale | ⚡ Riz sauté (riz) |
+| S4 | Stoemp poireaux & cabillaud | ⚡ Chili doux (riz) | ⚡ Crevettes à l'ail | ⚡ Dahl express | Poulet & butternut |
+| S5 | Lentilles vertes & œufs | ⚡ Bolognaise express | Dinde & choux de Bruxelles | Colin tomate-paprika | ⚡ Penne crevettes |
+| S6 | ⚡ Pâtes sardines-brocoli | Waterzooi | Tofu doré | ⚡ Colin tomate-cumin | Poulet basquaise (riz) |
+| S7 | Colin purée | Pâtes au maquereau | Hachis parmentier | ⚡ Shakshuka | ⚡ Spaghetti wok dinde |
+| S8 | Sardines & pommes de terre | Poulet tikka (riz) | Dahl | ⚡ Pangasius provençale | ⚡ Poulet citron-cumin |
+
+### Catalogue
+- **Haché pur bœuf 5 % MG** (`boeuf5`) et **choux de Bruxelles surgelés** (`choux-bxl-s`) ajoutés, avec « (à vérifier) » dans leur nom, un prix estimé (≈) et une note dans leur fiche. La page Delhaize « Haché | Boeuf » ne donne ni le prix ni le % de matière grasse, et la page des choux de Bruxelles n'a pas pu être lue. Valeurs d'étiquette typiques de l'audit : bœuf 125 kcal, 20 g de protéines, 5 g de lipides ; choux ≈ 43 kcal pour 100 g. **Corrige-les avec l'étiquette en magasin** (fiche du produit → prix et macros).
+- Groupes de remplacement : bœuf ↔ volaille, crevettes ↔ poisson blanc. Le bœuf et les crevettes s'affichent « cru » dans les quantités.
+
+### Défauts du contre-audit V5.2
+- **V52-01 (critique)** : un jour que tu as **choisi** de ne pas suivre n'est plus compté comme un oubli : jours en pause, et vendredi soir / samedi / dimanche avant le souper quand ton week-end est « Sans suivi ». La fenêtre de 28 jours s'allonge de ces jours (42 jours au plus), pour garder assez de journées mesurées. En simulation (10 tirages, 6 semaines) : samedi sans suivi → marge ± 170 kcal au pire (V5.2 : ± 210, bloqué) ; vendredi + samedi → ± 170 (V5.2 : ± 260). Le coach sort du calibrage dans tous les tirages. Un vrai oubli compte toujours. Le texte « environ 3 semaines » est corrigé.
+- **V52-02 (critique)** : une unité inconnue pour l'aliment **pose une question** au lieu de compter 1 g : « une boîte de pois chiches » → « Combien pèse la boîte (égouttée) ? ≈ 250 g / Autre poids », « une assiette de pâtes » → ≈ 300 g, à confirmer. « Tout ajouter » reste grisé tant que tu n'as pas répondu. « Canette » n'est plus confondue avec « boîte » : une canette = 33 cl (coca, Jupiler). « Une assiette / une portion / un bol de pâtes » = pâtes cuites, sans demander cru ou cuit.
+- **V52-03** : quantités en lettres : « un litre » = 1 000 ml, « un demi litre » = 500, « deux kilos » = 2 000 g, « un demi kilo » = 500 g, « cinq cents grammes » = 500, « deux cent cinquante grammes » = 250.
+- **V52-04** : « un bol de porridge » ou « de flocons » = **50 g de flocons secs** (188 kcal) au lieu de 250 g (938 kcal).
+- **V52-05** : **30 aliments en double** entre la base générique et le hors-plan ont maintenant **une seule valeur** pour 100 g, et la recherche n'en montre qu'une ligne (avec les deux unités). Valeurs revues pour les écarts les plus gros : café au lait 35 kcal / 100 ml, vol-au-vent 160, sauce tomate 50, vinaigrette 450. Gaufre de Liège : 430 partout.
+- **V52-06** : « un grand verre » (×1,25), « une grosse banane » (×1,25), « un petit bol » (×0,75) sont compris. « Une cuillère de miel » demande « c. à café ou c. à soupe ? ». « 200 g de poulet,80 g de riz » donne bien 2 lignes (« 1,5 kg » reste un nombre). Une ligne de plus de 1 kg sans calories (2 L d'eau) ne demande plus de confirmation.
+- **V52-07** : la pause maintien et la sortie de sèche ne rajoutent plus +100 (muscu) / +300 (marche) **par-dessus** ta dépense mesurée. L'écart entre les jours est gardé, mais centré : la moyenne de ta semaine = ta dépense mesurée (≈ −86 kcal/jour avec 3 séances et 1 marche, comme calculé par l'audit). Sans dépense mesurée, rien ne change.
+- **V52-08** : grands chiffres moins resserrés (−0,025 em au lieu de −0,035) et espace des milliers élargie : « 1 700 kcal » se lit bien.
+
+### Autres points du contre-audit V5.2
+- **N4-02** : les derniers boutons sous 44 px passent à 44 × 44 : croix de suppression d'une pesée, Monter / Descendre et Visible / Masqué dans Personnaliser, « Réglages des pas », « Bu » et « Fait » (le rond visible reste de 30 px), « J'en ai déjà » et « + » dans Courses, + / − de l'eau, notes Énergie et Faim. Mesure du robot : **0 élément sous 44 px** sur Aujourd'hui (sauf un lien dans une phrase), Courses, Progrès → Poids, Progrès → Ressenti et Personnaliser.
+- **Correction du LISEZMOI V5.2** : il annonçait « 0 élément sous 44 px sur Courses ». C'était **faux** : le contre-audit en a mesuré 18 (mon test de la V5.2 ne comptait pas les petits boutons de la liste). Il y en a 0 en V5.3, mesurés avec un test plus large.
+- **N3-08** : le bonus de recherche de tes produits du plan passe de +2,5 à **+6** : « poulet » donne d'abord tes aiguillettes ou ton filet (avant « Poulet rôti »), « riz » ton riz basmati (avant « Riz cuit »).
+- **N3-06** : 15 soupers express au lieu de 3, et la rotation en met au moins 2 par semaine.
+- **N3-05** : 62 recettes (42 soupers, 12 déjeuners, 8 collations), sans compter les tiennes. Les photos restent les tiennes (bouton « ma photo »).
+
+### Pas fait, ou en partie (avec la raison)
+- **Mode « compose ton souper »** (idée de l'audit) : pas fait. Ce n'était pas dans ta liste pour la V5.3, et il demande un écran à part (choix + calcul + courses). Le tableau reste dans le doc d'audit.
+- **Haricots rouges, chicons, patate douce, edamame, chou rouge** : pas ajoutés au catalogue (seuls le bœuf 5 % et les choux de Bruxelles étaient demandés). Le chili garde le maïs.
+- **N5-02** (CSS en double) : pas traité ; la V5.3 ajoute un bloc CSS à la fin, sans `!important`. **N3-17** (app.js en un seul fichier) : pas traité, pour ne rien casser.
+- **N2-13, N3-10** (valeurs d'étiquette) et le prix du bœuf 5 % et des choux de Bruxelles : il faut tes scans ou tes relevés en magasin.
+- Les 39 recettes sont **calculées et relues, pas cuisinées ni goûtées** (comme le dit l'audit). Garde 5 minutes de marge les premières fois.
+
+### Ce qui a changé, fichier par fichier
+- **js/app.js** : version V5.3 et bannière ; G-01 (`syncScrollLock`, `openSheet`, `closeSheet`, `renderOverlay` → `renderOverlay0`, `closeOverlay`, `sheetDrag`) ; G-02 (`swipeNav`, `data-swipe` sur Semaine / Mois / Stock / Catalogue) ; rotation (`newWeekObj`, `rotHist`, `rotGen`, `newweek`, `reroll`, reroll avec verrous, `regenDinner`, `favBoost`, `swapWarnings`, migration `weekHist` et `flags.v53`, texte du Mois) ; temps « ⚡ 15 à 20 min » (`tplTime`, `tplMinutes`, filtre Express) ; étapes `[×2]` / `[×1]` (`batchSteps`) ; rappel overnight oats sur le souper de la veille ; questions « poids inconnu » et « quelle cuillère » dans la saisie texte (`t5-unk`) ; coach : jours « sans suivi » (`untrackedByChoice`) ; maintien centré ; bonus de recherche +6 ; garde-fou 1 kg seulement si > 150 kcal.
+- **js/engine.js** : rotation (`rotCat`, `dinnersPractical`, `dinnersComposition`, `dinnersValid`, `rotationSearch`, `generateDinners`, `monthWeeks`, `rotOpts`) ; `MONTH_CYCLE` gardé en héritage, plus utilisé ; `maintienKcal` centré (V52-07) ; bœuf dans la durée de conservation ; bœuf et crevettes « cru ».
+- **js/recipes.js** : R-02, R-03, R-06 ; crevettes à l'ail en `crustace` ; 28 soupers, 6 déjeuners, 5 collations ; temps et liens Marmiton ; commentaire sur `[×2]` / `[×1]`.
+- **js/catalogue.js** : haché pur bœuf 5 % et choux de Bruxelles surgelés (« à vérifier ») ; page source des hachés ; groupes bœuf et crevettes.
+- **js/catalogue-extra.js** : fibres, graisses saturées et sel des 2 nouveaux produits.
+- **js/coach.js** : jours « sans suivi » hors de la marge (V52-01), fenêtre allongée, texte du calibrage.
+- **js/foods5.js** : V52-02 à V52-06 (unités inconnues, canette, assiette, cuillère, nombres en lettres, adjectifs, virgule collée, bol de flocons, doublons alignés, miel en c. à soupe).
+- **styles.css** : G-01, G-02, V52-08, N4-02, boutons des questions de la saisie texte (bloc « V5.3 » à la fin).
+- **sw.js** : cache `ma-seche-v5.3.0`.
+- **tests/rotation.test.js** (nouveau), **tests/parse.test.js** et **tests/coach.test.js** (nouveaux cas).
+- **LISEZMOI.md** : cette section et la correction du chiffre de la V5.2.
+- Pas changés : index.html, manifest, foodsdb.js (les doublons sont alignés au chargement par foods5.js), les autres fichiers.
+
+---
+
+## Rappel : V5.2
 
 **V5.2** (corrections du contre-audit de la V5.1, dans l'ordre demandé) :
 
@@ -73,7 +204,7 @@ Résultats de l'annexe C :
 
 **Niveau 4**
 - **N4-01** : en thème clair, le gris et l'orange des **textes** sont plus foncés : gris #67625b (5,4:1) et orange #b8440a (4,9:1). Les grands chiffres gardent un orange vif (≥ 3:1), et les badges et boutons orange ont un texte foncé. La carte « prochain repas » est sur un orange plus profond (texte blanc à 4,7:1). Les textes de la carte d'exercice sont maintenant lisibles en thème sombre.
-- **N4-02** : boutons, puces, onglets de segment, « ? », prix, « + Noter », « Bu », mise en place, menus : **au moins 44 px** de haut. Sur Courses, 0 élément sous 44 px dans le test.
+- **N4-02** : boutons, puces, onglets de segment, « ? », prix, « + Noter », « Bu », mise en place, menus : **au moins 44 px** de haut. ~~Sur Courses, 0 élément sous 44 px dans le test.~~ **Faux** : le contre-audit en a mesuré 18. Corrigé en V5.3 (voir plus haut).
 - **N4-05** : le poids du profil **suit ton poids tendance** dès la première pesée. Il sert pour les kcal des pas et des trajets, les g de protéines par kg et la dépense de départ. Dans Objectifs, le champ devient « Poids actuel : suit ton poids tendance ».
 - **N4-06** : **une seule fonction** modifie l'ajustement : boutons ±50, conseils et bilan du coach. Les limites sont les mêmes partout : ±800 kcal, et jamais un jour sous ton plancher. Plus de saut de −600 à −500 en un toucher.
 - **N4-07** : l'**âge n'est plus effacé** à la migration. Un champ Âge est dans Objectifs, avec un avertissement s'il manque.
@@ -241,7 +372,7 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V5.1)
+## Mettre à jour l'app (ex. passer à la V5.3)
 
 Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (en particulier les nouveaux `js/coach.js` et `js/foods5.js`, ainsi que `js/foodsdb.js`, `js/activity.js` et le dossier `scriptable/`), accepte de remplacer les fichiers existants, puis Commit. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. L'iPhone récupère la nouvelle version à l'ouverture suivante. Tes données sont conservées. Dans Moi (ex-Réglages), la version affichée doit être **V5.1** ; au premier lancement, une bannière « Mise à jour V5.1 installée » s'affiche.
 

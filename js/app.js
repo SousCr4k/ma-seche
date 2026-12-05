@@ -8,8 +8,8 @@
   'use strict';
 
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '5.2.0';
-  const APP_LABEL = 'V5.2';
+  const APP_VERSION = '5.3.0';
+  const APP_LABEL = 'V5.3';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -29,7 +29,7 @@
     return {
       v: 3, created: new Date().toISOString(), lastBackup: null,
       profile: { weightKg: 60, heightCm: 160, phase: 1, mode: 'seche', kcalAdjust: 0, protG: 128, fatG: 48, superplus: 'gratuite', programStart: start, autoCheapest: true, goalWeight: 55, maintenanceKcal: 2100, dial: 6, ratePct: 0.6, sex: 'h', startWeight: 60 },
-      week: newWeekObj(start, seed, OPTIMAL_WEEK, {}, 0),
+      week: newWeekObj(start, seed, OPTIMAL_WEEK, {}, []), weekHist: [],
       stockHave: {}, priceOverrides: {}, macroOverrides: {}, off: {}, inventory: {}, urlOverrides: {}, month: { checked: {} },
       aisleOrder: RAYONS.map(r => r.id),
       sched: { targetWake: '07:30', sleepH: 8, waterGoal: 2400, vacuum: false },
@@ -40,9 +40,12 @@
       ui: { tab: 'today', theme: 'auto', day: null, storeMode: false, hideChecked: false, catFilter: 'tous', coursesView: 'liste', sportView: 'train', seenVersion: APP_VERSION, layout: 'v5', planView: 'repas', progView: 'poids' }
     };
   }
-  function newWeekObj(start, seed, dayTypes, walkKm, cycle) {
-    const hasCycle = cycle != null && typeof MONTH_CYCLE !== 'undefined';
-    return { start, seed, cycle: hasCycle ? cycle : null, dinners: hasCycle ? MONTH_CYCLE[cycle].slice() : generateDinners(seed), dayTypes: Object.assign({}, dayTypes), walkKm: Object.assign({}, walkKm || {}), subs: {}, checked: {}, force: {} };
+  /* V5.3 (R-01) : la semaine suit la règle de rotation (engine.js : generateDinners), plus le cycle fixe MONTH_CYCLE.
+   * hist = soupers des semaines précédentes (pas deux fois le même plat en moins de 4 semaines). */
+  function rotHist() { return (state && state.weekHist || []).filter(Array.isArray).slice(-8); } // 8 semaines en mémoire, 3 interdites
+  function rotGen(seed, hist, fixed) { return generateDinners(seed, Object.assign(rotOpts(state), { hist: hist || rotHist(), fixed })); }
+  function newWeekObj(start, seed, dayTypes, walkKm, hist) {
+    return { start, seed, cycle: null, rot: true, dinners: generateDinners(seed, { hist: hist || [], thuFresh: true }), dayTypes: Object.assign({}, dayTypes), walkKm: Object.assign({}, walkKm || {}), subs: {}, checked: {}, force: {} };
   }
   function migrate(s) {
     const d = defaultState();
@@ -58,7 +61,8 @@
     if (!hadCycle) s.week.cycle = null; // semaine créée avant la V3.2 : le cycle du mois démarre à la semaine suivante
     s.week.dayTypes = Object.assign({ dim: 'repos', sam: 'repos' }, s.week.dayTypes || {});
     if (s.week.dinners) s.week.dinners = s.week.dinners.map(id => ({ 'saumon-pdt': 'sardines-pdt', 'cabillaud-puree': 'colin-puree', 'cabillaud-tomate': 'colin-tomate' }[id] || id));
-    if (!(s.week.dinners || []).every(id => DINNERS.find(x => x.id === id)) || (s.week.dinners || []).length !== 5) s.week.dinners = generateDinners(s.week.seed || 1);
+    s.weekHist = (s.weekHist || []).filter(Array.isArray).slice(-8); // V5.3 : historique de la rotation (8 semaines)
+    if (!(s.week.dinners || []).every(id => DINNERS.find(x => x.id === id)) || (s.week.dinners || []).length !== 5) s.week.dinners = generateDinners(s.week.seed || 1, { hist: s.weekHist, thuFresh: !(s.shop && s.shop.split === false) });
     s.week.subs = s.week.subs || {}; s.week.checked = s.week.checked || {}; s.week.force = s.week.force || {};
     s.stockHave = s.stockHave || {}; s.priceOverrides = s.priceOverrides || {}; s.macroOverrides = s.macroOverrides || {}; s.off = s.off || {}; s.inventory = s.inventory || {}; s.urlOverrides = s.urlOverrides || {}; s.month = s.month || { checked: {} }; s.month.checked = s.month.checked || {};
     const known = RAYONS.map(r => r.id);
@@ -135,6 +139,12 @@
     }
     if (!s.flags.v52from) s.flags.v52from = todayISO(); // V5.2 (N2-03) : nouvelle règle « journée complète » à partir d'aujourd'hui
     s.rawCooked = s.rawCooked || {}; // V5.2 (N2-12) : ton choix cru / cuit par aliment, pour la saisie en texte libre
+    if (!s.flags.v53) {
+      // V5.3 : la semaine EN COURS ne change pas (tes courses sont faites) ; la rotation démarre à la semaine suivante.
+      // L'ancien filtre « ≤ 15 min » devient « Express (≤ 20 min) » (temps réalistes pour un débutant, R-03).
+      if (s.ui && s.ui.rf && s.ui.rf.t === 15) s.ui.rf.t = 20;
+      s.flags.v53 = true;
+    }
     s.v = 3;
     return s;
   }
@@ -179,8 +189,25 @@
    * UTILITAIRES D'INTERFACE
    * ===================================================================== */
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), 2600); }
-  function openSheet(html, name) { state.ui._sheet = name || null; $('#sheet-card').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.remove('hidden'); $('#sheet-card').scrollTop = 0; }
-  function closeSheet() { state.ui._sheet = null; $('#sheet').classList.add('hidden'); $('#sheet-card').innerHTML = ''; }
+  /* V5.3 (G-01) : bloque la page du fond tant qu'un menu ou un plein écran est ouvert */
+  let _lockY = null;
+  function syncScrollLock() {
+    const sheet = document.getElementById('sheet');
+    const open = (sheet && !sheet.classList.contains('hidden')) || !!document.querySelector('.full');
+    const html = document.documentElement;
+    if (open && _lockY === null) {
+      _lockY = window.scrollY;
+      document.body.style.top = -_lockY + 'px';
+      html.classList.add('scroll-lock');
+    } else if (!open && _lockY !== null) {
+      html.classList.remove('scroll-lock');
+      document.body.style.top = '';
+      window.scrollTo(0, _lockY);
+      _lockY = null;
+    }
+  }
+  function openSheet(html, name) { state.ui._sheet = name || null; $('#sheet-card').innerHTML = '<div class="grab"></div>' + html; $('#sheet').classList.remove('hidden'); $('#sheet-card').scrollTop = 0; syncScrollLock(); }
+  function closeSheet() { state.ui._sheet = null; $('#sheet').classList.add('hidden'); $('#sheet-card').innerHTML = ''; syncScrollLock(); }
   const NAMED_SHEETS = {};
   /* =====================================================================
    * V4.2 — SAUVEGARDE ROBUSTE : copie miroir dans IndexedDB
@@ -941,7 +968,7 @@
     favs.forEach(fid => {
       if (n >= 2) return;
       const cand = D.map((id, i) => ({ id, i })).filter(x => x.i >= 1 && !state.favs[x.id]).sort((a, b) => avgStars(a.id) - avgStars(b.id));
-      for (const c of cand) { const T = D.slice(); T[c.i] = fid; if (dinnersValid(T)) { D = T; n++; break; } }
+      for (const c of cand) { const T = D.slice(); T[c.i] = fid; if (dinnersValid(T, rotOpts(state))) { D = T; n++; break; } }
     });
     return D;
   }
@@ -1088,11 +1115,11 @@
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
     return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée · tes données et réglages sont conservés</b><ul>' +
-      '<li>Ton journal n\'est plus jamais effacé, même après 90 jours.</li>' +
-      '<li>Saisie en texte libre corrigée : « 100g », les cuillères, « 1/2 » et « un demi », « pomme » = le fruit. Elle demande « cru ou cuit ? » et retient ta réponse, et elle demande confirmation au-delà de 2 000 kcal ou 1 kg sur une ligne.</li>' +
-      '<li>Un seul conseiller (le coach) et un seul poids (la tendance). Changer de phase n\'efface plus rien. La pause maintien vise ta dépense mesurée.</li>' +
-      '<li>Le soir : « Ton souper, tu l\'as mangé ? » et « Tu as tout noté ? ». Nouveau bouton « Je n\'ai pas mangé ». Le report à demain demande confirmation et s\'annule.</li>' +
-      '<li>3 soupers express, 2 exercices de jambes, 80 aliments courants de plus hors connexion, textes plus contrastés et boutons plus grands.</li></ul>' +
+      '<li>Quand un menu est ouvert, seul le menu défile. Tire la barre grise vers le bas pour le fermer.</li>' +
+      '<li>Glisse sur le côté pour changer de jour (Plan → Repas) ou de vue (Repas, Recettes, Courses, Sport ; Semaine, Mois, Stock, Catalogue ; les onglets de Progrès). Les réglages ne bougent jamais avec un glissement.</li>' +
+      '<li>42 soupers (28 nouveaux), 12 déjeuners et 8 collations. Chaque semaine : 1 volaille, 1 volaille ou bœuf, 1 poisson blanc, 1 poisson gras ou crevettes, 1 végétarien ; riz 1 fois au plus, 2 express ⚡, pas deux fois le même plat en 4 semaines. Ta semaine en cours ne change pas.</li>' +
+      '<li>Le coach ne reste plus bloqué en calibrage quand ton week-end est « sans suivi ». La pause maintien vise ta dépense mesurée, sans rien ajouter par-dessus.</li>' +
+      '<li>Saisie en texte : « une canette », « un litre », « deux kilos », « un grand verre », « une grosse banane » sont compris ; une unité inconnue (« une boîte », « une assiette ») demande le poids au lieu de compter 1 g.</li></ul>' +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
 
@@ -1422,9 +1449,12 @@
     if (mode === 'reheat') return fillSteps(tpl.reheat || [tpl.leftover || 'Réchauffe jusqu\'à ce que ce soit brûlant au centre.'], portion, portion, state);
     // V4.4 : par défaut, cuisson complète de zéro pour 1 portion ; ×2 seulement si tu choisis « Cuisiner en double »
     const batch = isBatch(date, meal);
-    const st = fillSteps(tpl.steps, batch ? (meal.cookTotals || portion) : portion, portion, state, { part: partText(meal) });
+    const st = fillSteps(batchSteps(tpl.steps, batch), batch ? (meal.cookTotals || portion) : portion, portion, state, { part: partText(meal) });
     return batch ? st : servingOnly(st);
   }
+  /* V5.3 : une étape « [×2] … » ne s'affiche que si tu cuisines en double (souper + dîner de demain),
+   * une étape « [×1] … » seulement pour une portion. Ex. la shakshuka : la moitié de la sauce part dans la boîte de demain. */
+  function batchSteps(steps, batch) { return (steps || []).filter(x => !(batch ? /^\[×1\] / : /^\[×2\] /).test(x)).map(x => x.replace(/^\[×[12]\] /, '')); }
   function servingOnly(steps) {
     const i = steps.findIndex(x => /^## Partage/.test(x)); if (i < 0) return steps;
     const out = steps.slice(0, i);
@@ -1450,10 +1480,14 @@
     const tpl = meal.tpl, m = meal.mac;
     const rec = state.days[day.date]; const eaten = rec && rec.eaten && rec.eaten[meal.slot];
     let h = '<div class="card meal" data-lp="meal" data-date="' + day.date + '" data-slot="' + meal.slot + '"><div class="meal-head"><div class="grow"><div class="slot">' + SLOT_NAMES[meal.slot] + '</div><div class="title">' + esc(mealTitle(meal)) + '</div>' +
-      '<div class="mline">' + (meal.estimated ? '≈ ' : '') + r0(m.kcal) + ' kcal · P ' + r0(m.p) + ' · G ' + r0(m.c) + ' · L ' + r0(m.f) + (tpl.time && meal.slot !== 'dej' ? ' · ⏱ ' + esc(tpl.time) : '') + '</div></div>' +
+      '<div class="mline">' + (meal.estimated ? '≈ ' : '') + r0(m.kcal) + ' kcal · P ' + r0(m.p) + ' · G ' + r0(m.c) + ' · L ' + r0(m.f) + (tpl.time && meal.slot !== 'dej' ? ' · ⏱ ' + esc(tplTime(tpl)) : '') + '</div></div>' +
       logBtn(day.date, meal.slot) + '</div>';
     if (rec && rec.postponed && rec.postponed[meal.slot]) h += '<span class="tag box">⏭ Reporté à demain</span>';
     if (meal.slot === 'din' && meal.nextLunch && !eaten) { const bt = isBatch(day.date, meal); h += '<button class="tag-btn ' + (bt ? 'on' : '') + '" data-a="batch-tog" data-date="' + day.date + '">' + (bt ? '🍳 ×2 prévu : la 2e portion = dîner de ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + ' ✓' : '🍳 Cuisiner en double (×2) pour ' + DAY_NAMES[meal.nextLunch.day].toLowerCase() + ' midi ?') + '</button>'; }
+    if (meal.slot === 'din' && !eaten) { // V5.3 : déjeuner à préparer la veille (overnight oats)
+      const nd = planDayFor(addDays(day.date, 1)); const pj = nd && nd.meals.find(x => x.slot === 'pdj');
+      if (pj && pj.tpl && pj.tpl.veille) h += '<span class="tag box">🌙 Ce soir : prépare le déjeuner de demain (' + esc(pj.tpl.n.split(' (')[0]) + ', 3 min)</span>';
+    }
     if (meal.slot === 'dej') { const lo = leftoverFor(day.date, 'dej'); h += lo ? '<span class="tag box">📦 Reste prêt au frigo (cuisiné ×2 ' + esc(fmtDayDate(lo.from.date).toLowerCase()) + ')</span>' : '<span class="tag cook">🍳 À cuisiner (pas de reste noté)</span>'; }
     h += prepLine(meal, day.date);
     h += '<div class="ing">' + meal.items.map(it => itemCell(it)).join('') + '</div>';
@@ -1495,14 +1529,15 @@
     let h = '<h2>Échanger le souper de ' + DAY_NAMES[key].toLowerCase() + '</h2><div class="small muted">Le dîner du lendemain (les restes) suit automatiquement. La liste de courses se recalcule.</div>';
     h += '<div class="sec-title">Avec un autre jour de la semaine</div><div class="group">' + state.week.dinners.map((id, i) => i === idx ? '' : '<button class="cell tap" data-a="swap-do" data-k="' + key + '" data-j="' + i + '"><div class="grow"><div class="t">' + DAY_NAMES[DAY_KEYS[i]] + '</div><div class="s">' + esc(DINNERS.find(d => d.id === id).n) + '</div></div><span class="chev">⇄</span></button>').join('') + '</div>';
     const others = DINNERS.filter(d => state.week.dinners.indexOf(d.id) < 0);
-    h += '<div class="sec-title">Par une autre recette</div><div class="group">' + others.map(d => '<button class="cell tap" data-a="swap-tpl" data-k="' + key + '" data-id="' + d.id + '"><div class="grow"><div class="t">' + esc(d.n) + '</div><div class="s">⏱ ' + esc(d.time) + '</div></div><span class="chev">›</span></button>').join('') + '</div>';
+    h += '<div class="sec-title">Par une autre recette</div><div class="group">' + others.map(d => '<button class="cell tap" data-a="swap-tpl" data-k="' + key + '" data-id="' + d.id + '"><div class="grow"><div class="t">' + esc(d.n) + '</div><div class="s">⏱ ' + esc(tplTime(d)) + '</div></div><span class="chev">›</span></button>').join('') + '</div>';
     h += '<button class="btn tint block mt" data-a="meal-skip" data-date="' + addDays(state.week.start, idx) + '" data-slot="din">🍽 Je mange ailleurs ce soir (hors-plan)</button>';
     h += '<button class="btn gray block" data-a="close">Annuler</button>';
     openSheet(h);
   }
   function swapWarnings() {
-    const seq = state.week.dinners;
-    return dinnersValid(seq) ? '' : 'Variété ou fraîcheur moins optimale cette semaine : vérifie les dates.';
+    const seq = state.week.dinners; const o = rotOpts(state);
+    if (!dinnersPractical(seq, o)) return 'Fraîcheur ou variété moins optimale cette semaine : vérifie les dates (viande ou poisson frais un jour sans course, même féculent deux soirs de suite…).';
+    return dinnersComposition(seq) ? '' : 'Cette semaine ne suit plus tout à fait la rotation (1 volaille, 1 volaille ou bœuf, 1 poisson blanc, 1 poisson gras ou crevettes, 1 végétarien, 2 express) : rien de grave.';
   }
   /* ---------- Finir mes restes ---------- */
   function openLeftovers() {
@@ -1555,7 +1590,7 @@
   function viewCourses() {
     const v = state.ui.coursesView;
     let h = header('Courses', 'Delhaize · SuperPlus ' + spName(), '<button class="icon-btn" data-a="scan-open" aria-label="Scanner">▦</button>');
-    h += '<main><div class="seg" style="margin:6px 0 4px">' + [['liste', 'Semaine'], ['mois', 'Mois'], ['stock', 'Stock'], ['catalogue', 'Catalogue']].map(x => '<button class="' + (v === x[0] ? 'on' : '') + '" data-a="cview" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+    h += '<main><div class="seg" data-swipe style="margin:6px 0 4px">' + [['liste', 'Semaine'], ['mois', 'Mois'], ['stock', 'Stock'], ['catalogue', 'Catalogue']].map(x => '<button class="' + (v === x[0] ? 'on' : '') + '" data-a="cview" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
     h += v === 'catalogue' ? viewCatalogue() : v === 'stock' ? viewStock() : v === 'mois' ? viewMois() : viewListe();
     return h + '</main>';
   }
@@ -1595,7 +1630,7 @@
     let h = '<div class="card"><div class="kicker">Mois du ' + esc(fmtDayDate(weeks[0].start)) + ' au ' + esc(fmtDayDate(end)) + '</div><div class="hero-k">' + euro(M.totals.all) + '</div>' +
       '<div class="macro-line">🫙 Stock (1 fois) ' + euro(M.totals.stock) + ' · 🥬 Frais ' + euro(M.totals.frais) + ' (≈ ' + euro(M.totals.frais / 4) + '/sem.)</div>' +
       '<details class="more"><summary>Les soupers du mois</summary>' + weeks.map((w, k) => '<div class="small mt"><b>' + wk[k] + '</b> : ' + w.dinners.map(id => esc(DINNERS.find(d => d.id === id).n.split(',')[0])).join(' → ') + '</div>').join('') +
-      '<div class="xs muted mt">Les 11 soupers tournent sur 4 semaines. Chaque nouvelle semaine suit ce cycle automatiquement.</div></details></div>';
+      '<div class="xs muted mt">Rotation : chaque semaine 1 volaille, 1 volaille ou bœuf, 1 poisson blanc, 1 poisson gras ou crevettes et 1 végétarien ; riz 1 fois au plus, 2 express au moins, et pas deux fois le même plat en 4 semaines (42 soupers).</div></details></div>';
     const row = (i, isStock) => {
       const pr = i.pr; const on = !!chk[i.id];
       let sub;
@@ -2031,7 +2066,7 @@
       '<div class="cell"><span class="grow">Poids objectif</span><input type="number" inputmode="decimal" step="0.5" style="max-width:110px" value="' + (pf.goalWeight || 55) + '" data-c="pf" data-k="goalWeight"></div>' +
       '<div class="cell"><span class="grow">Maintien estimé (jour de repos)' + (pf.tdeeLive ? '<div class="xs muted">remplacé par ta dépense mesurée : ' + fmtInt(pf.tdeeLive) + ' kcal</div>' : '') + '</span><input type="number" inputmode="numeric" step="50" style="max-width:110px" value="' + (pf.maintenanceKcal || 2100) + '" data-c="pf" data-k="maintenanceKcal"></div>' +
       '<div class="cell"><div class="seg grow"><button class="' + (pf.mode === 'seche' ? 'on' : '') + '" data-a="mode" data-m="seche">Sèche</button><button class="' + (pf.mode === 'maintien' ? 'on' : '') + '" data-a="mode" data-m="maintien">Pause maintien</button><button class="' + (pf.mode === 'reverse' ? 'on' : '') + '" data-a="mode" data-m="reverse">Sortie</button></div></div></div>' +
-      '<div class="sec-foot">Sortie de sèche : +100 kcal par semaine jusqu\'à ton maintien (' + fmtInt(maintienKcal(pf, 'repos')) + ' kcal les jours de repos).</div>';
+      '<div class="sec-foot">Sortie de sèche : +100 kcal par semaine jusqu\'à ton maintien (' + fmtInt(maintienKcal(pf, 'repos', state.week.dayTypes)) + ' kcal les jours de repos).</div>';
     return h;
   }
   function chartSVG() {
@@ -2084,7 +2119,8 @@
    * ÉCRANS PLEIN ÉCRAN : échauffement + séance, cuisine, scanner
    * ===================================================================== */
   let overlayMounted = null;
-  function renderOverlay() {
+  function renderOverlay() { renderOverlay0(); syncScrollLock(); } // V5.3 (G-01) : sur tous les chemins de sortie
+  function renderOverlay0() {
     const ov = state.ui._overlay; const root = $('#overlay');
     if ((!ov || ov.type !== 'cook') && VOICE.on) voiceStop();
     if (!ov || ov.type !== 'pcam') pcamStop();
@@ -2102,7 +2138,7 @@
     ov.keepScroll = true;
   }
   function openOverlay(o) { state.ui._overlay = Object.assign({ keepScroll: false }, o); render(); }
-  function closeOverlay() { const t = state.ui._overlay && state.ui._overlay.type; state.ui._overlay = null; if (t !== 'scan' && !(t === 'map' && REC.on) && !state.ui.storeMode) KeepAwake.off(); render(); }
+  function closeOverlay() { const t = state.ui._overlay && state.ui._overlay.type; state.ui._overlay = null; if (t !== 'scan' && !(t === 'map' && REC.on) && !state.ui.storeMode) KeepAwake.off(); render(); syncScrollLock(); }
   function awakeLabel() { return KeepAwake.mode ? '<span class="awake">● écran maintenu allumé</span>' : '<span class="xs muted">pense à ne pas verrouiller l\'écran</span>'; }
 
   /* ---------- Séance ---------- */
@@ -2283,7 +2319,7 @@
       '<div class="xs muted">Jamais sous 1 500 kcal. Protéines fixes tous les jours. Ajustement : ±' + ADJ_LIMIT + ' kcal au plus, mêmes limites pour toi et pour le coach.</div>' +
       tgRecalcHTML() +
       '<h3>Mode</h3><div class="seg"><button class="' + (pf.mode === 'seche' ? 'on' : '') + '" data-a="mode" data-m="seche">Sèche</button><button class="' + (pf.mode === 'maintien' ? 'on' : '') + '" data-a="mode" data-m="maintien">Pause maintien</button><button class="' + (pf.mode === 'reverse' ? 'on' : '') + '" data-a="mode" data-m="reverse">Sortie de sèche</button></div>' +
-      '<div class="xs muted mt">Pause maintien : 4 à 5 jours à ton maintien (' + fmtInt(maintienKcal(pf, 'repos')) + ' kcal les jours de repos, ' + (pf.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée, remplacée par ta dépense mesurée dès que le coach est calibré') + '). Sortie de sèche : +100 kcal par semaine jusqu\'à ce même maintien.</div>' +
+      '<div class="xs muted mt">Pause maintien : 4 à 5 jours à ton maintien (' + fmtInt(maintienKcal(pf, 'repos', state.week.dayTypes)) + ' kcal les jours de repos, ' + (pf.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée, remplacée par ta dépense mesurée dès que le coach est calibré') + '). Sortie de sèche : +100 kcal par semaine jusqu\'à ce même maintien.</div>' +
       '<div class="grid2 mt">' + (pf.weightFromTrend ? '<div class="f"><span>Poids actuel</span><div class="b600" style="padding:10px 0">' + fmtN(pf.weightKg, 1) + ' kg</div><div class="xs muted">suit ton poids tendance</div></div>' : numField('Poids de référence (kg)', 'weightKg', pf.weightKg, 0.1, 40, 120)) + numField('Poids objectif (kg)', 'goalWeight', pf.goalWeight || 55, 0.5, 40, 120) + '</div>' +
       '<div class="grid2">' + numField('Âge (ans)', 'age', pf.age || '', 1, 14, 99) + '<div class="xs muted" style="align-self:center">' + (pf.age ? 'Sert à la dépense de départ du coach.' : '⚠️ Âge manquant : la dépense de départ est moins précise.') + '</div></div></div>';
     mark('cuisine');
@@ -3210,11 +3246,14 @@
    * ===================================================================== */
   function prepMargin() { const m = +state.profile.prepMargin; return isNaN(m) ? 5 : Math.max(0, Math.min(15, m)); }
   /* Temps de la recette (préparation + cuisson) ; un dîner (midi) = réchauffer le reste de la veille */
+  /* V5.3 (R-03) : temps affiché (« 15 à 20 min » + ⚡ pour les express) et durée en minutes (borne haute) */
+  function tplTime(t) { return t && t.time ? (t.express ? '⚡ ' : '') + t.time : ''; }
+  function tplMinutes(t) { const n = String((t && t.time) || '').match(/\d+/g); return n ? Math.max.apply(null, n.map(Number)) : 0; }
   function prepTimes(meal, date) {
     const tpl = meal.tpl || {};
     // V4.4 : « 5 min de réchauffage » UNIQUEMENT si un vrai reste a été loggé (cuisiné en double)
     if (date && leftoverFor(date, meal.slot)) return { prep: 1, cook: Math.min(5, tpl.reheatMin || 5), label: 'réchauffage' };
-    const t = parseInt(tpl.time, 10) || 10;
+    const t = tplMinutes(tpl) || 10;
     const prep = tpl.prep != null ? tpl.prep : Math.min(10, Math.round(t / 3));
     const cook = tpl.cook != null ? tpl.cook : Math.max(0, t - prep);
     return { prep, cook, label: 'préparation' };
@@ -3417,7 +3456,7 @@
     if (m === 'maintien') { pf.maintienStart = todayISO(); pf.lastMaintien = todayISO(); }
     if (m === 'reverse' && pf.mode !== 'reverse') pf.reverseStart = state.week.start;
     pf.mode = m;
-    toast(m === 'maintien' ? 'Pause maintien : ' + fmtInt(maintienKcal(pf, 'repos')) + ' kcal les jours de repos (' + (pf.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée') + ')' : m === 'reverse' ? 'Sortie de sèche : +100 kcal par semaine' : 'Retour à la sèche');
+    toast(m === 'maintien' ? 'Pause maintien : ' + fmtInt(maintienKcal(pf, 'repos', state.week.dayTypes)) + ' kcal les jours de repos (' + (pf.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée') + ')' : m === 'reverse' ? 'Sortie de sèche : +100 kcal par semaine' : 'Retour à la sèche');
   }
   const A = {
     /* V4.1 : préparation, historique des pas, boucles */
@@ -3728,11 +3767,12 @@
     export: () => doExport(),
     import: () => { const f = $('#import-file'); f.value = ''; f.click(); },
     confirmimport: () => confirmImport(),
-    reroll: () => { state.week.seed = (state.week.seed + 7919) % 1e9; state.week.dinners = generateDinners(state.week.seed); state.week.subs = {}; state.week.force = {}; save(); render(); toast('Nouvelle combinaison de soupers'); },
+    reroll: () => { state.week.seed = (state.week.seed + 7919) % 1e9; state.week.dinners = rotGen(state.week.seed); state.week.subs = {}; state.week.force = {}; save(); render(); toast('Nouvelle combinaison de soupers'); },
     newweek: () => {
       let next = upcomingSunday(today()); if (daysBetween(state.week.start, next) < 7) next = addDays(state.week.start, 7);
-      const nextCycle = state.week.cycle != null ? (state.week.cycle + 1) % 4 : 0;
-      state.week = newWeekObj(next, (state.week.seed + 104729) % 1e9, state.week.dayTypes, state.week.walkKm, nextCycle);
+      state.weekHist = rotHist().concat([state.week.dinners.slice()]).slice(-8); // V5.3 : mémoire de la rotation
+      state.week = newWeekObj(next, (state.week.seed + 104729) % 1e9, state.week.dayTypes, state.week.walkKm, state.weekHist);
+      state.week.dinners = rotGen(state.week.seed, state.weekHist) || state.week.dinners; // avec la 2e course du jeudi si elle est active
       state.week.dinners = favBoost(state.week.dinners); // V4.4 : tes plats ❤️ favoris sont privilégiés
       if (state.shop) { state.shop.checked = {}; state.shop.sent = {}; state.shop.course = 1; state.shop.move = {}; }
       state.ui.day = null; save(); render(); toast('Semaine du ' + fmtDayDate(next) + ' prête');
@@ -3956,7 +3996,7 @@
     const today = todayISO();
     const series = COACH.trend(state.log, today);
     const days = [];
-    for (let i = 42; i >= 1; i--) { const d = addDays(today, -i); days.push({ date: d, kcal: eatenMacros(d).kcal, complete: dayComplete(d) }); }
+    for (let i = 42; i >= 1; i--) { const d = addDays(today, -i); const c = dayComplete(d); days.push({ date: d, kcal: eatenMacros(d).kcal, complete: c, untracked: !c && untrackedByChoice(d) }); }
     const exp = COACH.expenditure(days, series, coachProfile(), today);
     const pf = state.profile;
     const proj = COACH.projection(series, pf.goalWeight, pf.ratePct || 0.6);
@@ -3989,6 +4029,13 @@
   function plannedSlots(date) { const pd = planDayFor(date); if (pd) return pd.meals.map(m => m.slot); const r = state.days[date]; return r && r.snapSlots ? r.snapSlots : null; }
   function unsettledOn(date) { const sl = plannedSlots(date); const r = state.days[date] || {}; return sl ? sl.filter(s => !mealSettled(r, s)) : []; }
   function partialDay(date) { const pd = planDayFor(date); if (pd) return !!pd.partial; const r = state.days[date]; return r && r.snapSlots ? !!r.snapPartial : true; }
+  /* V5.3 (V52-01) : jour que tu as CHOISI de ne pas suivre (le coach ne le compte pas comme un oubli) :
+   * une pause (vacances, maladie…), ou le week-end en mode « Sans suivi » (vendredi soir, samedi, dimanche avant le souper). */
+  function untrackedByChoice(date) {
+    if (isPaused(date)) return true;
+    if (state.profile.weekendMode === 'off') { const k = weekdayKey(date); return k === 'sam' || k === 'ven' || k === 'dim'; }
+    return false;
+  }
   function dayComplete(date) {
     const r = state.days[date]; if (!r) return false;
     if (isPaused(date) || r.incomplete) return false;
@@ -4213,7 +4260,7 @@
     const mac = FOOD5.macrosFor(e, g);
     return { name: e.n, g, unit: unit || 'g', qty: qty || g, kcal: mac.kcal, p: mac.p, c: mac.c, f: mac.f, conf: e.conf, key: e.key, x: e.x ? e.x.map(v => v == null ? null : Math.round(v * g) / 100) : null, oilHint: (e.cat === 'viande' || e.cat === 'poisson') && e.state === 'cuit' };
   }
-  function cartBig(x) { return !x.okBig && ((x.kcal || 0) > FOOD5.BIG_KCAL || (x.g || 0) > FOOD5.BIG_G); }
+  function cartBig(x) { return !x.okBig && ((x.kcal || 0) > FOOD5.BIG_KCAL || ((x.g || 0) > FOOD5.BIG_G && (x.kcal || 0) > 150)); }
   function commitCart(force) {
     const P = plusCtx(); const r = dayRec(P.date); const c = cart(); if (!c.length) return;
     // V5.2 (N1-01, N1-02) : une ligne au-delà de 2 000 kcal ou 1 kg demande une confirmation avant d'entrer dans le journal
@@ -4252,7 +4299,7 @@
     Object.keys(state.inventory || {}).forEach(id => { if ((state.inventory[id] || {}).g > 0) plan_.add(id); });
     for (let i = 0; i < 30; i++) { const r = state.days[addDays(todayISO(), -i)]; if (r && r.extras) r.extras.forEach(x => { const k = (x.key || x.name || '').toLowerCase(); recent[k] = (recent[k] || 0) + 1; }); }
     _boostKey = key;
-    return (_boost = e => { const k = e.key.toLowerCase(); return (favs[k] || favs[(e.n || '').toLowerCase()] ? 3 : 0) + (e.src === 'cat' && plan_.has(e.id) ? 2.5 : 0) + Math.min(2, (recent[k] || 0) * 0.5); });
+    return (_boost = e => { const k = e.key.toLowerCase(); return (favs[k] || favs[(e.n || '').toLowerCase()] ? 3 : 0) + (e.src === 'cat' && plan_.has(e.id) ? 6 : 0) /* V5.3 (N3-08) : 2,5 → 6, tes produits du plan passent devant « Poulet rôti » ou « Riz cuit » */ + Math.min(2, (recent[k] || 0) * 0.5); });
   }
   /* --- Recherche --- */
   function openSearch(q) {
@@ -4296,7 +4343,7 @@
     let h = '<button class="icon-btn sheet-close" data-a="plus-back" aria-label="Retour">‹</button><h2>🎙 Voix ou texte</h2><div class="small muted">Dicte avec le micro du clavier ou écris : « 200 g de poulet cru, 80 g de riz cru, une cuillère à soupe d\'huile, 1/2 avocat ».</div>' +
       '<textarea id="t5-text" rows="3" class="mt" data-c="t5-text">' + esc(T.text) + '</textarea><div class="row"><button class="btn grow" data-a="t5-parse">Analyser</button>' + (window.webkitSpeechRecognition || window.SpeechRecognition ? '<button class="btn tint" data-a="t5-voice">🎙 Parler</button>' : '') + '</div>';
     if (T.res.length) {
-      const pending = T.res.filter(x => x.e && (x.ask || (x.big && !x.okBig))).length;
+      const pending = T.res.filter(x => x.e && (x.ask || x.unk || (x.big && !x.okBig))).length;
       h += '<div class="group mt">' + T.res.map((x, i) => {
         if (!x.e) return '<div class="cell small">❔ « ' + esc(x.text) + ' » non reconnu · <a data-a="t5-search" data-i="' + i + '">chercher</a></div>';
         const alt = x.alt && x.alt.length ? ' · autre : ' + x.alt.map((a, j) => '<a data-a="t5-alt" data-i="' + i + '" data-j="' + j + '">' + esc(pn(a.n)) + '</a>').join(', ') : '';
@@ -4304,9 +4351,12 @@
         const ask = x.ask ? '<div class="t5-ask"><span class="small"><b>Pesé cru ou cuit ?</b> (' + fmtN(x.g, 0) + ' g)</span><div class="row"><button class="btn sm" data-a="t5-st" data-i="' + i + '" data-v="cru">Cru</button><button class="btn sm" data-a="t5-st" data-i="' + i + '" data-v="cuit">Cuit</button></div></div>' : '';
         // V5.2 (N1-01, N1-02) : au-delà de 2 000 kcal ou 1 kg sur une ligne, confirmation obligatoire
         const big = x.big && !x.okBig ? '<div class="t5-big" role="alert"><span class="small">⚠️ <b>' + fmtN(x.g, 0) + ' g · ' + fmtInt(x.mac.kcal) + ' kcal</b> sur une seule ligne : c\'est bien ça ?</span><div class="row"><button class="btn sm" data-a="t5-okbig" data-i="' + i + '">Oui, c\'est juste</button><button class="btn sm tint" data-a="t5-edit" data-i="' + i + '">Corriger le poids</button></div></div>' : '';
+        // V5.3 (V52-02, V52-06) : unité inconnue pour cet aliment (« une boîte », « une assiette ») ou cuillère sans précision : on demande
+        const UNK_Q = { 'cuillère': 'Quelle cuillère ?', 'boîte': 'Combien pèse la boîte (égouttée) ?', 'assiette': 'Combien pèse l\'assiette ?', 'portion': 'Combien pèse la portion ?' };
+        const unk = x.unk ? '<div class="t5-ask"><span class="small"><b>' + esc(UNK_Q[x.unk.unit] || ('Combien pèse « ' + x.unk.unit + ' » ?')) + '</b></span><div class="row">' + x.unk.opts.map((o, j) => '<button class="btn sm" data-a="t5-unk" data-i="' + i + '" data-j="' + j + '">' + esc(o.lab) + (o.unit !== 'g' ? ' · ' + fmtN(o.g, 0) + ' g' : '') + '</button>').join('') + '<button class="btn sm tint" data-a="t5-edit" data-i="' + i + '">Autre poids</button></div></div>' : '';
         const st = x.e.state && !x.ask ? ' <a class="xs" data-a="t5-st" data-i="' + i + '" data-v="' + (x.e.state === 'cru' ? 'cuit' : 'cru') + '">(' + x.e.state + ' · changer)</a>' : '';
         const nm = x.ask ? x.e.n.replace(/\s+(crue?s?|cuite?s?)(?=\s|$)/i, '').trim() : x.e.n; // tant que tu n'as pas répondu, ni « cru » ni « cuit » dans le nom
-        return '<div class="cell t5-line"><div class="grow"><div class="t small">' + esc(pn(nm)) + st + ' · <b>' + fmtN(x.g, 0) + ' g</b> <a class="xs" data-a="t5-edit" data-i="' + i + '" aria-label="Modifier le poids">✎</a></div><div class="s">« ' + esc(x.text) + ' » · ' + (x.ask ? 'kcal selon ta réponse' : fmtInt(x.mac.kcal) + ' kcal · P ' + fmtN(x.mac.p, 0)) + alt + '</div>' + ask + big + '</div>' + confBadge(x.e.conf) + '</div>';
+        return '<div class="cell t5-line"><div class="grow"><div class="t small">' + esc(pn(nm)) + st + ' · <b>' + fmtN(x.g, 0) + ' g</b> <a class="xs" data-a="t5-edit" data-i="' + i + '" aria-label="Modifier le poids">✎</a></div><div class="s">« ' + esc(x.text) + ' » · ' + (x.ask ? 'kcal selon ta réponse' : x.unk ? 'poids à confirmer' : fmtInt(x.mac.kcal) + ' kcal · P ' + fmtN(x.mac.p, 0)) + alt + '</div>' + ask + unk + big + '</div>' + confBadge(x.e.conf) + '</div>';
       }).join('') + '</div>' +
         (pending ? '<div class="xs muted mt">Réponds d\'abord ' + (pending > 1 ? 'aux ' + pending + ' questions' : 'à la question') + ' ci-dessus.</div><button class="btn block mt" disabled>＋ Tout ajouter au panier</button>' : '<button class="btn orange block mt" data-a="t5-add">＋ Tout ajouter au panier</button>');
     }
@@ -4429,6 +4479,65 @@
       else if (s.dx > 70) openDupEntry(s.el.dataset.date, +s.el.dataset.i);
     };
     document.addEventListener('pointerup', end, { passive: true }); document.addEventListener('pointercancel', end, { passive: true });
+  })();
+  /* V5.3 (G-01) : tirer la barre grise vers le bas ferme le menu */
+  (function sheetDrag() {
+    const card = document.getElementById('sheet-card'); let d = null;
+    card.addEventListener('pointerdown', e => { if (!e.target.closest('.grab')) return; d = { y: e.clientY, t: Date.now(), dy: 0 }; card.style.transition = 'none'; }, { passive: true });
+    card.addEventListener('pointermove', e => { if (!d) return; d.dy = Math.max(0, e.clientY - d.y); card.style.transform = 'translateY(' + d.dy + 'px)'; }, { passive: true });
+    const up = () => {
+      if (!d) return; const s = d; d = null; card.style.transition = ''; card.style.transform = '';
+      const fast = s.dy / Math.max(1, Date.now() - s.t) > 0.6;
+      if (s.dy > 120 || (fast && s.dy > 40)) closeSheet();
+    };
+    card.addEventListener('pointerup', up);
+    card.addEventListener('pointercancel', () => { d = null; card.style.transition = ''; card.style.transform = ''; });
+  })();
+  /* V5.3 (G-02) : glisser sur le côté = jour ou vue précédente / suivante */
+  (function swipeNav() {
+    const EDGE = 24, MIN_DX = 60, RATIO = 1.6;
+    const NAV = '.days, .seg.plan-seg, .seg[data-swipe]';
+    const BLOCK = '.jline, .moves, .chart-wrap, .wchart, .map-canvas, .map-panel, input, textarea, select, [data-noswipe]';
+    let g = null;
+    const hScroll = el => { for (let e = el; e && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (/(auto|scroll)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2) return true; } return false; };
+    function targetBar(start) {
+      const main = document.querySelector('main'); if (!main) return null;
+      const own = start.closest(NAV); if (own && own.querySelector('button.on')) return own;
+      for (const sel of ['.days', '.seg[data-swipe]', '.seg.plan-seg']) {
+        const els = [...main.querySelectorAll(sel)].filter(e => e.offsetParent && e.querySelector('button.on'));
+        if (els.length) return els[els.length - 1];
+      }
+      return null;
+    }
+    document.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse') return;
+      const sheet = document.getElementById('sheet');
+      if ((sheet && !sheet.classList.contains('hidden')) || document.querySelector('.full')) return;
+      if (e.clientX < EDGE || e.clientX > innerWidth - EDGE) return;
+      if (e.target.closest(BLOCK) || hScroll(e.target)) return;
+      const bar = targetBar(e.target); if (!bar) return;
+      g = { x: e.clientX, y: e.clientY, t: Date.now(), bar, on: false };
+    }, { passive: true });
+    document.addEventListener('pointermove', e => {
+      if (!g || g.on) return; const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { g = null; return; }
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * RATIO) g.on = true;
+    }, { passive: true });
+    document.addEventListener('pointerup', e => {
+      if (!g) return; const s = g; g = null; if (!s.on) return;
+      const dx = e.clientX - s.x, fast = Math.abs(dx) / Math.max(1, Date.now() - s.t) > 0.5;
+      if (Math.abs(dx) < MIN_DX && !fast) return;
+      const btns = [...s.bar.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent);
+      const i = btns.findIndex(b => b.classList.contains('on')), j = i + (dx < 0 ? 1 : -1);
+      const ok = !(i < 0 || j < 0 || j >= btns.length);
+      // V5.3 : le clic du bouton passe AVANT l'anti-clic-fantôme. Dans l'ordre de l'audit
+      // (LP.ghost = true puis click()), l'écouteur « clic fantôme » avalait ce clic et rien ne changeait.
+      if (ok) btns[j].click();
+      LP.fired = Date.now(); LP.ghost = true; // pas de clic fantôme après le geste
+      if (!ok) return;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(() => { const m = document.querySelector('main'); if (m) m.classList.add(dx < 0 ? 'swipe-in-r' : 'swipe-in-l'); });
+    }, { passive: true });
+    document.addEventListener('pointercancel', () => { g = null; }, { passive: true });
   })();
   function deleteEntry(date, i) {
     const r = dayRec(date); const x = r.extras[i]; if (!x) return;
@@ -4993,7 +5102,7 @@
     const mac = res ? res.mac : { kcal: 0, p: 0, c: 0, f: 0 };
     let cost = 0, est = false;
     (res ? res.items : []).forEach(it => { if (it.role === 'S' || !it.pr || !(it.pr.pk > 0) || !(it.pr.pr > 0)) return; cost += (it.g || 0) / it.pr.pk * it.pr.pr; if (it.pr.st === 'e') est = true; });
-    const m = { mac, cost, est, costP30: mac.p > 0 ? cost / mac.p * 30 : null, time: parseInt(tpl.time, 10) || 20, tools: tpl.tools || [], batch: !!tpl.reheat, items: res ? res.items : [] };
+    const m = { mac, cost, est, costP30: mac.p > 0 ? cost / mac.p * 30 : null, time: tplMinutes(tpl) || 20, tools: tpl.tools || [], batch: !!tpl.reheat, items: res ? res.items : [] };
     return (_rmMemo.m[tpl.id] = m);
   }
   function userExcluded(tpl) { return USER_EXCL.length > 0 && tpl.items.some(i => i.role !== 'S' && CAT_INDEX[i.id] && !isAllowed(CAT_INDEX[i.id])); }
@@ -5002,7 +5111,7 @@
     let h = header('Recettes', DINNERS.length + ' soupers pensés pour le kot · 2 taques électriques, sans couvercle');
     h += '<main>';
     const chip = (k, v, lab) => '<button class="chip ' + (F[k] === v ? 'on' : '') + '" data-a="rc-filter" data-k="' + k + '" data-v="' + v + '">' + lab + '</button>';
-    h += '<div class="chips">' + chip('frigo', 1, '🧊 Avec ce que j\'ai') + chip('pot', 1, '🍲 1 casserole') + chip('t', 15, '⏱ ≤ 15 min') + chip('t', 30, '⏱ ≤ 30 min') + chip('p', 30, '💪 ≥ 30 g prot.') + chip('p', 40, '💪 ≥ 40 g') + chip('k', 500, '🔥 ≤ 500 kcal') + chip('k', 650, '🔥 ≤ 650 kcal') + chip('sort', 1, '💶 Trier par prix') /* V5.2 (N3-06) */ + chip('b', 2, '💶 ≤ 2 €') + chip('b', 3, '💶 ≤ 3 €') + chip('batch', 1, '🥡 Batch ×2') + '</div>' +
+    h += '<div class="chips">' + chip('frigo', 1, '🧊 Avec ce que j\'ai') + chip('pot', 1, '🍲 1 casserole') + chip('t', 20, '⚡ Express (≤ 20 min)') + chip('t', 30, '⏱ ≤ 30 min') + chip('p', 30, '💪 ≥ 30 g prot.') + chip('p', 40, '💪 ≥ 40 g') + chip('k', 500, '🔥 ≤ 500 kcal') + chip('k', 650, '🔥 ≤ 650 kcal') + chip('sort', 1, '💶 Trier par prix') /* V5.2 (N3-06) */ + chip('b', 2, '💶 ≤ 2 €') + chip('b', 3, '💶 ≤ 3 €') + chip('batch', 1, '🥡 Batch ×2') + '</div>' +
       '<div class="xs muted">Toutes les recettes se font sans couvercle (assiette plate) sur 2 taques électriques.</div>';
     const inv = Object.keys(state.inventory).filter(id => state.inventory[id].g > 0 && CAT_INDEX[id] && !CAT_INDEX[id].stock);
     let list = DINNERS.filter(t => !userExcluded(t)).map(t => ({ t, m: recipeMetrics(t) }));
@@ -5023,7 +5132,7 @@
       const di = state.week.dinners.indexOf(t.id);
       const ti = toolIcons(m.tools); const ph = PHOTO_URLS['rec-' + t.id];
       h += '<div class="card rcard">' + (ph ? '<img class="rphoto" src="' + ph + '" alt="Ta photo de « ' + esc(t.n) + ' »">' : '') + '<div class="row"><b class="grow">' + esc(t.n) + '</b>' + (di >= 0 ? '<span class="b ok">au menu ' + esc(DAY_NAMES[DAY_KEYS[di]].toLowerCase()) + '</span>' : '') + '</div>' +
-        '<div class="rmeta">⏱ ' + m.time + ' min · ' + ti.html + ' · 👶 grand débutant' + (m.batch ? ' · 🥡 se double' : '') + '</div>' +
+        '<div class="rmeta">⏱ ' + (t.express ? '⚡ ' + esc(t.time) : m.time + ' min') + ' · ' + ti.html + ' · 👶 grand débutant' + (m.batch ? ' · 🥡 se double' : '') + '</div>' +
         '<div class="stat4 mt"><div><b>' + fmtInt(m.mac.kcal) + '</b><span>kcal</span></div><div><b>' + r0(m.mac.p) + ' g</b><span>protéines</span></div><div><b>' + (m.est ? '≈ ' : '') + euro(m.cost) + '</b><span>la portion</span></div><div><b>' + (m.costP30 != null ? euro(m.costP30) : '—') + '</b><span>/ 30 g prot.</span></div></div>' +
         '<div class="xs muted mt">Conservation : ' + (m.batch ? '1 jour au frigo en boîte fermée' : 'à manger tout de suite') + ' · macros ' + (m.items.every(it => it.role === 'S' || !it.pr || it.pr.ms === 'label') ? '<span class="cb label">Étiquette</span>' : '<span class="cb est">estimé</span>') + (F.frigo && score[t.id] ? ' · utilise ton stock' : '') + '</div>' +
         '<div class="row mt"><button class="btn sm grow" data-a="rc-menu" data-id="' + t.id + '">🗓 Mettre au menu</button><button class="btn sm tint grow" data-a="rc-view" data-id="' + t.id + '">📖 Ingrédients & étapes</button></div></div>';
@@ -5043,7 +5152,7 @@
   function openRecipeView(id) {
     const t = DINNERS.find(d => d.id === id); if (!t) return; const m = recipeMetrics(t); const ph = PHOTO_URLS['rec-' + id];
     const portion = Object.fromEntries(m.items.map(i => [i.id, i.g || 0]));
-    let steps = []; try { steps = servingOnly(fillSteps(t.steps, portion, portion, state, { part: '' })); } catch (e) { steps = t.steps; }
+    let steps = []; try { steps = servingOnly(fillSteps(batchSteps(t.steps, false), portion, portion, state, { part: '' })); } catch (e) { steps = t.steps; }
     let n = 0;
     openSheet('<button class="icon-btn sheet-close" data-a="close">✕</button><h2>' + esc(t.n) + '</h2><div class="small muted">1 portion · ' + fmtInt(m.mac.kcal) + ' kcal · P ' + r0(m.mac.p) + ' g · ' + (m.est ? '≈ ' : '') + euro(m.cost) + '</div>' +
       (ph ? '<img class="rphoto mt" src="' + ph + '" alt="Ta photo du résultat">' : '') +
@@ -5065,7 +5174,9 @@
     const i = DAY_KEYS.indexOf(key); const cur = state.week.dinners.slice();
     const c = DINNERS.filter(d => cur.indexOf(d.id) < 0 && !userExcluded(d)).map(d => d.id);
     for (let k = c.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [c[k], c[j]] = [c[j], c[k]]; }
-    for (const id of c) { const seq = cur.slice(); seq[i] = id; if (dinnersValid(seq)) return id; }
+    const o = rotOpts(state);
+    for (const id of c) { const seq = cur.slice(); seq[i] = id; if (dinnersValid(seq, o)) return id; } // V5.3 : d'abord dans la rotation
+    for (const id of c) { const seq = cur.slice(); seq[i] = id; if (dinnersPractical(seq, o)) return id; } // sinon : faisable (frais, féculent, riz)
     return c[0] || null;
   }
 
@@ -5453,13 +5564,14 @@
       r.onresult = e => { const T = state.ui._t5; T.text = ((T.text || '') + ' ' + e.results[0][0].transcript).trim(); T.res = t5Parse(T.text); openText5(); };
       r.onerror = () => toast('Dictée indisponible : utilise le micro du clavier'); try { r.start(); } catch (e) { }
     },
-    't5-alt': el => { const T = state.ui._t5; const x = T.res[+el.dataset.i]; const a = x && x.alt[+el.dataset.j]; if (!a) return; x.alt = [x.e].concat(x.alt.filter(z => z !== a)); x.e = a; x.mac = FOOD5.macrosFor(a, x.g); x.ask = false; x.big = x.mac.kcal > FOOD5.BIG_KCAL || x.g > FOOD5.BIG_G; openText5(); },
+    't5-alt': el => { const T = state.ui._t5; const x = T.res[+el.dataset.i]; const a = x && x.alt[+el.dataset.j]; if (!a) return; x.alt = [x.e].concat(x.alt.filter(z => z !== a)); x.e = a; x.mac = FOOD5.macrosFor(a, x.g); x.ask = false; x.big = x.mac.kcal > FOOD5.BIG_KCAL || (x.g > FOOD5.BIG_G && x.mac.kcal > 150); openText5(); },
     // V5.2 (N2-12) : cru / cuit choisi pour la ligne, et retenu pour les prochaines fois
     't5-st': el => { const T = state.ui._t5; const i = +el.dataset.i; const x = T.res[i]; if (!x || !x.e) return; const nx = FOOD5.setState(foodIndex(), x, el.dataset.v); nx.okBig = x.okBig; T.res[i] = nx; if (nx.pairKey) { state.rawCooked = state.rawCooked || {}; state.rawCooked[nx.pairKey] = el.dataset.v; save(); } openText5(); },
     't5-okbig': el => { const x = state.ui._t5.res[+el.dataset.i]; if (x) x.okBig = true; openText5(); },
-    't5-edit': el => { const T = state.ui._t5; const x = T.res[+el.dataset.i]; if (!x || !x.e) return; const v = prompt('Poids en grammes pour « ' + x.text + ' »', String(Math.round(x.g))); const g = parseFloat(String(v || '').replace(',', '.')); if (!(g > 0)) return; x.g = Math.round(g); x.unit = 'g'; x.qty = x.g; x.mac = FOOD5.macrosFor(x.e, x.g); x.big = x.mac.kcal > FOOD5.BIG_KCAL || x.g > FOOD5.BIG_G; x.okBig = false; openText5(); },
+    't5-unk': el => { const x = state.ui._t5.res[+el.dataset.i]; const o = x && x.unk && x.unk.opts[+el.dataset.j]; if (!o) return; x.g = o.g; if (o.unit === 'g') { x.unit = 'g'; x.qty = o.g; } else x.unit = o.unit; x.unk = null; x.mac = FOOD5.macrosFor(x.e, x.g); x.big = x.mac.kcal > FOOD5.BIG_KCAL || (x.g > FOOD5.BIG_G && x.mac.kcal > 150); openText5(); }, // V5.3 (V52-02)
+    't5-edit': el => { const T = state.ui._t5; const x = T.res[+el.dataset.i]; if (!x || !x.e) return; const v = prompt('Poids en grammes pour « ' + x.text + ' »', String(Math.round(x.g))); const g = parseFloat(String(v || '').replace(',', '.')); if (!(g > 0)) return; x.g = Math.round(g); x.unit = 'g'; x.qty = x.g; x.unk = null; x.mac = FOOD5.macrosFor(x.e, x.g); x.big = x.mac.kcal > FOOD5.BIG_KCAL || (x.g > FOOD5.BIG_G && x.mac.kcal > 150); x.okBig = false; openText5(); },
     't5-search': el => { const x = state.ui._t5.res[+el.dataset.i]; openSearch(x ? x.text.replace(/[\d.,]+\s*(g|kg|ml|cl|l)?\b/gi, ' ').trim() : ''); },
-    't5-add': () => { const T = state.ui._t5; if (T.res.some(x => x.e && (x.ask || (x.big && !x.okBig)))) { toast('Réponds d\'abord aux questions de la liste.'); return; } T.res.filter(x => x.e).forEach(x => addToCart(Object.assign(entryFromFood(x.e, x.g, x.unit, x.qty), { okBig: !!x.okBig }))); state.ui._t5 = null; openPlus(); },
+    't5-add': () => { const T = state.ui._t5; if (T.res.some(x => x.e && (x.ask || x.unk || (x.big && !x.okBig)))) { toast('Réponds d\'abord aux questions de la liste.'); return; } T.res.filter(x => x.e).forEach(x => addToCart(Object.assign(entryFromFood(x.e, x.g, x.unit, x.qty), { okBig: !!x.okBig }))); state.ui._t5 = null; openPlus(); },
     'q5-mode': el => { state.ui._q5m = el.dataset.v; openQuick5(); },
     'q5-add': () => {
       const v = id => { const e = $('#' + id); return e ? parseFloat(String(e.value).replace(',', '.')) : NaN; };
@@ -5576,12 +5688,9 @@
     reroll: el => {
       const L = state.week.locked || {}; const keep = DAY_KEYS.slice(0, 5).map((k, i) => L[k] ? i : -1).filter(i => i >= 0);
       if (!keep.length) { A_REROLL(el); return; }
-      const cur = state.week.dinners.slice(); let seq = null;
-      for (let t = 0; t < 300 && !seq; t++) {
-        state.week.seed = (state.week.seed + 7919) % 1e9; const g = generateDinners(state.week.seed);
-        keep.forEach(i => { const j = g.indexOf(cur[i]); if (j >= 0) g[j] = g[i]; g[i] = cur[i]; });
-        if (dinnersValid(g)) seq = g;
-      }
+      const cur = state.week.dinners.slice(); const fixed = {}; keep.forEach(i => { fixed[i] = cur[i]; });
+      state.week.seed = (state.week.seed + 7919) % 1e9;
+      const seq = rotGen(state.week.seed, null, fixed); // V5.3 : la rotation se construit autour des soupers verrouillés
       if (!seq) { toast('Pas d\'autre combinaison compatible avec tes soupers verrouillés'); return; }
       state.week.dinners = seq; state.week.subs = {}; state.week.force = {}; save(); render(); toast('Nouvelle combinaison · ' + keep.length + ' souper' + (keep.length > 1 ? 's' : '') + ' verrouillé' + (keep.length > 1 ? 's' : '') + ' gardé' + (keep.length > 1 ? 's' : ''));
     },

@@ -121,5 +121,29 @@ console.log('7. Plancher honnête (V51-01) : « tu perds moins que prévu » seu
   }
 }
 
+console.log('8. Week-end « Sans suivi » (V52-01) : un jour choisi non suivi n\'est pas un oubli');
+for (const off of [['sam'], ['ven', 'sam']]) {
+  let worst = 0, worstOld = 0;
+  for (let k = 0; k < 10; k++) {
+    const sim = simulate({ tdee: 2250, intake: 1830, days: 42, missW: 0.1 }, 8000 + k + off.length * 100);
+    sim.days.forEach((d, i) => { const wd = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'][i % 7]; if (off.indexOf(wd) >= 0) { d.complete = false; d.untracked = true; } });
+    const today = COACH.add(start, 42); const series = COACH.trend(sim.log, today);
+    const exp = COACH.expenditure(sim.days, series, pf, today);
+    const old = COACH.expenditure(sim.days.map(d => Object.assign({}, d, { untracked: false })), series, pf, today); // comme en V5.2
+    worst = Math.max(worst, exp.margin); worstOld = Math.max(worstOld, old.margin);
+    ok(exp.margin <= 200, off.join('+') + ' non suivi(s), tirage ' + k + ' : marge ± ' + exp.margin + ' après 6 semaines (≤ 200 attendu)');
+    ok(old.margin > exp.margin, off.join('+') + ', tirage ' + k + ' : la marge V5.2 (± ' + old.margin + ') doit être plus large que la V5.3 (± ' + exp.margin + ')');
+    ok(Math.abs(exp.tdee - 2250) <= exp.margin * 1.5, off.join('+') + ', tirage ' + k + ' : dépense ' + exp.tdee + ' ± ' + exp.margin + ' au lieu de 2 250');
+    const rv = COACH.review({ series, exp, currentAvg: 1830, typeKcal: { repos: 1780, muscu: 1880, marche: 2080 }, pf, today, prevReviews: [], feel: { n: 0 }, flags: [], weeksInCut: 6, floor: 1500, protG: 128 });
+    ok(rv.status !== 'calib', off.join('+') + ', tirage ' + k + ' : le coach doit sortir du calibrage (statut ' + rv.status + ')');
+  }
+  console.log('   ' + off.join(' + ') + ' sans suivi : marge V5.3 au pire ± ' + worst + ' kcal (V5.2 : ± ' + worstOld + ')');
+}
+{ // un vrai oubli reste un oubli : la marge s'élargit toujours
+  const sim = simulate({ tdee: 2250, intake: 1830, days: 35, missW: 0.1, missLog: 0.3 }, 8500); const today = COACH.add(start, 35);
+  const series = COACH.trend(sim.log, today); const exp = COACH.expenditure(sim.days, series, pf, today);
+  ok(exp.missPct > 10, '30 % d\'oublis : la part manquante doit rester comptée (' + exp.missPct + ' %)');
+}
+
 console.log('\n' + (fails ? '✗ ' + fails + ' échec(s) sur ' + checks + ' vérifications' : '✓ ' + checks + ' vérifications réussies'));
 process.exit(fails ? 1 : 0);

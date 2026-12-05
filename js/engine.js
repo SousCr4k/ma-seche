@@ -126,7 +126,17 @@ function weekNumber(state) {
 /* V5.2 (N2-09) : ton maintien = la dépense mesurée par le coach (profile.tdeeLive, recopiée par l'app dès que le
  * calibrage atteint 50 %), sinon ta maintenance du profil ; plus l'écart du type de journée. Arrondi à 50 kcal. */
 function maintienRef(pf) { return pf.tdeeLive > 0 ? pf.tdeeLive : (pf.maintenanceKcal || 2100); }
-function maintienKcal(pf, type) { return Math.round((maintienRef(pf) + (MAINT_DELTA[type] || 0)) / 50) * 50; }
+/* V5.3 (V52-07) : la dépense MESURÉE inclut déjà ta semaine type (séances, marches). On garde l'écart entre les jours
+ * (plus de glucides les jours actifs) mais centré sur ta semaine : la moyenne de la semaine = ta dépense mesurée.
+ * Avant, on ajoutait +100 (muscu) / +300 (marche) par-dessus : ≈ +86 kcal par jour de trop avec 3 séances et 1 marche. */
+function maintMeanDelta(weekTypes) {
+  const ts = weekTypes && Object.keys(weekTypes).length ? Object.keys(weekTypes).map(k => weekTypes[k]) : ['repos', 'muscu', 'repos', 'muscu', 'repos', 'muscu', 'marche'];
+  return ts.reduce((s, t) => s + (MAINT_DELTA[t === 'marche2' ? 'marche' : t] || 0), 0) / ts.length;
+}
+function maintienKcal(pf, type, weekTypes) {
+  const centre = pf.tdeeLive > 0 ? maintMeanDelta(weekTypes) : 0;
+  return Math.round((maintienRef(pf) + (MAINT_DELTA[type === 'marche2' ? 'marche' : type] || 0) - centre) / 50) * 50;
+}
 /* V5.2 (N3-13) : cibles calculées à partir d'une dépense (kcal/jour) et du rythme visé (% du poids par semaine).
  * Renvoie les cibles de BASE à enregistrer dans profile.customKcal (avant le décalage de phase). */
 function targetsFromTdee(pf, tdee, weightKg) {
@@ -146,14 +156,15 @@ function dayTargets(state, dayType) {
   const reverse = pf.mode === 'reverse';
   const custom = pf.customKcal && pf.customKcal[type] > 0 ? pf.customKcal[type] : null; // assistant de démarrage ou recalcul depuis la dépense
   const phaseDelta = phase === 2 ? PHASE2_DELTA : 0;
-  let base = maintien ? maintienKcal(pf, type) : (custom || PHASE_KCAL[1][type]) + phaseDelta;
+  const wt = state.week && state.week.dayTypes;
+  let base = maintien ? maintienKcal(pf, type, wt) : (custom || PHASE_KCAL[1][type]) + phaseDelta;
   let adj = maintien ? 0 : (pf.kcalAdjust || 0);
   let revWeek = 0, revDone = false;
   if (reverse) {
     // Sortie de sèche : +100 kcal par semaine (glucides) jusqu'au maintien
     const start = pf.reverseStart || state.week.start;
     revWeek = Math.max(1, Math.floor(daysBetween(start, state.week.start) / 7) + 1);
-    const maint = maintienKcal(pf, type); // V5.2 (N2-09) : jusqu'à la dépense mesurée, pas la maintenance du profil
+    const maint = maintienKcal(pf, type, wt); // V5.2 (N2-09) : jusqu'à la dépense mesurée, pas la maintenance du profil
     const from = base + adj;
     base = Math.min(maint, from + 100 * revWeek); adj = 0;
     revDone = base >= maint;
@@ -303,7 +314,7 @@ function roundFixed(pr, g) { return g < 20 ? Math.round(g) : Math.round(g / 5) *
 /* V4.2 — durée de conservation réaliste après achat (jours), pour l'anti-gaspillage */
 const SHELF_ID = { banane: 5, pomme: 21, gala: 21, mandarine: 10, orange: 14, citron: 21, courgette: 6, poivron: 7, tomcerise: 6, concombre: 6, carotte: 21, 'brocoli-f': 4, 'poireau-f': 7,
   pdt: 21, 'pdt-nicola': 21, 'haricot-pr': 4, aubergine: 6, oignon: 30, ail: 45, tofu: 10, 'tofu-lam': 10, tempeh: 10, 'fb-sl': 10, 'skyr-sl': 10, 'soja-yaourt': 10 };
-const SHELF_G = { volaille: 2, 'poisson-blanc': 2, 'poisson-gras': 2, oeufs: 15, pain: 4, 'laitier-sl': 10, 'laitier-maigre': 10, yaourt: 10, fruit: 7, 'legume-frais': 6, condiment: 30 };
+const SHELF_G = { volaille: 2, boeuf: 2, 'poisson-blanc': 2, 'poisson-gras': 2, oeufs: 15, pain: 4, 'laitier-sl': 10, 'laitier-maigre': 10, yaourt: 10, fruit: 7, 'legume-frais': 6, condiment: 30 };
 function shelfDays(pr) {
   if (!pr) return 365;
   if (SHELF_ID[pr.id] != null) return SHELF_ID[pr.id];
@@ -321,43 +332,116 @@ function freshProtein(tpl) {
   return ids.some(id => CAT_INDEX[id] && CAT_INDEX[id].cold);
 }
 
-function dinnersValid(seq) {
-  const tpls = seq.map(id => DINNERS.find(d => d.id === id));
-  if (tpls.some(t => !t)) return false;
+/* =====================================================================
+ * V5.3 (R-01) — ROTATION DES SOUPERS (remplace le cycle fixe MONTH_CYCLE)
+ * Chaque semaine (dimanche soir → jeudi soir), 5 soupers :
+ *   1 volaille · 1 volaille OU bœuf 5 % · 1 poisson blanc · 1 poisson gras OU crevettes · 1 végétarien
+ *   (légumineuses, tofu, tempeh ou œufs) ; au plus 1 plat avec du riz ; au moins 2 plats express (⚡) ;
+ *   pas deux fois le même plat en moins de 4 semaines.
+ * Et toujours les règles pratiques : dimanche 100 % placard/congélateur (retour au kot), viande ou poisson
+ * frais seulement les jours qui suivent une course (lundi, mardi, + jeudi si la 2e course du jeudi est active),
+ * jamais le même type de protéine ni le même féculent deux soirs de suite.
+ * ===================================================================== */
+const ROT_SLOTS = { V: 'volaille', VB: 'volaille ou bœuf', PB: 'poisson blanc', PG: 'poisson gras ou crevettes', VG: 'végétarien' };
+const ROT_REPEAT_WEEKS = 4;
+function rotCat(t) {
+  if (t.prot === 'volaille') return 'V';
+  if (t.prot === 'boeuf') return 'B';
+  if (t.prot === 'poisson-blanc') return 'PB';
+  if (t.prot === 'poisson-gras' || t.prot === 'crustace') return 'PG';
+  return 'VG'; // legumineuse, tofu, tempeh, oeufs
+}
+function dinnerAllowed(t) { return !!t && t.items.every(i => i.role === 'S' || !CAT_INDEX[i.id] || isAllowed(CAT_INDEX[i.id])); }
+function dinnerTpls(seq) { return (seq || []).map(id => DINNERS.find(d => d.id === id)); }
+/* Règles pratiques (courses, frigo, digestion, riz) — opts.thuFresh : viande/poisson frais permis le jeudi (2e course) */
+function dinnersPractical(seq, opts) {
+  opts = opts || {};
+  const tpls = dinnerTpls(seq);
+  if (tpls.length !== 5 || tpls.some(t => !t)) return false;
   if (USER_EXCL.length && tpls.some(t => t.items.some(i => i.role === 'P' && CAT_INDEX[i.id] && !isAllowed(CAT_INDEX[i.id])))) return false; // V5.0
-  const count = f => tpls.filter(f).length;
-  if (count(t => t.rice) > 1) return false;                       // riz ≤ 2 repas / semaine (souper + reste)
-  if (count(t => t.prot === 'poisson-gras') < 1) return false;     // petit poisson gras / saumon
-  if (count(t => t.prot === 'poisson-blanc') < 1) return false;    // poisson blanc maigre
-  if (count(t => t.prot === 'legumineuse' || t.prot === 'tofu') < 1) return false;
-  if (count(t => t.prot === 'volaille') > 2) return false;
-  if (count(t => t.prot === 'poisson-gras') > 2) return false;    // maquereau + sardines possibles
-  for (const cat of ['poisson-blanc', 'legumineuse', 'tofu', 'oeufs']) {
-    if (count(t => t.prot === cat) > 1) return false;            // varier les sources de protéines
-  }
-  if (count(t => t.carb === 'pdt') > 2) return false;
-  if (count(t => t.carb === 'pates') > 2) return false;
-  if (count(t => t.carb === 'couscous-perle') > 2) return false;  // couscous perlé : 2 soupers max
+  if (tpls.filter(t => t.rice).length > 1) return false;                 // riz ≤ 2 repas / semaine (souper + reste)
+  if (tpls.filter(t => t.carb === 'couscous-perle').length > 2) return false; // couscous perlé : 2 soupers max
   for (let i = 1; i < tpls.length; i++) {
-    if (tpls[i].prot === tpls[i - 1].prot) return false;
+    if (tpls[i].prot === tpls[i - 1].prot && !opts.sameProtOk) return false;
     if (tpls[i].carb === tpls[i - 1].carb) return false;
   }
   // V4.2 — retour au kot le dimanche soir, courses le lundi : souper du dimanche 100 % placard / congélateur
   if (!stockDinner(tpls[0])) return false;
-  // viande / poisson frais seulement lundi et mardi (achetés lundi, 2–3 jours de conservation)
-  if (freshProtein(tpls[0]) || freshProtein(tpls[3]) || freshProtein(tpls[4])) return false;
+  // viande / poisson frais : lundi, mardi (course du lundi) et jeudi seulement si la 2e course du jeudi est active
+  if (freshProtein(tpls[0]) || freshProtein(tpls[3])) return false;
+  if (opts.thuFresh === false && freshProtein(tpls[4])) return false;
   return true;
 }
+/* Composition de la semaine (règle de rotation de l'audit) */
+function dinnersComposition(seq) {
+  const tpls = dinnerTpls(seq); if (tpls.some(t => !t)) return false;
+  const cats = tpls.map(rotCat); const n = c => cats.filter(x => x === c).length;
+  if (n('V') < 1 || n('V') + n('B') !== 2 || n('B') > 1) return false;
+  if (n('PB') !== 1 || n('PG') !== 1 || n('VG') !== 1) return false;   // poisson gras au plus 1 fois (R-06)
+  if (tpls.filter(t => t.express).length < 2) return false;             // au moins 2 express
+  if (tpls.filter(t => t.carb === 'pdt').length > 2) return false;
+  if (tpls.filter(t => t.carb === 'pates').length > 2) return false;
+  if (new Set(seq).size !== 5) return false;
+  return true;
+}
+function dinnersValid(seq, opts) { return dinnersPractical(seq, opts) && dinnersComposition(seq); }
 
-function generateDinners(seed) {
-  const r = rng(seed);
-  const ids = DINNERS.map(d => d.id);
-  for (let attempt = 0; attempt < 5000; attempt++) {
-    const pool = ids.slice();
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const seq = pool.slice(0, 5);
-    if (dinnersValid(seq)) return seq;
+const ROT_HIST_WEEKS = 8; // semaines gardées en mémoire (variété) ; seules les 3 dernières sont interdites
+/* Recherche déterministe (même graine → même semaine). hist = soupers des semaines précédentes (la plus récente en dernier),
+ * fixed = { position: id } (soupers verrouillés). Niveaux, du plus strict au plus souple :
+ *  0 = toutes les règles, pas de répétition sur 4 semaines ; 1 = répétition interdite seulement avec la semaine d'avant ;
+ *  2 = idem + deux volailles d'affilée permises (cas sans 2e course) ; 3 = règles pratiques seules (ancien tirage). */
+function rotationSearch(seed, opts, level) {
+  const r = rng(seed + level * 7717);
+  const hist = (opts.hist || []).filter(Array.isArray);
+  const ban = new Set([].concat.apply([], level === 0 ? hist.slice(-(ROT_REPEAT_WEEKS - 1)) : hist.slice(-1)));
+  const fixed = opts.fixed || {};
+  const comp = level < 3, prac = { thuFresh: opts.thuFresh, sameProtOk: level >= 2 };
+  const pool = DINNERS.filter(d => dinnerAllowed(d) && !ban.has(d.id));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  // les plats jamais servis (ou servis il y a le plus longtemps) sont essayés en premier : plus de variété sur 2 mois
+  const lastUse = {}; hist.forEach((w, k) => w.forEach(id => { lastUse[id] = k + 1; }));
+  pool.sort((a, b) => (lastUse[a.id] || 0) - (lastUse[b.id] || 0));
+  const CAP = { V: 2, B: 1, PB: 1, PG: 1, VG: 1 };
+  const seq = [], cnt = { V: 0, B: 0, PB: 0, PG: 0, VG: 0 }; let nodes = 0;
+  const ok = (t, i) => {
+    if (seq.indexOf(t.id) >= 0) return false;
+    if (i === 0 && !stockDinner(t)) return false;
+    if ((i === 0 || i === 3 || (i === 4 && opts.thuFresh === false)) && freshProtein(t)) return false;
+    if (i > 0) { const p = DINNERS.find(d => d.id === seq[i - 1]); if (p.carb === t.carb) return false; if (p.prot === t.prot && !prac.sameProtOk) return false; }
+    const ts = dinnerTpls(seq).concat([t]);
+    if (ts.filter(x => x.rice).length > 1 || ts.filter(x => x.carb === 'couscous-perle').length > 2) return false;
+    if (comp) {
+      const c = rotCat(t); if (cnt[c] + 1 > CAP[c]) return false;
+      if (c === 'B' && cnt.V >= 2) return false; if (c === 'V' && cnt.B >= 1 && cnt.V >= 1) return false;
+      if (ts.filter(x => x.carb === 'pdt').length > 2 || ts.filter(x => x.carb === 'pates').length > 2) return false;
+      if (ts.filter(x => x.express).length + (4 - i) < 2) return false;
+    }
+    return true;
+  };
+  const dfs = i => {
+    if (++nodes > 40000) return false;
+    if (i === 5) return comp ? dinnersValid(seq, prac) : dinnersPractical(seq, prac);
+    const cands = fixed[i] ? [DINNERS.find(d => d.id === fixed[i])].filter(Boolean) : pool;
+    for (const t of cands) {
+      if (!fixed[i] && Object.keys(fixed).some(k => fixed[k] === t.id)) continue;
+      if (!fixed[i] && !ok(t, i)) continue;
+      if (fixed[i] && seq.indexOf(t.id) >= 0) continue;
+      seq.push(t.id); const c = rotCat(t); cnt[c]++;
+      if (dfs(i + 1)) return true;
+      seq.pop(); cnt[c]--;
+    }
+    return false;
+  };
+  return dfs(0) ? seq.slice() : null;
+}
+function generateDinners(seed, opts) {
+  opts = opts || {};
+  for (let level = 0; level <= 3; level++) {
+    const seq = rotationSearch(seed || 1, opts, level);
+    if (seq) return seq;
   }
+  if (opts.fixed && Object.keys(opts.fixed).length) return null; // soupers verrouillés incompatibles
   return ['sardines-pdt', 'curry-poulet', 'pates-poulet', 'dahl', 'colin-tomate'];
 }
 
@@ -597,13 +681,11 @@ function shoppingList(state, plan) {
   return { lines, totals };
 }
 
-/* ---------- Mois complet : cycle de 4 semaines (les 11 soupers, chacun 1 à 2 fois) ---------- */
-const MONTH_CYCLE = [ // V4.2 : souper du dimanche = placard/congélateur (retour au kot), viande/poisson frais lundi-mardi
-  // V5.2 (N3-06) : 2 soupers express de 15 min entrent dans le cycle des semaines À VENIR (la semaine en cours ne change pas),
-  // en respectant toutes les règles (viande fraîche lundi-mardi, pas 2 fois le même féculent d'affilée…) :
-  // semaine 2 : spaghetti poulet express à la place des pâtes au poulet (30 min) ;
-  // semaine 4 : riz sauté express à la place des cuisses de poulet (40 min).
-  // Les plats remplacés restent disponibles via « Changer ce plat » et dans Recettes.
+/* ---------- Mois complet ---------- */
+/* V5.3 (R-01) : l'ancien cycle fixe de 4 semaines est GARDÉ ICI EN HÉRITAGE mais n'est plus utilisé :
+ * il remettait 3 fois par mois les sardines, le maquereau, le colin-purée et le dahl, et oubliait 3 soupers.
+ * Les semaines suivent maintenant la rotation (generateDinners) : voir plus haut. */
+const MONTH_CYCLE = [
   ['sardines-pdt', 'dinde-polenta', 'colin-tomate', 'tortilla', 'tofu-boulgour'],
   ['colin-puree', 'spaghetti-poulet-express', 'sardines-pdt', 'dahl', 'maquereau-pates'],
   ['sardines-pdt', 'dahl', 'curry-poulet', 'colin-puree', 'maquereau-pates'],
@@ -616,17 +698,25 @@ function monthKind(pr) {
   if (pr.stock && !pr.cold && pr.r !== 'cremerie' && pr.r !== 'fl' && pr.r !== 'vege') return 'stock';
   return 'frais';
 }
-/* Le mois = 4 semaines consécutives. weeksSpec = [{ start, dinners, cycle, subs }] (4 éléments) */
+/* Le mois = 4 semaines consécutives. weeksSpec = [{ start, dinners, subs }] (4 éléments).
+ * V5.3 : semaine en cours telle quelle, puis les semaines suivantes tirées par la rotation avec les mêmes graines
+ * que « Nouvelle semaine » (graine + 104729) et le même historique : l'aperçu du mois = ce qui viendra. */
+function rotOpts(state) { return { thuFresh: !(state && state.shop && state.shop.split === false) }; }
 function monthWeeks(state, today) {
-  const C = MONTH_CYCLE; today = today || fmtISO(new Date());
+  today = today || fmtISO(new Date());
   const cur = state.week || {};
-  const ended = today && daysBetween(cur.start, today) >= 6;
-  if (cur.cycle != null && !ended) {
-    return [0, 1, 2, 3].map(k => ({ start: addDays(cur.start, 7 * k), cycle: (cur.cycle + k) % 4, dinners: k === 0 ? cur.dinners.slice() : C[(cur.cycle + k) % 4].slice(), subs: k === 0 ? (cur.subs || {}) : {} }));
+  const ended = !cur.start || (today && daysBetween(cur.start, today) >= 6);
+  const hist = (state.weekHist || []).filter(Array.isArray).slice(-ROT_HIST_WEEKS);
+  const out = [];
+  let seed = cur.seed || 1, start = cur.start || addDays(upcomingSunday(today), -7);
+  if (!ended) out.push({ start: cur.start, dinners: cur.dinners.slice(), subs: cur.subs || {} });
+  if (cur.dinners) hist.push(cur.dinners.slice());
+  while (out.length < 4) {
+    seed = (seed + 104729) % 1e9; start = addDays(start, 7);
+    const d = generateDinners(seed, Object.assign(rotOpts(state), { hist: hist.slice(-ROT_HIST_WEEKS) }));
+    out.push({ start, dinners: d, subs: {} }); hist.push(d);
   }
-  const first = cur.start ? addDays(cur.start, 7) : upcomingSunday(today);
-  const c0 = cur.cycle != null ? (cur.cycle + 1) % 4 : 0;
-  return [0, 1, 2, 3].map(k => ({ start: addDays(first, 7 * k), cycle: (c0 + k) % 4, dinners: C[(c0 + k) % 4].slice(), subs: {} }));
+  return out;
 }
 function monthPlan(state, weeksSpec) {
   weeksSpec = weeksSpec || monthWeeks(state);
@@ -634,11 +724,11 @@ function monthPlan(state, weeksSpec) {
   for (let k = 0; k < 4; k++) {
     const w = weeksSpec[k];
     const st = Object.assign({}, state, {
-      week: Object.assign({}, state.week, { start: w.start, dinners: w.dinners, subs: w.subs || {}, checked: {}, force: {}, cycle: w.cycle }),
+      week: Object.assign({}, state.week, { start: w.start, dinners: w.dinners, subs: w.subs || {}, checked: {}, force: {}, cycle: null }),
       days: {}, inventory: {}, stockHave: {}
     });
     const p = buildWeek(st); const sl = shoppingList(st, p);
-    weeks.push({ start: w.start, cycle: w.cycle, dinners: w.dinners.slice() });
+    weeks.push({ start: w.start, dinners: w.dinners.slice() });
     sl.lines.forEach(l => {
       const a = agg[l.id] || (agg[l.id] = { id: l.id, pr: l.pr, weekG: [0, 0, 0, 0], uses: new Set(), spice: true });
       a.weekG[k] = l.needAll; if (l.needAll > 0) a.spice = false;
@@ -785,7 +875,7 @@ function frac(n) {
   return (i ? String(i) : '') + (h ? '½' : '');
 }
 function stateLabel(pr) {
-  if (['volaille', 'poisson-blanc', 'poisson-gras'].indexOf(pr.g) >= 0) return 'cru';
+  if (['volaille', 'boeuf', 'poisson-blanc', 'poisson-gras', 'crustace'].indexOf(pr.g) >= 0) return 'cru'; // V5.3 : + bœuf, crevettes
   if (pr.g === 'pdt') return 'cru, épluché';
   if (pr.cf && pr.key !== 'p') return 'sec';
   if (pr.g === 'lentilles') return 'sec';
@@ -878,6 +968,6 @@ function recommendations(state) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { USER_EXCL, shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { USER_EXCL, shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, dinnersPractical, dinnersComposition, rotCat, rotOpts, ROT_SLOTS, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }
 if (typeof module !== 'undefined') module.exports.__v43 = { preparedSubs, adaptSteps, COOK_PROFILES, PREP_SUBS, lockFactor };

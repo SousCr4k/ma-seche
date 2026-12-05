@@ -49,7 +49,7 @@ const GEN_RAW = [
   ['g-pdt-cuit', 'Pommes de terre cuites à l\'eau', 'pommes de terre cuites|pommes de terre|patates|pommes vapeur', 'feculent', 80, 2, 17.5, 0.1, { 'pièce': 140 }, 'cuit', 'g-pdt-cru'],
   ['g-couscous-perle-cru', 'Couscous perlé cru', 'couscous perle cru|ptitim|couscous perle', 'feculent', 355, 12, 73, 1.5, {}, 'cru', 'g-couscous-perle-cuit'],
   ['g-couscous-perle-cuit', 'Couscous perlé cuit', 'couscous perle cuit', 'feculent', 150, 5, 31, 0.6, {}, 'cuit', 'g-couscous-perle-cru'],
-  ['g-flocons-avoine', 'Flocons d\'avoine', 'flocons d avoine|avoine|porridge', 'feculent', 375, 13, 60, 7, { 'c. à soupe': 10 }, null, null],
+  ['g-flocons-avoine', 'Flocons d\'avoine', 'flocons d avoine|avoine|porridge', 'feculent', 375, 13, 60, 7, { 'c. à soupe': 10, 'bol': 50, 'portion': 50 }, null, null], // V5.3 (V52-04) : un bol de porridge = 50 g de flocons secs
   ['g-pain', 'Pain gris / complet', 'pain|pain gris|pain complet|tartine', 'feculent', 245, 9, 43, 2.5, { 'tranche': 30 }, null, null],
   ['g-pain-blanc', 'Pain blanc', 'pain blanc|baguette', 'feculent', 265, 8.5, 51, 2.5, { 'tranche': 30 }, null, null],
   ['g-cramique', 'Cramique', 'cramique|craquelin', 'feculent', 300, 8, 50, 8, { 'tranche': 40 }, null, null],
@@ -82,7 +82,7 @@ const GEN_RAW = [
   ['g-ketchup', 'Ketchup', 'ketchup', 'sauce', 110, 1.5, 25, 0.2, { 'c. à soupe': 15 }, null, null],
   ['g-moutarde', 'Moutarde', 'moutarde', 'sauce', 150, 7, 5, 11, { 'c. à café': 5 }, null, null],
   ['g-sucre', 'Sucre', 'sucre', 'divers', 400, 0, 100, 0, { 'c. à café': 5, 'morceau': 5 }, null, null],
-  ['g-miel', 'Miel', 'miel', 'divers', 320, 0.4, 80, 0, { 'c. à café': 7 }, null, null],
+  ['g-miel', 'Miel', 'miel', 'divers', 320, 0.4, 80, 0, { 'c. à café': 7, 'c. à soupe': 21 }, null, null],
   ['g-choco-noir', 'Chocolat noir 70 %', 'chocolat noir|chocolat', 'snack', 580, 8, 33, 43, { 'carré': 10 }, null, null],
   ['g-whey', 'Protéine en poudre (whey)', 'whey|proteine en poudre|shaker', 'divers', 380, 78, 8, 5, { 'dose': 30 }, null, null],
   /* V5.2 — aliments courants qui manquaient hors connexion (valeurs moyennes pour 100 g ou 100 ml, badge « Estimé ») */
@@ -129,7 +129,7 @@ const GEN_RAW = [
   ['g-feta', 'Feta', 'feta', 'laitier', 264, 14, 4, 21, {}, null, null],
   ['g-creme-fraiche', 'Crème fraîche', 'creme fraiche|creme', 'laitier', 290, 2.4, 3, 30, { 'c. à soupe': 15 }, null, null],
   ['g-glace', 'Glace vanille', 'glace|creme glacee|ijs', 'dessert', 200, 3.5, 24, 10, { 'boule': 50 }, null, null],
-  ['g-cafe-lait', 'Café au lait', 'cafe au lait|cafe lait|latte|koffie verkeerd', 'boisson', 24, 1.7, 2.4, 0.8, { 'tasse': 250 }, null, null],
+  ['g-cafe-lait', 'Café au lait', 'cafe au lait|cafe lait|latte|koffie verkeerd', 'boisson', 35, 2.2, 3.3, 1.3, { 'tasse': 250 }, null, null],
   ['g-cafe', 'Café noir', 'cafe|cafe noir|expresso|espresso|koffie', 'boisson', 2, 0.1, 0, 0, { 'tasse': 150 }, null, null],
   ['g-eau', 'Eau', 'eau|eau plate|eau petillante|water', 'boisson', 0, 0, 0, 0, { 'verre': 200, 'bouteille': 500 }, null, null],
   // Viandes, snacks et plats belges
@@ -141,7 +141,7 @@ const GEN_RAW = [
   ['g-salami', 'Salami', 'salami|saucisson', 'viande', 420, 22, 1, 37, { 'tranche': 8 }, null, null],
   ['g-pate', 'Pâté', 'pate|pate de foie|pate ardennais', 'viande', 330, 12, 3, 30, { 'c. à soupe': 20 }, null, null],
   ['g-carbonnades', 'Carbonnades flamandes', 'carbonnades|carbonnade|stoofvlees|vlaamse stoverij', 'plat', 150, 13, 7, 7, { 'portion': 300 }, null, null],
-  ['g-vol-au-vent', 'Vol-au-vent', 'vol au vent|bouchee a la reine|koninginnehapje', 'plat', 130, 9, 6, 8, { 'portion': 300 }, null, null],
+  ['g-vol-au-vent', 'Vol-au-vent', 'vol au vent|bouchee a la reine|koninginnehapje', 'plat', 160, 10, 9, 9.5, { 'portion': 300 }, null, null],
   ['g-croquette-crevettes', 'Croquette aux crevettes', 'croquette aux crevettes|croquettes crevettes|garnaalkroket', 'plat', 230, 9, 18, 13, { 'pièce': 60 }, null, null],
   ['g-tarte-riz', 'Tarte au riz', 'tarte au riz|rijsttaart', 'dessert', 260, 6, 36, 10, { 'part': 120 }, null, null],
   ['g-cuberdon', 'Cuberdon', 'cuberdon|neuzeke', 'snack', 330, 0, 82, 0, { 'pièce': 10 }, null, null],
@@ -170,15 +170,30 @@ const GEN_RAW = [
   // Sauces
   ['g-andalouse', 'Sauce andalouse', 'andalouse|sauce andalouse', 'sauce', 450, 1, 9, 45, { 'c. à soupe': 15 }, null, null],
   ['g-samourai', 'Sauce samouraï', 'samourai|sauce samourai', 'sauce', 480, 1, 8, 49, { 'c. à soupe': 15 }, null, null],
-  ['g-sauce-tomate', 'Sauce tomate', 'sauce tomate|coulis de tomate', 'sauce', 35, 1.5, 6, 0.5, { 'c. à soupe': 20 }, null, null],
+  ['g-sauce-tomate', 'Sauce tomate', 'sauce tomate|coulis de tomate', 'sauce', 50, 1.5, 7, 1.8, { 'c. à soupe': 20 }, null, null],
   ['g-pesto', 'Pesto', 'pesto', 'sauce', 450, 5, 6, 45, { 'c. à soupe': 15 }, null, null],
-  ['g-vinaigrette', 'Vinaigrette', 'vinaigrette|dressing', 'sauce', 400, 0.5, 6, 41, { 'c. à soupe': 15 }, null, null],
+  ['g-vinaigrette', 'Vinaigrette', 'vinaigrette|dressing', 'sauce', 450, 0.5, 6, 47, { 'c. à soupe': 15 }, null, null],
   ['g-sauce-soja', 'Sauce soja', 'sauce soja|soja', 'sauce', 60, 8, 6, 0.5, { 'c. à soupe': 15 }, null, null]
 ];
 const GEN = GEN_RAW.map(r => ({ id: r[0], n: r[1], al: r[2].split('|'), cat: r[3], m: [r[4], r[5], r[6], r[7]], units: r[8], state: r[9], twin: r[10], fl: r[11] || null }));
+/* V5.3 (V52-05) : UN aliment = UNE valeur. Ces aliments existaient aussi dans OUT_DB (hors-plan) avec d'autres chiffres
+ * (café au lait 24 / 48 kcal, gaufre 430 / 333, vinaigrette 400 / 500…). La valeur pour 100 g vient maintenant de la table
+ * ci-dessus pour les deux ; l'index de recherche ne garde qu'une ligne, avec l'unité de la portion hors-plan en plus. */
+const DUP_OUT = { stoemp: 'g-stoemp', 'chicon-gratin': 'g-chicons-gratin', 'gaufre-liege': 'g-gaufre-liege', huile: 'g-huile-olive', beurre: 'g-beurre', mayo: 'g-mayo', ketchup: 'g-ketchup',
+  croissant: 'g-croissant', 'pain-choc': 'g-couque-choco', pistolet: 'g-pistolet', speculoos: 'g-speculoos', glace: 'g-glace', latte: 'g-cafe-lait', cafe: 'g-cafe', eau: 'g-eau',
+  saucisse: 'g-saucisse', nuggets: 'g-nuggets', carbonnade: 'g-carbonnades', 'vol-au-vent': 'g-vol-au-vent', riz: 'g-riz-cuit', pates: 'g-pates-cuit', pdt: 'g-pdt-cuit',
+  frites: 'g-frites', oeuf: 'g-oeuf', 'sauce-tomate': 'g-sauce-tomate', vinaigrette: 'g-vinaigrette', crevettes: 'g-crevettes', jambon: 'g-jambon',
+  cookie: 'g-cookie', 'biere-speciale': 'g-biere-speciale' };
+if (typeof OUT_DB !== 'undefined') OUT_DB.forEach(o => {
+  const g = DUP_OUT[o.id] && GEN.find(x => x.id === DUP_OUT[o.id]); if (!g || !(o.g > 0)) return;
+  const k = o.g / 100, r1 = v => Math.round(v * 10) / 10;
+  o.kcal = Math.round(g.m[0] * k); o.p = r1(g.m[1] * k); o.c = r1(g.m[2] * k); o.f = r1(g.m[3] * k); o.dupOf = g.id;
+});
 
 const FOOD5 = (() => {
   const UNIT_G = { 'g': 1, 'ml': 1, 'c. à soupe': 15, 'c. à café': 5, 'pinte': 250, 'verre': 200, 'tasse': 250, 'bol': 250, 'canette': 330, 'bouteille': 330, 'poignée': 30 };
+  /* V5.3 (V52-02) : unité inconnue pour cet aliment → on DEMANDE (proposition ci-dessous), jamais 1 g */
+  const UNIT_GUESS = { 'boîte': 250, 'petite boîte': 120, 'portion': 250, 'assiette': 300, 'pot': 125, 'tranche': 30, 'pièce': 100, 'carré': 10, 'dose': 30, 'bouteille': 500 };
   const CONF = {
     labo: { k: 'labo', t: 'Labo', lvl: 1 }, label: { k: 'label', t: 'Étiquette', lvl: 2 },
     comm: { k: 'comm', t: 'Communauté', lvl: 3 }, perso: { k: 'perso', t: 'Perso', lvl: 4 }, est: { k: 'est', t: 'Estimé', lvl: 5 }
@@ -203,6 +218,7 @@ const FOOD5 = (() => {
       idx.push({ x: ctx.microOf ? ctx.microOf(p) : null, key: 'cat:' + p.id, src: 'cat', id: p.id, n: p.n.replace(/^Delhaize\s+/i, ''), al: [p.n, 'delhaize'], per: 100, m: p.m, units, conf, srcTxt: conf === CONF.label ? 'Étiquette du produit' : conf === CONF.comm ? 'Open Food Facts' : 'Valeurs estimées pour ce type de produit', delhaize: /delhaize/i.test(p.n) || true, price: p.pr, pk: p.pk, cat: p.g });
     });
     (ctx.outDb || []).forEach(e => {
+      if (e.dupOf) { const g = idx.find(x => x.key === 'gen:' + e.dupOf); if (g && e.u && !g.units[e.u]) g.units[e.u] = e.g; if (g && !g.fl && e.fl && e.fl.length) g.fl = e.fl; return; } // V5.3 (V52-05)
       const per = e.g || 100; const k = 100 / per;
       idx.push({ key: 'out:' + e.id, src: 'out', id: e.id, n: e.n, al: e.al, per: 100, m: [e.kcal * k, e.p * k, e.c * k, e.f * k], units: Object.assign({ g: 1 }, { [e.u]: per }), conf: CONF.est, srcTxt: 'Plat ou portion type, estimation moyenne (±15 %)', fl: e.fl, cat: e.cat });
     });
@@ -256,7 +272,8 @@ const FOOD5 = (() => {
     return scored.sort((a, b) => b.s - a.s).slice(0, limit || 30).map(x => x.e);
   }
   /* quantité dans une unité → grammes */
-  function toGrams(e, qty, unit) { const u = (e.units && e.units[unit]) || UNIT_G[unit] || 1; return Math.round(qty * u * 10) / 10; }
+  function unitG(e, unit) { return (e.units && e.units[unit]) || UNIT_G[unit] || null; } // V5.3 : null = unité inconnue pour cet aliment
+  function toGrams(e, qty, unit) { const u = unitG(e, unit) || 1; return Math.round(qty * u * 10) / 10; }
   function macrosFor(e, g) { const k = g / (e.per || 100); return { kcal: e.m[0] * k, p: e.m[1] * k, c: e.m[2] * k, f: e.m[3] * k }; }
   function protDensity(e) { return e.m[0] ? Math.round(e.m[1] / e.m[0] * 1000) / 10 : 0; } // g de protéines / 100 kcal
   function costPer100P(e) { return e.price && e.pk && e.m[1] ? Math.round(e.price / (e.pk * e.m[1] / 100) * 100 * 100) / 100 : null; }
@@ -268,16 +285,29 @@ const FOOD5 = (() => {
    *  • fractions (« 1/2 », « ½ », « 3/4 ») et « demi » (« un demi avocat » = 0,5) ;
    *  • cru ou cuit : si la phrase ne le dit pas et que tu n'as pas encore choisi pour cet aliment, la ligne DEMANDE (ask) ;
    *  • une ligne au-delà de 2 000 kcal ou 1 kg est marquée « big » : l'app demande confirmation. */
-  const NUM = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12, quinze: 15, vingt: 20 };
+  const NUM = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16, vingt: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60 };
+  /* V5.3 (V52-03, V52-06) : nombres écrits en lettres, « cinq cents », « deux cent cinquante », « mille » */
+  function wordsNum(n) {
+    let total = 0, cur = 0, seen = false;
+    for (const t of n.split(' ')) {
+      if (NUM[t] != null) { cur += NUM[t]; seen = true; }
+      else if (t === 'cent' || t === 'cents') { cur = (cur || 1) * 100; seen = true; }
+      else if (t === 'mille') { total += (cur || 1) * 1000; cur = 0; seen = true; }
+      else if (seen && t !== 'et') break;
+    }
+    return seen ? total + cur : null;
+  }
+  const NW = '(?:\\d|\\b(?:un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt|trente|cinquante|cent|cents|mille|demi|demie))\\s*';
   const BIG_KCAL = 2000, BIG_G = 1000;
   const UNIT_RX = [ // ordre important : cuillères AVANT litre ; masses et volumes seulement juste après un nombre
     [/\b(?:c\.?\s?a\.?\s?s(?:oupe)?\.?|cuilleres? a soupe|cuilleree?s? a soupe|cas|cs)(?=\s|$)/, 'c. à soupe'],
     [/\b(?:c\.?\s?a\.?\s?c(?:afe)?\.?|cuilleres? a cafe|cuilleree?s? a cafe|cac|cc)(?=\s|$)/, 'c. à café'],
-    [/\d\s*(?:kg|kilos?)\b/, 'kg'], [/\d\s*(?:g|gr|grs|grammes?)\b/, 'g'], [/\d\s*cl\b/, 'cl'], [/\d\s*ml\b/, 'ml'], [/\d\s*(?:l|litres?)\b/, 'l'],
-    [/\b(?:petites? boites?)\b/, 'petite boîte'], [/\b(?:tranches?)\b/, 'tranche'], [/\b(?:pieces?)\b/, 'pièce'], [/\b(?:pots?)\b/, 'pot'], [/\b(?:boites?|canettes?)\b/, 'boîte'], [/\b(?:portions?|assiettes?)\b/, 'portion'],
+    [/\b(?:cuilleres?|cuillerees?)\b/, 'cuillère'], // V5.3 (V52-06) : « une cuillère de miel » sans « à soupe / à café » → on demande laquelle
+    [new RegExp(NW + '(?:kg|kilos?)\\b'), 'kg'], [new RegExp(NW + '(?:g|gr|grs|grammes?)\\b'), 'g'], [new RegExp(NW + 'cl\\b'), 'cl'], [new RegExp(NW + 'ml\\b'), 'ml'], [new RegExp(NW + '(?:l|litres?)\\b'), 'l'], // V5.3 (V52-03) : « un litre », « deux kilos »
+    [/\b(?:petites? boites?)\b/, 'petite boîte'], [/\b(?:tranches?)\b/, 'tranche'], [/\b(?:pieces?)\b/, 'pièce'], [/\b(?:pots?)\b/, 'pot'], [/\b(?:canettes?)\b/, 'canette'], [/\b(?:boites?)\b/, 'boîte'], [/\b(?:assiettes?)\b/, 'assiette'], [/\b(?:portions?)\b/, 'portion'],
     [/\b(?:poignees?)\b/, 'poignée'], [/\b(?:carres?)\b/, 'carré'], [/\b(?:doses?)\b/, 'dose'], [/\b(?:pintes?)\b/, 'pinte'], [/\b(?:verres?)\b/, 'verre'], [/\b(?:tasses?)\b/, 'tasse'], [/\b(?:bols?)\b/, 'bol'], [/\b(?:bouteilles?)\b/, 'bouteille']
   ];
-  const UNIT_WORDS = /\b(kg|kilos?|g|gr|grs|grammes?|cl|ml|l|litres?|tranches?|pieces?|pots?|petites?|boites?|canettes?|portions?|assiettes?|poignees?|carres?|doses?|pintes?|verres?|tasses?|bols?|bouteilles?|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt|demi|demie|de|du|des|d|la|le|les|au|aux|cru|crus|crue|crues|cuit|cuits|cuite|cuites|peu|environ|quelques|mon|ma|mes)\b/g;
+  const UNIT_WORDS = /\b(kg|kilos?|g|gr|grs|grammes?|cl|ml|l|litres?|tranches?|pieces?|pots?|petites?|boites?|canettes?|portions?|assiettes?|poignees?|carres?|doses?|pintes?|verres?|tasses?|bols?|bouteilles?|cuilleres?|cuillerees?|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent|cents|mille|demi|demie|de|du|des|d|la|le|les|au|aux|cru|crus|crue|crues|cuit|cuits|cuite|cuites|peu|environ|quelques|mon|ma|mes)\b/g;
   /* avant toute analyse : unités collées, fractions, « ½ » */
   function prep(seg) {
     return String(seg).replace(/½/g, ' 1/2 ').replace(/¼/g, ' 1/4 ').replace(/¾/g, ' 3/4 ')
@@ -289,11 +319,17 @@ const FOOD5 = (() => {
     if (fr && +fr[2] > 0) { const before = /(\d+)\s+(\d+)\s+sur\s+(\d+)/.exec(n); return before ? +before[1] + (+before[2]) / (+before[3]) : (+fr[1]) / (+fr[2]); }
     const mq = /(\d+(?:[.,]\d+)?)/.exec(n); if (mq) { let q = parseFloat(mq[1].replace(',', '.')); if (/\bet (demi|demie)\b/.test(n)) q += 0.5; return q; }
     if (/\b(demi|demie)\b/.test(n)) { const w = n.split(' ').find(t => NUM[t] != null && NUM[t] > 1); return w ? NUM[w] + 0.5 : 0.5; } // « un demi avocat » = 0,5 ; « deux et demi » = 2,5
-    const w = n.split(' ').find(t => NUM[t] != null); return w ? NUM[w] : null;
+    return wordsNum(n); // V5.3 : « cinq cents », « deux cent cinquante »
   }
   /* prefs : { 'gen:g-poulet-cru': 'cuit', … } — ton choix cru / cuit mémorisé par aliment */
+  /* V5.3 (V52-06) : « un grand verre », « une grosse banane » (×1,25), « un petit bol » (×0,75) : l'adjectif ne bloque plus la recherche */
+  const BIG_RX = /\b(?:grand|grande|grands|grandes|gros|grosse|grosses)\b/;
+  const SMALL_RX = /\b(?:petit|petite|petits|petites)\s+(?=(?:verres?|bols?|tasses?|portions?|assiettes?|morceaux?|morceau|cuilleres?)\b)/;
   function parseLine(index, seg, prefs) {
-    const n = norm(prep(seg)).replace(/\s+sur\s+/g, ' sur ');
+    let n = norm(prep(seg)).replace(/\s+sur\s+/g, ' sur ');
+    let size = 1;
+    if (BIG_RX.test(n)) { size = 1.25; n = n.replace(BIG_RX, ' ').replace(/\s+/g, ' ').trim(); }
+    else if (SMALL_RX.test(n)) { size = 0.75; n = n.replace(SMALL_RX, '').replace(/\s+/g, ' ').trim(); }
     const qty0 = qtyOf(n);
     let unit = null, rest = n; for (const [rx, u] of UNIT_RX) if (rx.test(n)) { unit = u; rest = n.replace(rx, ' '); break; } // l'unité trouvée est retirée du texte (« café » reste un aliment)
     const words = rest.replace(/(\d+(?:[.,]\d+)?)/g, ' ').replace(/\bsur\b/g, ' ').replace(/\bc\./g, ' ').replace(UNIT_WORDS, ' ').replace(/\s+/g, ' ').trim();
@@ -310,18 +346,34 @@ const FOOD5 = (() => {
     if (e.twin) {
       const twin = index.find(x => x.key === e.twin);
       const cru = e.state === 'cru' ? e : twin, cuit = e.state === 'cuit' ? e : twin; pairKey = cru ? cru.key : e.key;
-      const want = raw ? 'cru' : cooked ? 'cuit' : (prefs && prefs[pairKey]) || null;
+      const served = unit === 'assiette' || unit === 'portion' || unit === 'bol'; // V5.3 : « une assiette de pâtes » = cuites
+      const want = raw ? 'cru' : cooked ? 'cuit' : served ? 'cuit' : (prefs && prefs[pairKey]) || null;
       if (want === 'cru' && cru) e = cru; else if (want === 'cuit' && cuit) e = cuit;
       else if (!want) { ask = true; e = cru || e; } // ni dit ni mémorisé : on demande (on montre cru par défaut, rien n'est validé)
     }
-    let qty = qty0; let g;
+    let qty = qty0; let g; let unk = null;
     if (unit === 'kg') g = (qty || 1) * 1000; else if (unit === 'cl') g = (qty || 1) * 10; else if (unit === 'l') g = (qty || 1) * 1000;
     else if (unit === 'g' || unit === 'ml') g = qty || 100;
-    else if (unit) g = toGrams(e, qty || 1, unit);
-    else if (qty != null) { const u = Object.keys(e.units).find(k => k !== 'g'); g = u ? toGrams(e, qty, u) : qty; unit = u || 'g'; }
-    else { const u = Object.keys(e.units).find(k => k !== 'g'); g = u ? e.units[u] : 100; unit = u || 'g'; qty = 1; }
+    else if (unit === 'cuillère') { // V5.3 (V52-06) : laquelle ? on propose les deux
+      const q = qty || 1, ca = unitG(e, 'c. à café') || 5, so = unitG(e, 'c. à soupe') || 15;
+      unk = { unit, opts: [{ lab: 'c. à café', g: Math.round(q * ca), unit: 'c. à café' }, { lab: 'c. à soupe', g: Math.round(q * so), unit: 'c. à soupe' }] };
+      g = q * ca;
+    }
+    else if (unit) {
+      const u = unitG(e, unit) || (unit === 'portion' && unitG(e, 'bol')) || null;
+      if (u) g = (qty || 1) * u * size;
+      else { // V5.3 (V52-02) : unité inconnue pour cet aliment → question, jamais 1 g
+        const other = Object.keys(e.units || {}).find(k => k !== 'g');
+        const per = unit === 'portion' && other ? e.units[other] : (UNIT_GUESS[unit] || (other ? e.units[other] : 100));
+        const guess = Math.round((qty || 1) * per * size);
+        unk = { unit, opts: [{ lab: '≈ ' + guess + ' g', g: guess, unit: 'g' }] };
+        g = guess;
+      }
+    }
+    else if (qty != null) { const u = Object.keys(e.units).find(k => k !== 'g'); g = u ? toGrams(e, qty, u) * size : qty; unit = u || 'g'; }
+    else { const u = Object.keys(e.units).find(k => k !== 'g'); g = (u ? e.units[u] : 100) * size; unit = u || 'g'; qty = 1; }
     g = Math.round(g); const mac = macrosFor(e, g);
-    return { text: seg, e, g, unit: unit || 'g', qty: qty || 1, mac, alt: hits.filter(x => x !== e && x.key !== e.twin).slice(0, 3), ask, pairKey, big: mac.kcal > BIG_KCAL || g > BIG_G };
+    return { text: seg, e, g, unit: unit || 'g', qty: qty || 1, mac, alt: hits.filter(x => x !== e && x.key !== e.twin).slice(0, 3), ask, unk, pairKey, size, big: mac.kcal > BIG_KCAL || (g > BIG_G && mac.kcal > 150) }; // V5.3 : 2 L d'eau ne demandent pas de confirmation
   }
   /* choisir cru ou cuit pour une ligne (même quantité en grammes) */
   function setState(index, line, st) {
@@ -329,11 +381,12 @@ const FOOD5 = (() => {
     const other = line.e.twin ? index.find(x => x.key === line.e.twin) : null;
     const e = line.e.state === st ? line.e : other && other.state === st ? other : line.e;
     const mac = macrosFor(e, line.g);
-    return Object.assign({}, line, { e, mac, ask: false, big: mac.kcal > BIG_KCAL || line.g > BIG_G });
+    return Object.assign({}, line, { e, mac, ask: false, big: mac.kcal > BIG_KCAL || (line.g > BIG_G && mac.kcal > 150) });
   }
   function parseText(index, text, prefs) {
+    text = String(text || '').replace(/([^\d\s]),(\d)/g, '$1, $2'); // V5.3 (V52-06) : « poulet,80 g de riz » = 2 lignes (« 1,5 kg » reste un nombre)
     return String(text || '').split(/\n|;|,(?!\d)|\+|\s+(?:et|avec|plus)\s+(?!demi)/i).map(s => s.trim()).filter(Boolean).map(s => parseLine(index, s, prefs));
   }
-  return { GEN, CONF, coherence, buildIndex, search, toGrams, macrosFor, protDensity, costPer100P, parseText, parseLine, setState, norm, UNIT_G, BIG_KCAL, BIG_G };
+  return { GEN, CONF, coherence, buildIndex, search, toGrams, unitG, wordsNum, macrosFor, protDensity, costPer100P, parseText, parseLine, setState, norm, UNIT_G, BIG_KCAL, BIG_G };
 })();
 if (typeof module !== 'undefined') module.exports = FOOD5;
