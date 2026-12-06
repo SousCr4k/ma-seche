@@ -1,4 +1,144 @@
-# Ma sèche — V5.4
+# Ma sèche — V5.5
+
+**V5.5** (doc d'audit à jour : onglet « À corriger (V5.5) », fait dans l'ordre demandé : S-01 → N5-02, S-02, UX → SP → V54 → M → C, R, N3-11, N4-10, N3-17). Tes données V5.4 sont reprises automatiquement (journal, pesées, photos, trajets, réglages, goûts, plats, semaine validée). **Ta semaine en cours ne change pas.** Rien n'a été retiré : toutes les fonctions de la V5.4 sont toujours là.
+
+### À tester sur ton iPhone (glissement, 9 tests)
+Mon simulateur, c'est Chrome : il ne reproduit pas Safari sur ce point. Le glissement n'est donc validé qu'après ces 9 tests sur ton iPhone. Si un test rate : **Moi → À propos → « Tester les gestes »**, refais le geste dans la zone grise et envoie-moi une capture.
+
+1. Sur Aujourd'hui, glisser vers la gauche ouvre Journal ; vers la droite, rien (début de la suite), la page résiste et revient.
+2. Glisser un peu en diagonale marche quand même.
+3. Faire défiler une longue page de haut en bas ne change jamais de page.
+4. Dans Plan, glisser passe de Repas à Recettes, Courses, Sport, puis Progrès.
+5. Une ligne du journal se supprime toujours en glissant dessus, sans changer de page.
+6. Les cartes d'exercices et les puces défilent toujours sur le côté.
+7. Un menu ouvert : glisser dedans ne change rien derrière.
+8. Le zoom à deux doigts marche toujours.
+9. Avec « Réduire les animations » activé dans l'iPhone, la page change sans animation.
+
+### Tests lancés avant livraison (tous relancés après la dernière modification)
+**Tests du moteur (Node)** — tous réussis :
+- `parse.test.js` **166** · `coach.test.js` **367** · `sport.test.js` **16** (inchangés).
+- `rotation.test.js` **3 743** (3 567 en V5.4) : 47 soupers, 17 express, riz et couscous perlé ≤ 1 souper + reste par semaine.
+- `preferences.test.js` **3 716** · `semaine.test.js` **18 885** (5 444 en V5.4 : remplaçants « avertissement orange » de V54-02 vérifiés un par un, semaines de référence figées).
+- `lipides55.test.js` (nouveau) **1 448** : 30 semaines, **aucun repas au-dessus de 20,0 g de lipides, aucune journée au-dessus de 50,2 g** (plafond 51 g) ; protéines au pire 1,5 g sous la cible, calories à 119 kcal au plus de la cible ; 21 compléments maigres ajoutés.
+- `sport55.test.js` (nouveau) **51** : aucun exercice à haltères au kot, aucun relevé de jambes au sol ni hollow jambes tendues, montée et descente de niveau, sac à dos, séries par muscle, rattrapage, version 20 min, suggestion d'achat.
+- `marche55.test.js` (nouveau) **35** : les 5 tests de l'onglet Marche (3 points aberrants retirés, distance juste à 2 % près ; arrêt de 30 s → pause auto ; médaille une seule fois ; aucun point dans la zone privée à l'export GPX ; boucle de 45 min = allure × 45 min à 10 % près), plus annonces, tronçons, objectifs.
+- Étapes des recettes sur 40 semaines : **0 problème** (aucune quantité manquante, aucun « couvercle »), 46 soupers sur 47 tirés au moins une fois (V5.4 : 40 sur 42).
+
+**Tests navigateur (iPhone simulé, Chrome ; ces scripts tournent dans mon environnement de test, ils ne sont pas dans le zip)** :
+- Glissement V5.5 (`swipe55`) : **14 / 14** (événements tactiles comme sur iPhone, `preventDefault` appelé, suite de pages, bords, menus, journal, « Réduire les animations », écran « Tester les gestes »).
+- V5.5 (`ui_v55`) : **62 / 62** (sport, marche, compose, micronutriments, bilan du dimanche, copier un repas, recettes d'hiver).
+- **Détecteur de débordement** (`overflow55`, test automatique) : **0 dépassement** sur 40 écrans × 3 largeurs (320, 375 et 393 px) × 2 réglages (normal ; police large et texte à 135 %), soit 240 contrôles. Je l'ai aussi vérifié à l'envers : en forçant un nom de produit à ne pas passer à la ligne, il trouve bien le dépassement.
+- Versions précédentes : V5.4 **60 / 60**, V5.3 **37 / 37** (ses tests de glissement réécrits pour la suite de pages V5.5), et les tests des V4.4, V4.5, V5.0, V5.1 et V5.2 ainsi que le « premier lancement » repassent sans erreur JavaScript.
+- Feuille de styles fusionnée : **styles calculés identiques**, élément par élément, sur 27 écrans en clair et en sombre.
+- Seules erreurs de console : la carte de la marche et un fichier d'icône, que le bac à sable de test empêche de télécharger (déjà là en V5.4, sans rapport).
+
+### Captures avant / après
+Dans le dossier `captures/avant-apres/` du zip, 13 images (à gauche la V5.4, à droite la V5.5, même journée, iPhone 15) : Aujourd'hui, Journal, Repas, Recettes, Courses, Sport, Progrès, Moi, Mes goûts, Mes plats, fiche recette, Ma semaine, Marche. Les captures seules sont dans `captures/avant/` et `captures/apres/`.
+
+### 1. S-01 — Glisser d'un menu à l'autre (le correctif iPhone)
+- Le glissement écoute maintenant **le doigt avec les événements tactiles** (`touchstart`, `touchmove`, `touchend`) et appelle `preventDefault()` dès que le geste est clairement horizontal : Safari ne peut plus l'annuler. Le code est celui de l'onglet « Glissement iPhone & mise en page ».
+- **Une seule suite de pages**, dans l'ordre de la barre du bas : Aujourd'hui → Journal → Repas → Recettes → Courses → Sport → Progrès → Moi. Gauche = page suivante, droite = page précédente. Au bout de la suite, la page résiste un peu puis revient.
+- **La page suit le doigt** et le nom de la page suivante apparaît sur le côté ; on lâche après 28 % de la largeur ou d'un coup sec. Avec « Réduire les animations », la page change sans animation.
+- **Le jour ne change plus par glissement** dans Repas : touche un jour dans la bande des jours, ou les flèches ‹ › autour de la date.
+- Pas de glissement dans les zones qui ont leur propre geste (lignes du journal, cartes et puces qui défilent, bande des jours, graphiques, carte de marche, champs), ni avec un menu ou un plein écran ouvert, ni à moins de 20 px du bord (retour de Safari). Le zoom à deux doigts reste possible.
+- **Lignes du journal** : même correction (événements tactiles), la ligne se supprime en glissant, « Annuler » la remet.
+- La **barre grise des menus** (tirer vers le bas pour fermer) passe aussi aux événements tactiles, et sa zone à toucher grandit (37 px de haut au lieu de 29).
+- **Nouvel écran Moi → À propos → « Tester les gestes »** : il affiche en direct ce que l'app reçoit (début, déplacements, distance en px, annulation, `preventDefault`) et le résultat du geste.
+
+### 2. N5-02, S-02 et UX-01 à UX-11 — Mise en page
+- **N5-02** : les règles CSS redéfinies plusieurs fois sont fusionnées : **102 doublons en V5.4 → 27**, et ces 27 doivent rester à leur place pour ne rien changer à l'affichage (vérifié : styles identiques).
+- **6 tailles de texte seulement** (13, 15, 17, 20, 28, 34 : celles d'iOS), en variables `--t-13` … `--t-34`, en rem : elles suivent la taille du texte de ton iPhone. Avant : 29 tailles différentes.
+- **Une seule police** (celle de l'iPhone), **graisses 400 et 600** seulement.
+- **Les 12 règles** de l'onglet, écrites une fois en fin de feuille : rien ne dépasse (le nom passe à la ligne, prix et quantités ne se coupent pas), pas de largeur fixe pour un bloc de texte (grilles `minmax(96px, 1fr)`), zones à toucher de 44 × 44 px et 8 px entre deux boutons, grille d'espacement 4 / 8 / 12 / 16 / 24 / 32 (marges 16 px, 12 px entre les cartes), une ligne grise par carte avec un gris plus foncé, chiffres à largeur fixe, icônes dessinées de même taille et même épaisseur.
+- **UX-01** ingrédients alignés (nom à gauche, quantité à droite) · **UX-02** nom simple dans les repas (« Cannelle », « Skyr »), marque et meilleur choix seulement dans Courses · **UX-03** tuiles en grille, « Ma journée » sur une ligne · **UX-04** « Pas » en titre, « objectif 10 000 » dessous · **UX-05** une ligne grise par carte, les explications dans un ⓘ · **UX-06** Recettes en liste compacte (photo, nom, « 20 min · 472 kcal · 40 g prot »), les boutons dans la fiche · **UX-07** la cloche ne compte que ce qui demande une action, « 9+ » au-delà · **UX-08** rien caché sous la barre d'onglets · **UX-09** « Reporter les repas non pris à demain » seulement sur Aujourd'hui · **UX-10** icônes SVG, plus jamais de caractère spécial dans un bouton · **UX-11** l'en-tête du Sport suit le lieu (« Kot · poids du corps » / « Maison · haltères de 12 kg »).
+- Le badge « prix à vérifier » de Courses devient un vrai bouton de 44 px avec une icône dessinée (il faisait 19 px de haut).
+
+### 3. SP-01 à SP-12 — Sport au kot sans poids, haltères le week-end
+- **SP-01 Deux lieux** : **Kot** (tapis, lit, table lourde, chaise, sac à dos) et **Maison** (haltères de 12 kg). L'app choisit seule (dimanche soir → vendredi midi = kot) et demande « Où es-tu ? » au début de la séance si tu veux changer. **Aucun exercice à haltères au kot**, aucun relevé de jambes au sol (le hollow devient un **dead bug**).
+- **Séances A, B, C** dans l'onglet Sport : **A** (lundi, kot, 45 min), **B** (jeudi, kot, 45 min), **C** (samedi, maison avec les 12 kg, 50 min). Échauffement et retour au calme guidés.
+- **SP-02 Échelles de progression** (23 échelles) : par exemple pompes mains sur le lit → au sol → lentes → pieds sur la chaise → archer → avec sac ; squat → … → fente bulgare pied sur le lit → bulgare avec sac. Tu montes quand tu dépasses le haut de la fourchette sur 2 séries (ou atteins le haut avec 3+ en réserve), tu redescends si tu restes sous le bas ; l'app l'annonce au début de la séance suivante.
+- **SP-03 « Il t'en restait combien ? »** après chaque série : 0, 1, 2, 3+ (un toucher).
+- **SP-04** « Dernière fois : 14, 12, 11 » et ton record sous chaque exercice, **médaille** quand tu le bats.
+- **SP-05 Séries par muscle** : silhouette colorée et compteur par semaine (objectif 10 à 14) ; une série est ajoutée là où ça manque.
+- **SP-06 Minuteur de repos automatique** à la validation d'une série, bip et voix à la fin, enchaînement en alternance dans les supersets.
+- **SP-07** Démonstrations dessinées hors connexion (départ, milieu, fin), 3 consignes et l'erreur la plus fréquente.
+- **SP-08** Sécurité des meubles : liste à cocher avant le premier rowing sous la table ou la première fente pied sur le lit, puis un ⚠ à chaque fois.
+- **SP-09 Charge de kot** : le poids de ton sac rempli de bouteilles ; « ajoute une bouteille dans le sac » quand c'est trop facile, la charge est notée.
+- **SP-10** Bouton « Je n'ai que 20 minutes » : garde l'essentiel. **SP-11** Séance ratée décalée au lendemain, jamais deux le même jour. **SP-12** Suggestion d'achat seulement si tout stagne 3 semaines : d'abord une barre de traction de porte et des élastiques.
+- Ton ancien programme reste visible (replié) dans l'onglet Sport, avec son historique.
+
+### 4. V54-01 à V54-04
+- **V54-01 Lipides** : plafond de **20 g par repas** dans le moteur ; s'il manque des protéines, l'app complète avec une protéine maigre (skyr ou fromage blanc sans lactose, blanc de poulet) plutôt qu'avec plus de poisson gras. Tolérance par jour : **51 g au plus**. Salade de sardines **sans les 4 g d'huile**. Déjeuner du lundi (porridge) : **1 œuf au lieu de 2, plus du fromage blanc sans lactose**.
+- **V54-02 Remplaçants** : quand c'est toi qui changes un plat, les règles de variété du moteur (même féculent ou même protéine deux soirs de suite, etc.) deviennent un **avertissement orange**. Seules tes vraies règles bloquent : riz, couscous perlé, 2 poissons, viande rouge, aliments décochés, placard le dimanche, frais après la course.
+- **V54-03** : l'écran 🥕 s'appelle **« Mes goûts »** (Moi → Mes goûts).
+- **V54-04** : boutons ✓ ⏸ ☐ à **44 px**, en icônes dessinées (le ⏸ ne s'affiche plus comme un carré).
+
+### 5. M-01 à M-17 — Marche
+- **M-01 Mode poche** : écran noir qui reste allumé (le GPS continue), on le quitte par un appui long de 2 secondes.
+- **M-02 Lissage** : points à plus de 25 m de précision ou à plus de 3 m/s écartés, moyenne glissante. **M-03 Pause auto** sous 0,5 m/s pendant 10 s, reprise à 0,8 m/s ; temps en mouvement à part.
+- **M-04 Annonces vocales** en français tous les 500 m ou tous les km (distance, temps, allure moyenne). **M-05** Si le GPS coupe, le trou est relié en pointillés gris.
+- **M-06 Records** (meilleur kilomètre, meilleurs 5 km, plus longue marche, plus de dénivelé) avec médaille. **M-07 Mes tronçons** : les bouts de chemin que tu refais (morceaux d'environ 1 km), ton meilleur temps et le dernier.
+- **M-08 Carte de chaleur** de toutes tes marches et option « Explorer » (des rues nouvelles). **M-09 Objectifs** de la semaine et défi du mois, série de semaines réussies.
+- **M-10 Image à partager** (carte, distance, temps, dénivelé), sans la zone privée. **M-11 Boucles** par distance **ou par durée** (« 45 min » selon ton allure), avec un point de passage, petites rues et parcs de préférence.
+- **M-12 Zone privée autour du kot** (300 m, réglable) : retirée des images et des exports GPX. À activer une fois, sur place, dans les réglages de la marche.
+- **M-13 Suivre une boucle** : flèche, distance restante, alerte vocale si tu t'écartes de plus de 40 m. **M-14** Carte gardée hors connexion le long de la boucle choisie.
+- **M-15 Prévenir quelqu'un** : un bouton prépare un message (ton point de départ, la longueur de la boucle, l'heure de retour prévue) et c'est toi qui choisis à qui l'envoyer ; pour un vrai suivi en direct, l'app te rappelle « Partager ma position » de Localiser.
+- **M-16** Sous chaque marche : « déjà pris en compte par le coach » (pas de calories à remanger). **M-17** Objectif de pas **fixe pendant toute la sèche** (10 000 par défaut), moyenne de la semaine dans le bilan du dimanche.
+
+### 6. C-01 à C-05, R-01, R-02, N3-11, N4-10, N3-17
+- **C-01 Micronutriments de la semaine** (calcium, vitamine D, fer, B12, oméga-3) : une jauge par nutriment dans Ma semaine (moyenne par jour, « bien couvert », « un peu court », « court ») et un conseil quand c'est court.
+- **C-02 Copier un repas** d'un autre jour (hier, avant-hier… jusqu'à 7 jours) en un toucher depuis ＋, et **repas habituels** en favoris (★, jusqu'à 12).
+- **C-03** : reste à toi (scanner tes étiquettes, voir plus bas). **C-04 Bilan du dimanche** sur un écran, dans Ma semaine : poids moyen, dépense, cible de la semaine suivante, protéines moyennes, séances faites, km marchés, pas. **C-05 Ton neutre** : plus de rouge quand tu dépasses, plus de « raté ».
+- **R-01 Cinq soupers d'hiver** (et les 5 produits au catalogue, avec un badge « prix à vérifier ») : chili de dinde aux haricots rouges (express) · poulet, chicons poêlés à l'orange et pommes de terre · poulet au curry doux, patate douce et épinards · tofu doré, edamame et spaghetti (express) · bœuf 5 % haché, chou rouge aux pommes et pommes de terre. Écrits pour un débutant, 2 taques, sans couvercle.
+- **R-02 « Compose ton souper »** (Recettes) : choisis une protéine, un légume et un féculent, l'app calcule les quantités pour ta cible du jour et écrit les étapes.
+- **N3-11** : les 6 produits sans lien direct ont maintenant leur lien Delhaize (champignons, couscous classique, quinoa et amandes restent exclus chez toi ; huile de tournesol → huile de tournesol bio, prix à vérifier). **N4-10** : maquereau nature relié aux filets au naturel Feuille d'Or, badge « prix à vérifier ».
+- **N3-17** : `app.js` (716 Ko) est **découpé en 8 fichiers** dans `js/app/` : `1-core.js` (état, réglages, migrations, outils), `2-aujourdhui.js`, `3-journal.js`, `4-plan.js` (repas, recettes, courses, Ma semaine), `5-sport.js`, `6-marche.js`, `7-moi.js` (Moi et Progrès), `8-main.js` (actions, gestes, démarrage). Même code, même ordre d'exécution.
+
+### Pas fait, ou en partie (avec la raison)
+- **Glissement** : validé sur Chrome seulement ; il reste à faire les 9 tests sur ton iPhone (liste plus haut).
+- **GPS écran verrouillé** : une web app ne reçoit pas le GPS quand l'iPhone est verrouillé. Le mode poche garde l'écran allumé (noir) ; pour une longue marche, le plan B reste Strava puis import du `.gpx`.
+- **Prévenir quelqu'un** : pas de position en direct (impossible pour une web app) ; d'où le message et le rappel de Localiser.
+- **Carte hors connexion** : seulement le long de la boucle choisie (zooms 15 et 16), pas toute la ville.
+- **Prix** : ceux des 5 produits d'hiver, de l'huile de tournesol bio et du maquereau nature sont estimés (badge « prix à vérifier »).
+- Les nouvelles recettes, « Compose ton souper » et le porridge à 1 œuf sont **calculés et relus, pas cuisinés**.
+
+### À faire de ton côté
+- **Les 9 tests du glissement** sur ton iPhone (plus haut).
+- **C-03** : scanner les étiquettes de tes produits pendant 2 ou 3 courses (aucun produit n'a encore ses vraies valeurs d'étiquette).
+- Lundi chez Delhaize, relever et entrer (toucher le badge « prix à vérifier » → « Corriger le prix ») : **bœuf haché 5 %**, **choux de Bruxelles surgelés**, **maquereau nature** (N4-10), les **5 produits d'hiver** (haricots rouges, chicons, patate douce, edamame, chou rouge) et l'**huile de tournesol bio**.
+- **Réimporter tes rappels** 🔔 une fois (rappel du dimanche 14 h).
+- Sport : cocher la liste de sécurité des meubles avant la première séance, et entrer le poids de ton sac à dos rempli.
+- Marche : activer la zone privée une fois, depuis le kot.
+
+### Ce qui a changé, fichier par fichier
+- **js/app.js → js/app/1-core.js … 8-main.js** (N3-17, `app.js` supprimé). Nouveau code V5.5 :
+  - `1-core.js` : version **5.5.0** et bannière ; migrations (`sport.v55`, `walk`, objectif de pas fixe, `mealFavs`) ; ⓘ des explications (UX-05) ; nom simple des aliments (UX-02) ; écran « Tester les gestes » (S-01) ; réglages de marche et voix.
+  - `2-aujourdhui.js` : icônes SVG (`SVGP`, V54-04, règle 10), tuiles et pas (UX-03, UX-04), « Reporter » seulement ici (UX-09), objectif de pas fixe (M-17).
+  - `3-journal.js` : repas habituels (C-02), ton neutre (C-05).
+  - `4-plan.js` : flèches ‹ › du jour (S-01), Recettes en liste compacte (UX-06), ingrédients alignés (UX-01, UX-02), « Mes goûts » (V54-03), avertissements orange des remplaçants (V54-02), copier un repas (C-02), micronutriments (C-01), bilan du dimanche (C-04), « Compose ton souper » (R-02), badge prix en bouton (`chkBadge`).
+  - `5-sport.js` : en-tête qui suit le lieu (UX-11) ; écrans des séances A · B · C, « Où es-tu ? », échelles, « il t'en restait combien ? », minuteur et voix, sac, sécurité, version 20 min, séries par muscle (SP-01 à SP-12).
+  - `6-marche.js` : enregistrement filtré, pause auto, voix, mode poche, trous en pointillés, records, tronçons, carte de chaleur, objectifs, image, zone privée, boucles par durée, suivi de boucle, carte hors connexion, prévenir (M-01 à M-17).
+  - `7-moi.js` : Moi et Progrès ; bouton « Tester les gestes » dans À propos ; la cloche ne compte que ce qui demande une action (UX-07).
+  - `8-main.js` : actions V5.5, **glissement de page tactile** (`swipePages`, S-01), **lignes du journal en tactile**, **barre grise des menus en tactile**, démarrage.
+- **js/engine.js** : `MEAL_FAT_MAX` (20 g), `DAY_FAT_TOL` (+3 g), `LEAN_IDS`, `capMealFat`, plafond passé à `solveMeal` (V54-01) ; `softRule`, avertissements dans `swapCandidates` et `swapEveningsWarns` (V54-02) ; conservation des 5 produits d'hiver.
+- **js/recipes.js** : salade de sardines sans huile, porridge 1 œuf + fromage blanc sans lactose (V54-01) ; 5 soupers d'hiver et leurs temps (R-01) ; base de « Compose ton souper » (R-02).
+- **js/catalogue.js** et **js/catalogue-extra.js** : 5 produits d'hiver (R-01), liens N3-11, maquereau nature (N4-10).
+- **js/sport.js** : modèle V5.5 (`SP_PLACES`, `SP_LADDERS`, `SP_SESSIONS`, `SP_MUSCLES`, `SP_SAFETY`, `spNewSession`, `spLevelChanges`, `spLastAndRecord`, `spMuscleSets`, `spGearSuggestion`, `spSchedule`…), dead bug au lieu du hollow.
+- **js/exercises.js** : dessins des nouvelles positions (tabouret, marche, lit, fente pied sur le lit), `ladderDemoSVG`.
+- **js/activity.js** : module `Walk` (filtre, pause auto, records, tronçons, carte de chaleur, zone privée, annonces, suivi de boucle) ; `Loops` (durée, point de passage, petites rues, pointillés).
+- **js/device.js** : `Speak` (voix française pour le sport et la marche).
+- **styles.css** : doublons fusionnés (N5-02), 6 tailles, une police, 2 graisses, les 12 règles (S-02), UX-01 à UX-11, styles V5.5 (sport, marche, micronutriments, bilan, compose, remplaçants, badge prix, étoile pleine des repas habituels), barre grise plus grande.
+- **index.html** : charge les 8 fichiers `js/app/` à la place de `js/app.js`.
+- **sw.js** : cache `ma-seche-v5.5.0`, liste des fichiers mise à jour.
+- **tests/** : `lipides55.test.js`, `sport55.test.js`, `marche55.test.js` (nouveaux) ; `rotation.test.js` (47 soupers, 17 express), `semaine.test.js` (avertissements, semaines de référence), `preferences.test.js` (comptes relatifs) adaptés.
+- **captures/** (nouveau, pas utile à l'app) : captures avant / après.
+- **LISEZMOI.md** : cette section, « Mettre à jour l'app » en V5.5.
+- Pas changés : manifest.webmanifest, coach.js, foods5.js, foodsdb.js, scanner.js, scan-worker.js, schedule.js, progress.js, ex_preview.html, icônes, assets, scriptable.
+
+---
+
+## Rappel : V5.4
 
 **V5.4** (doc d'audit à jour : onglets « Contre-audit V5.3 » et « V5.4 : goûts & semaine à valider », dans l'ordre demandé). Tes données V5.3 sont reprises automatiquement. **Ta semaine en cours ne change pas** : elle est considérée comme validée (tes courses sont faites). La première « semaine à valider » arrive dimanche.
 
@@ -457,16 +597,16 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 ## Mise en ligne sur GitHub Pages (une seule fois, environ 10 minutes, depuis un ordinateur)
 
 1. Sur github.com : **New repository**, nommé `ma-seche`, en **Public** (GitHub Pages gratuit l'exige), sans README.
-2. Sur la page du dépôt vide : **uploading an existing file**. Glisse **le contenu** du dossier (`index.html`, `styles.css`, `sw.js`, `manifest.webmanifest`, et les dossiers `js/`, `icons/`, `assets/` et `scriptable/`), puis **Commit changes**.
+2. Sur la page du dépôt vide : **uploading an existing file**. Glisse **le contenu** du dossier (`index.html`, `styles.css`, `sw.js`, `manifest.webmanifest`, et les dossiers `js/` (avec `js/app/`), `icons/`, `assets/` et `scriptable/`), puis **Commit changes**.
 3. **Settings → Pages → Build and deployment** : Source = *Deploy from a branch*, Branch = `main` / `(root)`, puis **Save**.
 4. Après 1 à 2 minutes, l'app est en ligne à l'adresse `https://TON-PSEUDO.github.io/ma-seche/`.
 5. Sur l'iPhone, ouvre cette adresse dans **Safari**, puis **Partager → Sur l'écran d'accueil**.
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V5.4)
+## Mettre à jour l'app (ex. passer à la V5.5)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip, accepte de remplacer les fichiers existants, puis Commit. En V5.4, il n'y a **aucun nouveau fichier de l'app** : 9 fichiers existants changent (`js/app.js`, `js/engine.js`, `js/recipes.js`, `js/catalogue.js`, `js/coach.js`, `js/sport.js`, `styles.css`, `sw.js`, `LISEZMOI.md`), et 3 fichiers de tests sont nouveaux (`tests/preferences.test.js`, `tests/semaine.test.js`, `tests/sport.test.js` ; ils ne servent pas à l'app sur l'iPhone). Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. Tes données sont conservées. Dans Moi, la version affichée doit être **V5.4** ; au premier lancement, une bannière « Mise à jour V5.4 installée » s'affiche. Pour avoir le rappel « Ta semaine est prête » du dimanche 14 h, réimporte une fois tes rappels (🔔).
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip, accepte de remplacer les fichiers existants, puis Commit. **En V5.5, le dossier `js/app/` est nouveau** (8 fichiers : `1-core.js`, `2-aujourdhui.js`, `3-journal.js`, `4-plan.js`, `5-sport.js`, `6-marche.js`, `7-moi.js`, `8-main.js`) : glisse bien le dossier `js` entier. **`js/app.js` ne sert plus** : supprime-le du dépôt (ouvre-le sur GitHub → ⋯ → Delete file → Commit), sinon il reste en ligne pour rien (il ne gêne pas l'app). Fichiers changés : `index.html`, `styles.css`, `sw.js`, `LISEZMOI.md`, et dans `js/` : `engine.js`, `recipes.js`, `catalogue.js`, `catalogue-extra.js`, `sport.js`, `exercises.js`, `activity.js`, `device.js`. Les dossiers `tests/` et `captures/` ne servent pas à l'app sur l'iPhone (tu peux ne pas les envoyer). Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. Tes données sont conservées. Dans Moi, la version affichée doit être **V5.5** ; au premier lancement, une bannière « Mise à jour V5.5 installée » s'affiche. Ensuite, fais les 9 tests du glissement (en haut de ce fichier).
 
 ## Sauvegarde
 

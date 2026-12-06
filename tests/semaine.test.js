@@ -6,7 +6,9 @@
  *    perlé, 2 poissons, viande rouge ≤ 300 g, budget), pas plus de casseroles, pas plus long un soir de semaine ;
  *  - après validation, un remplaçant n'utilise que ce que tu as acheté (ou ce que tu achètes jeudi) ;
  *  - une semaine validée génère la même liste de courses que l'aperçu (moteur ; le test navigateur le refait dans l'app).
- * Et : échange de deux soirs refusé avec la raison, bandeau « La sèche ne change pas », viande rouge ≤ 300 g. */
+ * Et : échange de deux soirs refusé avec la raison, bandeau « La sèche ne change pas », viande rouge ≤ 300 g.
+ * V5.5 (V54-02) : la variété (féculent / protéine deux soirs de suite), une casserole de plus ou un plat plus long ne bloquent plus :
+ * avertissement orange, et les remplaçants sans avertissement sont classés d'abord. */
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ctx = { console, Math, Date, Object, Array, Set, Map, JSON, String, Number, parseFloat, parseInt, isNaN, RegExp, Infinity };
 vm.createContext(ctx);
@@ -43,7 +45,7 @@ for (let w = 0; w < 30; w++) {
     const curT = R(`DINNERS.find(d => d.id === st.week.dinners[${i}])`);
     const o1 = R(`buildDay(st, '${key}', st.week.dinners)`), o2 = R(`buildDay(st, '${nk}', st.week.dinners)`);
     const before = new Set(R(`weekRuleIssues(st.week.dinners, rotOpts(st))`).map(x => x.code));
-    let prev = null;
+    let prev = null, prevWarn = false;
     res.list.forEach(c => {
       nCand++;
       const seq = q.slice(); seq[i] = c.id;
@@ -52,16 +54,21 @@ for (let w = 0; w < 30; w++) {
       ok(within(meal(o1, 'din').mac, meal(n1, 'din').mac), tag + ' : souper hors tolérances ' + JSON.stringify([meal(o1, 'din').mac, meal(n1, 'din').mac].map(m => [Math.round(m.kcal), +m.p.toFixed(1), +m.f.toFixed(1)])));
       if (meal(o2, 'dej')) ok(within(meal(o2, 'dej').mac, meal(n2, 'dej').mac), tag + ' : dîner du lendemain hors tolérances');
       const iss = R(`weekRuleIssues(${JSON.stringify(seq)}, rotOpts(st))`).filter(x => !before.has(x.code));
-      ok(!iss.length, tag + ' : règle de la semaine enfreinte (' + iss.map(x => x.text).join(' ; ') + ')');
+      // V5.5 (V54-02) : seules les vraies règles bloquent ; la variété (féculent / protéine deux soirs de suite) devient un avertissement orange
+      const hardIss = iss.filter(x => !R('softRule')(x.code)), softIss = iss.filter(x => R('softRule')(x.code));
+      ok(!hardIss.length, tag + ' : règle de la semaine enfreinte (' + hardIss.map(x => x.text).join(' ; ') + ')');
+      ok(softIss.every(x => (c.warns || []).indexOf(x.text) >= 0), tag + ' : règle de variété sans avertissement orange');
       const tp = R(`dinnerTpls(${JSON.stringify(seq)})`);
       ok(tp.filter(t => t.rice).length <= Math.max(1, R(`dinnerTpls(st.week.dinners)`).filter(t => t.rice).length), tag + ' : riz');
       ok(tp.filter(t => t.carb === 'couscous-perle').length <= 1, tag + ' : couscous perlé ≤ 1');
       ok(tp.filter(t => ['PB', 'PG'].indexOf(R('rotCat')(t)) >= 0).length >= 2, tag + ' : 2 poissons');
-      ok(R('tplPots')(c.t) <= R('tplPots')(curT), tag + ' : plus de casseroles');
-      if (i >= 1) ok(R('tplMin')(c.t) <= R('tplMin')(curT), tag + ' : plus long un soir de semaine (' + R('tplMin')(c.t) + ' > ' + R('tplMin')(curT) + ' min)');
+      ok(R('tplPots')(c.t) <= R('tplPots')(curT) || c.warns.some(x => /casserole/.test(x)), tag + ' : plus de casseroles sans avertissement');
+      if (i >= 1) ok(R('tplMin')(c.t) <= R('tplMin')(curT) || c.warns.some(x => /min au lieu de/.test(x)), tag + ' : plus long un soir de semaine sans avertissement (' + R('tplMin')(c.t) + ' > ' + R('tplMin')(curT) + ' min)');
+      if (prevWarn && !c.warns.length) ok(false, tag + ' : un remplaçant sans avertissement est classé après un remplaçant avec avertissement');
+      prevWarn = prevWarn || c.warns.length > 0;
       ok(beefWeek - beefOf(meal(o1, 'din')) - beefOf(meal(o2, 'dej')) + beefOf(meal(n1, 'din')) + beefOf(meal(n2, 'dej')) <= 300 + 1e-9, tag + ' : viande rouge > 300 g');
       ok(R(`dishActive(DINNERS.find(d => d.id === '${c.id}'))`), tag + ' : plat inactif proposé');
-      if (prev) ok(prev.overlap > c.overlap || (prev.overlap === c.overlap && prev.dCost <= c.dCost + 1e-9), tag + ' : ordre (ingrédients déjà prévus, puis prix)');
+      if (prev && !!prev.warns.length === !!c.warns.length) ok(prev.overlap > c.overlap || (prev.overlap === c.overlap && prev.dCost <= c.dCost + 1e-9), tag + ' : ordre (ingrédients déjà prévus, puis prix)');
       prev = c;
     });
   }
@@ -77,7 +84,8 @@ console.log('   au moins ' + Object.values(minCount).join(' / ') + ' remplaçant
 
 console.log('2. Après validation : seulement avec ce que tu as acheté (ou ce que tu achètes jeudi)');
 {
-  R(`st.week.dinners = generateDinners(4242, { hist: [], thuFresh: true }); st.week.mealOv = {}; var P = buildWeek(st);`);
+  // V5.5 : semaine figée (celle que tirait la graine 4242 en V5.4) — les 5 soupers d'hiver changent le tirage au sort
+  R(`st.week.dinners = ["stoemp-poireaux-cabillaud","penne-crevettes","dinde-polenta","lentilles-oeufs","spaghetti-poulet-express"]; st.week.mealOv = {}; var P = buildWeek(st);`);
   const avail = availOf(), need = needOf(); let n = 0;
   // ce qui reste au kot (Stock) compte aussi : placard et congélateur
   Object.assign(avail, { 'couscous-perle': 500, basmati: 500, 'carotte-s': 1000, 'pois-s': 1000, 'tomates-cubes': 800, 'colin-s': 800, 'epinard-s': 600, 'brocoli-s': 600, citron: 120, soja: 150, passata: 500 });
@@ -111,12 +119,14 @@ console.log('3. Échange de deux soirs : refusé avec la raison si une règle ca
   console.log('   ' + okSwap.map(x => x[0] + '⇄' + x[1] + ' : ' + (x[2] || 'permis')).join(' · '));
   ok(okSwap.some(x => !x[2]), 'au moins un échange permis dans cette semaine');
   // un échange permis ne crée jamais de nouveau problème
-  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) if (!R(`swapEveningsIssue(st, ${i}, ${j})`)) { const s2 = R('st.week.dinners').slice(); [s2[i], s2[j]] = [s2[j], s2[i]]; ok(R(`newIssues(st.week.dinners, ${JSON.stringify(s2)}, rotOpts(st))`).length === 0, i + '⇄' + j + ' permis mais une règle casse'); }
+  // V5.5 (V54-02) : un échange permis ne casse jamais une vraie règle ; une règle de variété apparaît en avertissement orange
+  for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) if (!R(`swapEveningsIssue(st, ${i}, ${j})`)) { const s2 = R('st.week.dinners').slice(); [s2[i], s2[j]] = [s2[j], s2[i]]; const nis = R(`newIssues(st.week.dinners, ${JSON.stringify(s2)}, rotOpts(st))`); ok(nis.filter(x => !R('softRule')(x.code)).length === 0, i + '⇄' + j + ' permis mais une règle casse'); const w = R(`swapEveningsWarns(st, ${i}, ${j})`); ok(nis.filter(x => R('softRule')(x.code)).every(x => w.indexOf(x.text) >= 0), i + '⇄' + j + ' : variété sans avertissement'); }
 }
 
 console.log('4. Bandeau « La sèche ne change pas » et liste de la semaine validée');
 {
-  R(`st.week.dinners = generateDinners(777, { hist: [], thuFresh: true }); st.week.mealOv = {}; var P = buildWeek(st); var M0 = weekMetrics(st, P);`);
+  // V5.5 : semaine figée (celle que tirait la graine 777 en V5.4) pour que le test ne dépende pas du tirage
+  R(`st.week.dinners = ["colin-puree","tofu-couscous","stoemp-carottes-dinde","penne-crevettes","riz-saute-express"]; st.week.mealOv = {}; var P = buildWeek(st); var M0 = weekMetrics(st, P);`);
   ok(R(`weekCompare(M0, M0, 0).ok`), 'semaine proposée telle quelle : vert');
   const c0 = R(`swapCandidates(st, 2, {})`).list[0];
   if (c0) { R(`st.week.dinners[2] = '${c0.id}'; P = buildWeek(st); var M1 = weekMetrics(st, P);`); const C = R(`weekCompare(M0, M1, 0)`); ok(C.rows.filter(r => r.k !== 'cost').every(r => r.ok), 'après un remplaçant équivalent : calories, protéines, lipides, poissons, riz et couscous restent dans les tolérances ' + JSON.stringify(C.rows.map(r => [r.k, +(+r.a).toFixed(1), +(+r.b).toFixed(1), r.ok]))); }

@@ -5,6 +5,7 @@
  * Les vraies valeurs, ingrédients, origine et photo arrivent avec un scan Open Food Facts.
  */
 const EXTRA = {
+  /* V5.5 (R-01) */ 'haricots-rouges': { x: [0.5, 0.1, 6, 0.3], nova: 3 }, chicons: { x: [1, 0, 1.2, 0], nova: 1, origin: 'Belgique' }, 'patate-douce': { x: [4.2, 0, 3, 0.1], nova: 1 }, edamame: { x: [2, 0.6, 5, 0], nova: 1, al: ['soja'] }, 'chou-rouge': { x: [3.8, 0, 2.5, 0], nova: 1 },
   banane: { x: [17, 0.1, 2, 0], nova: 1 }, pomme: { x: [10, 0, 2.4, 0], nova: 1 }, gala: { x: [10, 0, 2.4, 0], nova: 1 },
   mandarine: { x: [9, 0, 1.8, 0], nova: 1 }, orange: { x: [8.5, 0, 2, 0], nova: 1 }, citron: { x: [2.5, 0, 0.3, 0], nova: 1 },
   courgette: { x: [1.7, 0.1, 1.1, 0], nova: 1 }, poivron: { x: [4.5, 0, 1.8, 0], nova: 1 }, tomcerise: { x: [2.8, 0, 1.3, 0], nova: 1 },

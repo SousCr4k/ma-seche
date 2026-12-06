@@ -54,7 +54,7 @@ ok(R(`P.days[0].meals[0].items.some(i => i.id === 'colin-s' && i.replaced === 'c
 ok(!R(`shoppingList(st, P).lines.some(l => l.id === 'cabillaud-s')`), 'plus de cabillaud dans la liste de courses');
 setFoods({ saumon: { st: 'off' } });
 ok(!status('saumon-puree-brocoli').ok, 'saumon décoché : le seul souper au saumon est masqué (pas d\'équivalent frais à cuire)');
-ok(R('activeCounts().din') === 41, '41 soupers actifs');
+ok(R('activeCounts().din') === R('DINNERS.length') - 1, R('DINNERS.length') - 1 + ' soupers actifs (V5.5 : 5 soupers d\'hiver en plus)');
 setFoods({ curry: { st: 'off' } });
 ok(R(`DINNERS.filter(t => recipeFoods(t).indexOf('curry') >= 0).every(t => dishFoodStatus(t).ok)`), 'curry décoché : les plats restent (l\'épice est simplement retirée)');
 ok(R(`(function(){ const t = DINNERS.find(d => d.id === 'dahl'); return !solveMeal(t, { p: 40, c: 60, fatScale: 1 }, st).items.some(i => i.id === 'curry'); })()`), 'curry retiré du dahl');
@@ -67,10 +67,12 @@ console.log('3. Garde-fous');
 setFoods({ oeufs: { st: 'off' } }); let H = R('prefsHealth(st)');
 ok(H.issues.some(x => x.code === 'pdj'), 'œufs décochés : il resterait ' + H.counts.pdj + ' déjeuners → garde-fou (proposer une pause)');
 setFoods({});
-setDishes(Object.fromEntries(R('DINNERS').slice(0, 23).map(d => [d.id, { st: 'off' }])));
-H = R('prefsHealth(st)'); ok(H.issues.some(x => x.code === 'din'), '23 soupers décochés : il en resterait 19 → refusé (' + H.counts.din + ')');
-setDishes(Object.fromEntries(R('DINNERS').slice(0, 22).map(d => [d.id, { st: 'off' }])));
-H = R('prefsHealth(st)'); ok(!H.issues.some(x => x.code === 'din') && H.counts.din === 20, '22 soupers décochés : 20 actifs → accepté');
+// V5.5 : le nombre de soupers change (47) — on cherche combien en décocher pour n'en garder que 19
+let kOff = 0; for (let k = 0; k <= R('DINNERS.length'); k++) { setDishes(Object.fromEntries(R('DINNERS').slice(0, k).map(d => [d.id, { st: 'off' }]))); if (R('prefsHealth(st)').counts.din === 19) { kOff = k; break; } }
+setDishes(Object.fromEntries(R('DINNERS').slice(0, kOff).map(d => [d.id, { st: 'off' }])));
+H = R('prefsHealth(st)'); ok(kOff > 0 && H.issues.some(x => x.code === 'din'), kOff + ' soupers décochés : il en resterait 19 → refusé (' + H.counts.din + ')');
+setDishes(Object.fromEntries(R('DINNERS').slice(0, kOff - 1).map(d => [d.id, { st: 'off' }])));
+H = R('prefsHealth(st)'); ok(!H.issues.some(x => x.code === 'din') && H.counts.din === 20, (kOff - 1) + ' soupers décochés : 20 actifs → accepté');
 setDishes(Object.fromEntries(R('SNACKS').slice(0, 4).map(d => [d.id, { st: 'pause', until: '2026-12-19' }])));
 H = R('prefsHealth(st)'); ok(H.issues.some(x => x.code === 'col'), '4 collations en pause : il en resterait 4 → refusé');
 setDishes({});

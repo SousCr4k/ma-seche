@@ -83,3 +83,25 @@ const Beep = {
 };
 document.addEventListener('touchstart', () => Beep.unlock(), { once: true, passive: true });
 document.addEventListener('click', () => Beep.unlock(), { once: true });
+
+/* V5.5 — voix française (séances SP-06, marche M-04). Hors ligne : les voix de l'iPhone sont intégrées. */
+const Speak = {
+  voice: null,
+  pick() {
+    try {
+      const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+      this.voice = vs.find(v => /fr[-_]BE/i.test(v.lang)) || vs.find(v => /fr[-_]FR/i.test(v.lang) && /Thomas|Amélie|Audrey|Marie/i.test(v.name)) || vs.find(v => /^fr/i.test(v.lang)) || null;
+    } catch (e) { this.voice = null; }
+  },
+  unlock() { try { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} },
+  say(text) {
+    try {
+      if (!window.speechSynthesis || !text) return false;
+      if (!this.voice) this.pick();
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = (this.voice && this.voice.lang) || 'fr-FR'; if (this.voice) u.voice = this.voice; u.rate = 1; u.pitch = 1;
+      speechSynthesis.speak(u); this.last = text; return true;
+    } catch (e) { return false; }
+  }
+};
+try { if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => Speak.pick(); } catch (e) {}

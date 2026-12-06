@@ -121,7 +121,7 @@ const DINNERS = [
       { id: 'hv-s', role: 'V', g: 200 },
       { id: 'moutarde', role: 'X', g: 10 },
       { id: 'citron', role: 'X', g: 15, label: 'jus' },
-      { id: 'huile-ev', role: 'F', g: 4 },
+      // V5.5 (V54-01) : plus d'huile — les sardines apportent déjà les lipides du repas (≤ 20 g)
       { id: 'poivre', role: 'S', txt: '3 pincées' }
     ],
     mep: { pdt: 'épluchées, en dés de 1,5 cm', 'sardines-dlz': 'égouttées, sur une assiette (servies froides)', oeufs6: 'cuit dur avec les pommes de terre', 'hv-s': 'surgelés, restent au congélateur jusqu\'à leur tour', citron: 'coupé en deux' },
@@ -140,11 +140,11 @@ const DINNERS = [
       'Taque 1 — Quand il reste 4 min aux pommes de terre : pose doucement {oeufs6} dans l\'eau, un par un, avec la cuillère. Ils cuisent durs avec les pommes de terre et les haricots (9 à 10 min en tout).',
       'Taque 1 — Pique une pomme de terre à la pointe du couteau : elle doit être presque cuite (la pointe entre, avec une petite résistance au centre). Sinon, 2–3 min de plus et repique.',
       'Taque 1 — Seulement maintenant, ajoute les haricots surgelés dans la même casserole. Compte 5 min. (Plus tôt, ils refroidiraient l\'eau, bloqueraient la cuisson des pommes de terre et finiraient trop cuits.)',
-      'Pendant ces 5 min, prépare l\'assaisonnement des légumes dans le saladier : moutarde ({moutarde}) + le jus d\'une moitié de citron + huile d\'olive ({huile-ev}) + 2 pincées de poivre + 1 c. à soupe d\'eau chaude de la casserole. Fouette 20 s à la fourchette.',
+      'Pendant ces 5 min, prépare l\'assaisonnement des légumes dans le saladier : moutarde ({moutarde}) + le jus d\'une moitié de citron + 2 pincées de poivre + 2 c. à soupe d\'eau chaude de la casserole (pas d\'huile : les sardines suffisent). Fouette 20 s à la fourchette.',
       'Taque 1 — Pique encore : la pointe du couteau s\'enfonce sans forcer = cuit. Éteins. Sors d\'abord les œufs avec la cuillère et mets-les 2 min dans le bol d\'eau froide. Puis égoutte pommes de terre + haricots dans la passoire, 2 min.',
       'Écale ton œuf de ce soir (tape-le, roule-le, retire la coquille sous un filet d\'eau) et coupe-le en 4.',
       '[×2] L\'œuf de demain reste dans sa coquille : il ira au frigo avec la boîte.',
-      'Verse les légumes tièdes dans le saladier et mélange doucement avec l\'assaisonnement (moutarde + jus de citron + huile d\'olive + poivre + eau chaude).',
+      'Verse les légumes tièdes dans le saladier et mélange doucement avec l\'assaisonnement (moutarde + jus de citron + poivre + eau chaude).',
       '## Service',
       'Dans l\'assiette : les légumes assaisonnés d\'un côté, les sardines froides et l\'œuf en quartiers à côté, sans les mélanger aux légumes chauds et humides. Arrose les sardines du jus de l\'autre moitié de citron et ajoute 1 pincée de poivre.',
       '## Partage & portion de demain',
@@ -906,7 +906,7 @@ const DINNERS = [
       'Vérifie : ça doit fumer et être brûlant au centre. Sinon, 2 min de plus. Le riz se réchauffe toujours à fond, jamais tiède. Ajoute le skyr froid après.'
     ],
     leftover: 'Réchauffe au poêlon avec 3 c. à soupe d\'eau, jusqu\'à ce que ce soit brûlant au centre ; skyr froid après.',
-    tip: 'Version sans haricots rouges (pas encore au catalogue) : le maïs garde l\'esprit chili. Ce souper compte comme une de tes 2 fois de riz de la semaine.'
+    tip: 'Le maïs garde l\'esprit chili. Envie de haricots rouges ? Essaie le chili de dinde aux haricots rouges (sans riz). Ce souper compte comme ton souper de riz de la semaine (+ son reste).'
   },
   {
     id: 'dahl-express', n: 'Dahl express lentilles corail, tomate & épinards, pain complet grillé', express: true,
@@ -1870,6 +1870,212 @@ const DINNERS = [
     ],
     leftover: 'Au poêlon avec 2 c. à soupe d\'eau, assiette dessus, 6 min.',
     tip: 'Un plat d\'hiver belge. Variante : des chicons braisés 15 min à la place des choux (à ajouter au catalogue). Les choux de Bruxelles surgelés sont au catalogue avec des valeurs « à vérifier ».'
+  },
+  /* =====================================================================
+   * V5.5 (R-01) — soupers d'hiver : haricots rouges, chicons, patate douce, edamame, chou rouge
+   * Niveau grand débutant, 2 taques lentes + bouilloire, aucun couvercle (la grande assiette plate en sert).
+   * ===================================================================== */
+  {
+    id: 'chili-dinde-rouges', n: 'Chili de dinde aux haricots rouges, poivron & tomates', express: true,
+    prot: 'volaille', carb: 'haricots', time: '15 à 20 min',
+    items: [
+      { id: 'dinde', role: 'P', g: 130, min: 90, max: 180, label: 'en petits dés' },
+      { id: 'haricots-rouges', role: 'C', g: 150, min: 80, max: 230, label: 'égouttés et rincés' },
+      { id: 'tomates-cubes', role: 'V', g: 200 },
+      { id: 'poivron', role: 'V', g: 100 },
+      { id: 'oignon-s', role: 'V', g: 40 },
+      { id: 'skyr-sl', role: 'X', g: 30, label: '1 c. à soupe sur le dessus' },
+      { id: 'huile-ev', role: 'F', g: 3 },
+      { id: 'cumin', role: 'S', txt: '1 c. à café rase' },
+      { id: 'paprika', role: 'S', txt: '1 c. à café rase' },
+      { id: 'ail-gran', role: 'S', txt: '1/2 c. à café' },
+      { id: 'sel', role: 'S', txt: '2 pincées' }
+    ],
+    mep: { dinde: 'en dés de 1 cm', 'haricots-rouges': 'égouttés et rincés', poivron: 'lavé, en dés de 1 cm' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : le poêlon, la passoire, la planche, un couteau, une cuillère en bois, la balance, un bol et 1 boîte + 1 petit pot.',
+      'Ouvre la boîte de haricots rouges, verse-les dans la passoire et rince-les 20 s sous l\'eau froide (ça enlève le sel et le jus collant). Pèse {haricots-rouges} dans le bol. Le reste va dans une boîte fermée au frigo : 3 jours maximum.',
+      'Lave le poivron ({poivron}). Coupe-le en 2, enlève la queue, les graines et les parties blanches, puis coupe-le en dés de 1 cm.',
+      'Sors la dinde ({dinde}) du frigo au dernier moment. Sur la planche, coupe-la en dés de 1 cm. Lave ensuite tes mains, le couteau et la planche au savon.',
+      '## Cuisson',
+      'Taque 2 — Huile ({huile-ev}) dans le poêlon à {feu:vif}. Attends 1 min : une goutte d\'eau doit grésiller.',
+      'Taque 2 — Ajoute la dinde, étale-la. Ne touche pas pendant 2 min (elle dore), puis remue et compte encore 2 min.',
+      'Taque 2 — Ajoute les oignons ({oignon-s}) et le poivron. Compte 3 min en remuant.',
+      'Taque 2 — Ajoute les tomates en cubes ({tomates-cubes}) + les haricots + 1 c. à café rase de cumin + 1 c. à café rase de paprika + 1/2 c. à café d\'ail granulé + 2 pincées de sel. Baisse à {feu:moyen}. Compte 6 min et remue de temps en temps : la sauce épaissit.',
+      'Coupe un dé de dinde en deux : blanc au centre, plus aucune trace rose = cuit. Éteins.',
+      '## Partage & portion de demain',
+      'Partage le chili en 2 : {part}.',
+      'Ce soir : ta cuillère de skyr sans lactose ({skyr-sl.p}) froide sur le dessus. Celle de demain reste dans le petit pot au frigo.',
+      'Mange ta portion. Mets l\'autre dans la boîte, sans la fermer, pour qu\'elle tiédisse : 30 min maximum. Puis ferme-la et mets-la au frigo (3 jours maximum).'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen}. Compte 5 min et remue à mi-temps.',
+      'Ça doit fumer et être brûlant au centre. Sinon, 2 min de plus. Ajoute le skyr froid après.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 2 c. à soupe d\'eau jusqu\'à ce que ce soit brûlant ; skyr froid après.',
+    tip: 'Les haricots rouges remplacent le riz : pas de casserole d\'eau, un seul poêlon à laver. Riches en fibres, ils calent longtemps.'
+  },
+  {
+    id: 'chicons-poulet-pdt', n: 'Poulet, chicons poêlés à l\'orange & pommes de terre',
+    prot: 'volaille', carb: 'pdt', time: '25 min',
+    items: [
+      { id: 'poulet-filet', role: 'P', g: 140, min: 100, max: 190, label: 'en lanières' },
+      { id: 'pdt', role: 'C', g: 250, min: 150, max: 380, label: 'épluchées, en cubes de 2 cm' },
+      { id: 'chicons', role: 'V', g: 200, label: '2 chicons' },
+      { id: 'orange', role: 'X', g: 60, label: 'le jus d\'une demi-orange' },
+      { id: 'huile-ev', role: 'F', g: 4 },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' },
+      { id: 'poivre', role: 'S', txt: '2 tours de moulin' }
+    ],
+    mep: { pdt: 'épluchées, en cubes de 2 cm', chicons: 'coupés en 2 dans la longueur, cône dur enlevé', 'poulet-filet': 'en lanières de 1 cm' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole, le poêlon, la passoire, l\'économe, la planche, un couteau, une fourchette, une cuillère en bois, un bol, la balance et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1,5 L d\'eau et lance-la maintenant.',
+      'Épluche les pommes de terre ({pdt}) à l\'économe et coupe-les en cubes de 2 cm (comme un dé à jouer, un peu plus gros).',
+      'Chicons ({chicons}) : enlève la première feuille si elle est abîmée. Coupe chaque chicon en 2 dans la longueur. À la base, découpe en V le petit cône blanc et dur (c\'est lui qui est amer).',
+      'Coupe l\'orange en 2 et presse une moitié au-dessus du bol avec la main (les pépins restent dans ta main). L\'autre moitié se mange en dessert.',
+      'Sors le poulet ({poulet-filet}) au dernier moment. Coupe-le en lanières de 1 cm. Lave ensuite tes mains, le couteau et la planche au savon.',
+      '## Cuisson',
+      'Taque 1 — Verse l\'eau bouillante de la bouilloire dans la grande casserole + 1 c. à café rase de sel, puis les pommes de terre. {feu:moyen-vif}, sans couvrir. Compte 15 min.',
+      'Taque 2 — La moitié de l\'huile ({huile-ev}) dans le poêlon à {feu:moyen-vif}. Pose les chicons, face coupée contre le poêlon. Laisse dorer 3 min sans toucher.',
+      'Taque 2 — Retourne-les. Verse le jus d\'orange + 3 c. à soupe d\'eau + 1 pincée de sel. Couvre avec la grande assiette plate, baisse à {feu:moyen}. Compte 8 min : la pointe d\'un couteau doit entrer toute seule.',
+      'Taque 2 — Mets les chicons et leur jus dans le bol. Remets le poêlon sur la taque à {feu:vif} avec le reste de l\'huile.',
+      'Taque 2 — Ajoute le poulet, étale-le. 2 min sans toucher, puis remue et compte encore 3 min. Coupe une lanière : blanc au centre = cuit. Remets les chicons et leur jus 1 min pour tout réchauffer. Éteins.',
+      'Taque 1 — Plante une fourchette dans un cube de pomme de terre : elle entre toute seule = cuit. Éteins et égoutte dans la passoire au-dessus de l\'évier. Poivre.',
+      '## Partage & portion de demain',
+      'Partage poulet, chicons et pommes de terre en 2 : {part}.',
+      'Mange ta portion. Mets l\'autre dans la boîte, sans la fermer, pour qu\'elle tiédisse : 30 min maximum. Puis ferme-la et mets-la au frigo (2 jours maximum).'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen}. Compte 6 min et remue à mi-temps.',
+      'Le poulet doit être brûlant au centre. Sinon, 2 min de plus.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 2 c. à soupe d\'eau, assiette dessus, jusqu\'à ce que le poulet soit brûlant.',
+    tip: 'Le chicon, c\'est le légume belge de l\'hiver. Enlever le petit cône à la base et l\'orange enlèvent presque toute l\'amertume. Achète-les le lundi : ils tiennent 5 jours, à l\'abri de la lumière.'
+  },
+  {
+    id: 'curry-patate-douce', n: 'Poulet au curry doux, patate douce & épinards, sauce skyr',
+    prot: 'volaille', carb: 'patate-douce', time: '25 min',
+    items: [
+      { id: 'poulet-cubes', role: 'P', g: 140, min: 100, max: 190 },
+      { id: 'patate-douce', role: 'C', g: 250, min: 150, max: 400, label: 'épluchée, en cubes de 2 cm' },
+      { id: 'epinard-s', role: 'V', g: 150, label: 'en portions surgelées' },
+      { id: 'oignon-s', role: 'V', g: 40 },
+      { id: 'skyr-sl', role: 'X', g: 40, label: 'sauce, froide' },
+      { id: 'huile-ev', role: 'F', g: 4 },
+      { id: 'curry', role: 'S', txt: '1 c. à café + 1 pincée pour la sauce' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' }
+    ],
+    mep: { 'patate-douce': 'épluchée, en cubes de 2 cm' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole, le poêlon, la passoire, l\'économe, la planche, un couteau, une fourchette, une cuillère en bois, un petit bol, la balance et 1 boîte + 1 petit pot.',
+      'Bouilloire — Remplis-la avec 1,5 L d\'eau et lance-la maintenant.',
+      'Épluche la patate douce ({patate-douce}) à l\'économe (sa peau est fine, va doucement) et coupe-la en cubes de 2 cm. Elle est plus dure qu\'une pomme de terre : pose-la bien à plat, coupe d\'abord des tranches, puis des bâtons, puis des cubes.',
+      'Sauce dans le petit bol : skyr sans lactose ({skyr-sl}) + 1 pincée de curry + 1 pincée de sel. Mélange. Mets-en la moitié dans le petit pot pour demain.',
+      '## Cuisson',
+      'Taque 1 — Verse l\'eau bouillante de la bouilloire dans la grande casserole + 1 c. à café rase de sel, puis la patate douce. {feu:moyen-vif}, sans couvrir. Compte 10 min (elle cuit plus vite qu\'une pomme de terre).',
+      'Taque 2 — Huile ({huile-ev}) dans le poêlon à {feu:vif}, 1 min. Ajoute le poulet ({poulet-cubes}) et étale-le : 2 min sans toucher, puis remue.',
+      'Taque 2 — Ajoute les oignons ({oignon-s}) + 1 c. à café de curry. Remue et compte 3 min.',
+      'Taque 2 — Ajoute les portions d\'épinards encore surgelées ({epinard-s}) + 3 c. à soupe d\'eau. Couvre avec la grande assiette plate, baisse à {feu:moyen}. Compte 5 min, en écrasant les portions à la cuillère à mi-temps. Coupe un cube de poulet : blanc au centre = cuit.',
+      'Taque 1 — Plante une fourchette dans un cube de patate douce : elle entre toute seule = cuit (ne la laisse pas plus longtemps, elle se défait). Éteins et égoutte doucement dans la passoire.',
+      'Taque 2 — Ajoute la patate douce dans le poêlon et mélange doucement 1 min. Éteins.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Ce soir : la sauce skyr froide sur le dessus. Mange ta portion. Mets l\'autre dans la boîte, sans la fermer, 30 min maximum, puis frigo (2 jours maximum).'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen}. Compte 6 min et remue doucement à mi-temps.',
+      'Le poulet doit être brûlant au centre. Ajoute la sauce skyr froide après.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 2 c. à soupe d\'eau, assiette dessus ; sauce skyr froide après.',
+    tip: 'La patate douce change des pommes de terre et se garde 3 semaines au sec. Les épinards et le skyr couvrent une bonne part du fer et du calcium de la journée.'
+  },
+  {
+    id: 'tofu-edamame-spaghetti', n: 'Tofu doré, edamame & spaghetti sautés soja-citron', express: true,
+    prot: 'tofu', carb: 'pates', time: '15 à 20 min',
+    items: [
+      { id: 'tofu', role: 'P', g: 150, min: 100, max: 250, label: 'en cubes de 1,5 cm' },
+      { id: 'spaghetti', role: 'C', g: 70, min: 40, max: 110 },
+      { id: 'edamame', role: 'V', g: 80, label: 'surgelés' },
+      { id: 'carotte', role: 'V', g: 80, label: 'en bâtonnets fins' },
+      { id: 'soja', role: 'X', g: 10, label: '2 c. à café' },
+      { id: 'citron', role: 'X', g: 10, label: 'le jus d\'1/4 de citron' },
+      { id: 'huile-ev', role: 'F', g: 4 },
+      { id: 'ail-gran', role: 'S', txt: '1/2 c. à café' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau)' }
+    ],
+    mep: { tofu: 'égoutté, séché, en cubes de 1,5 cm', carotte: 'épluchée, en bâtonnets fins' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole, le poêlon, la passoire, l\'économe, la planche, un couteau, une pince ou une fourchette, une cuillère en bois, un petit bol, la balance et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1,5 L d\'eau et lance-la maintenant.',
+      'Ouvre le tofu, jette l\'eau. Pose-le sur un essuie propre et appuie doucement dessus : plus il est sec, mieux il dore. Coupe {tofu} en cubes de 1,5 cm. Le reste va dans une boîte avec de l\'eau froide, au frigo : 3 jours.',
+      'Épluche la carotte ({carotte}) et coupe-la en bâtonnets fins (comme des allumettes un peu épaisses).',
+      'Sauce dans le petit bol : sauce soja ({soja}) + jus de citron ({citron}) + 1/2 c. à café d\'ail granulé + 1 c. à soupe d\'eau.',
+      '## Cuisson',
+      'Taque 1 — Verse l\'eau bouillante de la bouilloire dans la grande casserole + 1 c. à café rase de sel, puis les spaghetti ({spaghetti}) : enfonce-les doucement à la cuillère quand ils ramollissent. {feu:moyen-vif}, sans couvrir. Regarde le temps sur le paquet.',
+      'Taque 2 — Huile ({huile-ev}) dans le poêlon à {feu:vif}, 1 min. Ajoute le tofu, étale-le. Ne touche pas pendant 3 min (il dore), puis retourne les cubes et compte encore 3 min.',
+      'Taque 2 — Ajoute la carotte. Compte 3 min en remuant.',
+      'Taque 1 — 4 min avant la fin des spaghetti, verse les edamame surgelés ({edamame}) dans la même eau.',
+      'Taque 1 — Goûte un spaghetti : tendre mais encore un peu ferme = prêt. Éteins et égoutte spaghetti et edamame ensemble dans la passoire.',
+      'Taque 2 — Verse spaghetti, edamame et la sauce dans le poêlon. Mélange 1 min à {feu:moyen}. Éteins.',
+      '## Partage & portion de demain',
+      'Partage en 2 : {part}.',
+      'Mange ta portion. Mets l\'autre dans la boîte, sans la fermer, 30 min maximum, puis frigo (3 jours maximum).'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen}. Compte 4 min et remue à mi-temps.',
+      'Ça se mange aussi froid, comme une salade de pâtes.'
+    ],
+    leftover: 'Chaud au poêlon (2 c. à soupe d\'eau, assiette dessus) ou froid en salade.',
+    tip: 'Les edamame sont des fèves de soja : 12 g de protéines pour 100 g. Avec le tofu, c\'est un souper végétal qui atteint ton objectif de protéines.'
+  },
+  {
+    id: 'boeuf-chou-rouge-pdt', n: 'Bœuf 5 % haché, chou rouge aux pommes & pommes de terre',
+    prot: 'boeuf', carb: 'pdt', time: '25 min',
+    items: [
+      { id: 'boeuf5', role: 'P', g: 120, min: 90, max: 160 },
+      { id: 'pdt', role: 'C', g: 250, min: 150, max: 380, label: 'épluchées, en cubes de 2 cm' },
+      { id: 'chou-rouge', role: 'V', g: 200, label: 'émincé fin' },
+      { id: 'oignon-s', role: 'V', g: 40 },
+      { id: 'pomme', role: 'X', g: 80, label: '1/2 pomme' },
+      { id: 'balsamique', role: 'X', g: 10, label: '2 c. à café' },
+      { id: 'cannelle', role: 'S', txt: '1 pincée' },
+      { id: 'sel', role: 'S', txt: '1 c. à café rase (eau) + 2 pincées' },
+      { id: 'poivre', role: 'S', txt: '2 tours de moulin' }
+    ],
+    mep: { pdt: 'épluchées, en cubes de 2 cm', 'chou-rouge': 'émincé très fin', pomme: 'en petits dés, avec la peau' },
+    steps: [
+      '## Avant d\'allumer les taques',
+      'Sors : la grande casserole, le poêlon, la passoire, l\'économe, la planche, un grand couteau, une fourchette, une cuillère en bois, un bol, la balance et 1 boîte.',
+      'Bouilloire — Remplis-la avec 1,5 L d\'eau et lance-la maintenant.',
+      'Épluche les pommes de terre ({pdt}) et coupe-les en cubes de 2 cm.',
+      'Chou rouge ({chou-rouge}) : coupe le chou en 4 avec le grand couteau, bien à plat sur la planche. Prends un quart, enlève le trognon blanc et dur, puis coupe des lanières les plus fines possible. Pèse ta quantité. Le reste du chou, entier ou en quarts emballés, tient 3 semaines au frigo.',
+      'Coupe la demi-pomme ({pomme}) en petits dés, avec la peau. Enlève le cœur.',
+      '## Cuisson',
+      'Taque 1 — Verse l\'eau bouillante de la bouilloire dans la grande casserole + 1 c. à café rase de sel, puis les pommes de terre. {feu:moyen-vif}, sans couvrir. Compte 15 min.',
+      'Taque 2 — Chou rouge + oignons ({oignon-s}) dans le poêlon + 5 c. à soupe d\'eau + le balsamique ({balsamique}) + 1 pincée de cannelle + 1 pincée de sel. Couvre avec la grande assiette plate, {feu:moyen}. Compte 8 min en remuant à mi-temps.',
+      'Taque 2 — Ajoute la pomme. Compte 3 min sans couvrir : le chou doit être tendre mais encore un peu croquant. Verse-le dans le bol.',
+      'Taque 2 — Monte à {feu:vif}. Haché ({boeuf5}) dans le poêlon, SANS huile. Écrase-le à la cuillère en petits morceaux et remue : 5 min. Plus aucune trace rose = cuit. 1 pincée de sel. Éteins.',
+      'Taque 1 — Plante une fourchette dans une pomme de terre : elle entre toute seule = cuit. Éteins et égoutte. Poivre.',
+      '## Partage & portion de demain',
+      'Partage haché, chou rouge et pommes de terre en 2 : {part}.',
+      'Mange ta portion. Mets l\'autre dans la boîte, sans la fermer, 30 min maximum, puis frigo (2 jours maximum). Lave tes mains au savon après avoir touché la viande crue.'
+    ],
+    reheat: [
+      'Vide la boîte dans le poêlon + 2 c. à soupe d\'eau.',
+      'Taque 2 — Couvre avec la grande assiette plate, {feu:moyen}. Compte 6 min et remue à mi-temps.',
+      'Ça doit être brûlant au centre. Sinon, 2 min de plus.'
+    ],
+    leftover: 'Réchauffe au poêlon avec 2 c. à soupe d\'eau, assiette dessus, jusqu\'à ce que ce soit brûlant.',
+    tip: 'Le chou rouge aux pommes, version rapide et sans sucre ajouté. Un chou entier fait 4 soupers : il se garde 3 semaines au frigo. Ce souper compte dans ta viande rouge de la semaine (300 g au plus).'
   }
 ];
 
@@ -1922,9 +2128,10 @@ const BREAKFASTS = [
     ]
   },
   {
-    id: 'pdj-placard', n: 'Déjeuner du lundi (placard) : porridge au lait sans lactose, 2 œufs & framboises', time: '10 min', kind: 'pdj', stockOnly: true,
+    id: 'pdj-placard', n: 'Déjeuner du lundi (placard) : porridge au lait sans lactose, 1 œuf, fromage blanc & framboises', time: '10 min', kind: 'pdj', stockOnly: true,
     items: [
-      { id: 'oeufs6', role: 'P', g: 110, min: 100, max: 165, label: '2 à 3 œufs' },
+      { id: 'fb-sl', role: 'P', g: 150, min: 100, max: 250, label: 'pot fermé acheté lundi dernier (10 jours)' }, // V5.5 (V54-01) : 1 œuf au lieu de 2 + fromage blanc
+      { id: 'oeufs6', role: 'X', g: 55, label: '1 œuf' },
       { id: 'avoine', role: 'C', g: 50, min: 30, max: 90 },
       { id: 'lait-sl', role: 'X', g: 200, label: 'UHT sans lactose' },
       { id: 'framboise-s', role: 'X', g: 70 },
@@ -1935,15 +2142,16 @@ const BREAKFASTS = [
       '## Pourquoi ce déjeuner',
       'Lundi matin, tu n\'as pas encore fait les courses : tout vient du placard, du frigo (œufs) et du congélateur.',
       '## Avant d\'allumer',
-      'Sors : la petite casserole, le poêlon, une spatule, un bol, une fourchette et une cuillère.',
+      'Sors : la petite casserole, le poêlon, une spatule, deux bols, une fourchette et une cuillère.',
       'Pèse les flocons ({avoine}) dans la casserole et ajoute le lait sans lactose ({lait-sl}).',
-      'Casse les œufs ({oeufs6}) dans le bol, ajoute 1 pincée de sel, bats 20 s à la fourchette.',
+      'Casse l\'œuf ({oeufs6}) dans un bol, ajoute 1 pincée de sel, bats 20 s à la fourchette.',
+      'Pèse le fromage blanc sans lactose ({fb-sl}) dans le deuxième bol : il se mange froid, à côté (regarde la date sur le pot).',
       'Pèse les framboises surgelées ({framboise-s}) : elles vont directement dans le porridge.',
       '## Cuisson',
       'Taque 1 — Casserole sur {feu:moyen-doux}. Compte 5 min en remuant toutes les 30 s : le porridge épaissit. Ajoute les framboises la dernière minute.',
       'Taque 2 — Poêlon sur {feu:doux}, 1 min. 2–3 gouttes d\'huile ({huile-ev}), étale-les avec la spatule.',
-      'Taque 2 — Verse les œufs. Remue doucement et sans arrêt avec la spatule : 2 min.',
-      'Retire le poêlon de la taque quand les œufs sont encore brillants : ils finissent de cuire tout seuls.'
+      'Taque 2 — Verse l\'œuf battu. Remue doucement et sans arrêt avec la spatule : 2 min.',
+      'Retire le poêlon de la taque quand l\'œuf est encore brillant : il finit de cuire tout seul.'
     ]
   },
   {
@@ -2285,7 +2493,7 @@ const MARMITON_Q = {
   'porridge': 'porridge banane beurre de cacahuète',
   'avoine-oeufs': 'oeufs brouillés',
   'bol-ff': 'bol fromage blanc flocons avoine framboises',
-  'pdj-placard': 'porridge lait framboises oeufs brouillés',
+  'pdj-placard': 'porridge lait framboises oeuf brouillé fromage blanc',
   'ff-banane': 'fromage blanc banane',
   'ff-pomme': 'fromage blanc pomme cannelle',
   'tartines-oeufs': 'tartines oeufs brouillés tomates cerises',
@@ -2347,7 +2555,8 @@ const PREP_TIMES = {
   'tofu-couscous': [10, 20, 6], 'tortilla': [10, 30, 5], 'maquereau-pates': [10, 15, 6], 'dinde-polenta': [10, 20, 7], 'colin-tomate': [8, 22, 8],
   'poulet-cuisse-pdt': [10, 30, 7], 'riz-saute-express': [6, 13, 6], 'spaghetti-poulet-express': [6, 12, 6], 'crevettes-ail-express': [6, 12, 5], /* V5.3 (R-03) : 18–20 min pour un débutant */ 'porridge': [3, 5], 'avoine-oeufs': [4, 6], 'bol-ff': [3, 2], 'ff-banane': [2, 0], 'ff-pomme': [2, 0], 'pdj-placard': [4, 6],
   /* V5.3 — banque */
-  'poulet-citron-couscous': [6, 13, 5], 'colin-cumin-polenta': [6, 14, 8], 'spaghetti-wok-dinde': [6, 13, 6], 'penne-crevettes': [5, 14, 5], 'bolognaise-express': [5, 14, 6], 'chili-doux': [6, 13, 7], 'dahl-express': [5, 15, 7], 'tofu-laque-haricots': [6, 12, 6], 'waterzooi': [10, 22, 7], 'stoemp-carottes-dinde': [10, 20, 7], 'stoemp-poireaux-cabillaud': [8, 22, 7], 'poulet-basquaise': [10, 22, 7], 'saumon-puree-brocoli': [8, 22, 6], 'sebaste-poireaux': [8, 18, 7], 'cabillaud-moutarde-choufleur': [7, 18, 7], 'curry-pois-chiches': [7, 16, 6], 'lentilles-oeufs': [10, 27, 4], 'tempeh-brocoli-penne': [7, 15, 6], 'poulet-butternut-curry': [6, 17, 6], 'goulash-dinde': [8, 22, 7], 'pates-sardines-brocoli': [5, 14, 5], 'shakshuka': [5, 15, 10], 'parmentier-poele': [8, 22, 7], 'bol-crevettes': [6, 12, 0], 'poulet-tikka': [12, 15, 7], 'polenta-ragout-poulet': [7, 17, 7], 'pangasius-provencale': [5, 15, 8], 'dinde-choux-bxl': [8, 22, 7], 'overnight-oats': [3, 0], 'pancakes-avoine': [4, 8], 'omelette-epinards': [3, 7], 'tartines-skyr-oeuf': [3, 9], 'muesli-maison': [4, 0], 'porridge-pomme': [3, 6], 'skyr-mandarines': [2, 0], 'tzatziki-pain': [5, 0], 'oeufs-pomme-skyr': [2, 0], 'fb-fruits-rouges': [2, 0], 'soja-flocons-banane': [3, 0]
+  /* V5.5 (R-01) */ 'chili-dinde-rouges': [8, 12, 6], 'chicons-poulet-pdt': [10, 18, 7], 'curry-patate-douce': [10, 15, 7], 'tofu-edamame-spaghetti': [8, 12, 6], 'boeuf-chou-rouge-pdt': [10, 18, 7],
+    'poulet-citron-couscous': [6, 13, 5], 'colin-cumin-polenta': [6, 14, 8], 'spaghetti-wok-dinde': [6, 13, 6], 'penne-crevettes': [5, 14, 5], 'bolognaise-express': [5, 14, 6], 'chili-doux': [6, 13, 7], 'dahl-express': [5, 15, 7], 'tofu-laque-haricots': [6, 12, 6], 'waterzooi': [10, 22, 7], 'stoemp-carottes-dinde': [10, 20, 7], 'stoemp-poireaux-cabillaud': [8, 22, 7], 'poulet-basquaise': [10, 22, 7], 'saumon-puree-brocoli': [8, 22, 6], 'sebaste-poireaux': [8, 18, 7], 'cabillaud-moutarde-choufleur': [7, 18, 7], 'curry-pois-chiches': [7, 16, 6], 'lentilles-oeufs': [10, 27, 4], 'tempeh-brocoli-penne': [7, 15, 6], 'poulet-butternut-curry': [6, 17, 6], 'goulash-dinde': [8, 22, 7], 'pates-sardines-brocoli': [5, 14, 5], 'shakshuka': [5, 15, 10], 'parmentier-poele': [8, 22, 7], 'bol-crevettes': [6, 12, 0], 'poulet-tikka': [12, 15, 7], 'polenta-ragout-poulet': [7, 17, 7], 'pangasius-provencale': [5, 15, 8], 'dinde-choux-bxl': [8, 22, 7], 'overnight-oats': [3, 0], 'pancakes-avoine': [4, 8], 'omelette-epinards': [3, 7], 'tartines-skyr-oeuf': [3, 9], 'muesli-maison': [4, 0], 'porridge-pomme': [3, 6], 'skyr-mandarines': [2, 0], 'tzatziki-pain': [5, 0], 'oeufs-pomme-skyr': [2, 0], 'fb-fruits-rouges': [2, 0], 'soja-flocons-banane': [3, 0]
 };
 [].concat(DINNERS, BREAKFASTS, SNACKS).forEach(r => {
   const t = PREP_TIMES[r.id]; const total = parseInt(r.time, 10) || 10;

@@ -30,12 +30,12 @@ all.forEach(r => r.items.forEach(i => {
   ok(p.lac !== 'riche', r.id + ' : produit avec lactose ' + p.n);
   ok(!BAD.test(p.n), r.id + ' : produit interdit ' + p.n);
 }));
-ok(R('DINNERS.length') === 42, '42 soupers (' + R('DINNERS.length') + ')');
+ok(R('DINNERS.length') === 47, '47 soupers : 42 + 5 soupers d\'hiver V5.5 (' + R('DINNERS.length') + ')');
 ok(R('BREAKFASTS.length') === 12, '12 déjeuners (' + R('BREAKFASTS.length') + ')');
 ok(R('SNACKS.length') === 8, '8 collations (' + R('SNACKS.length') + ')');
 const cats = {}; R('DINNERS').forEach(d => { const c = d.prot === 'boeuf' ? 'B' : cat(d); cats[c] = (cats[c] || 0) + 1; });
-ok(cats.V === 16 && cats.B === 3 && cats.PB === 7 && cats.PG === 7 && cats.VG === 9, 'répartition 16 volaille / 3 bœuf / 7 poisson blanc / 7 poisson gras + crevettes / 9 végétarien : ' + JSON.stringify(cats));
-ok(R('DINNERS.filter(d => d.express).length') === 15, '15 soupers express');
+ok(cats.V === 19 && cats.B === 4 && cats.PB === 7 && cats.PG === 7 && cats.VG === 10, 'répartition 19 volaille / 4 bœuf / 7 poisson blanc / 7 poisson gras + crevettes / 10 végétarien (V5.5 : +3 volaille, +1 bœuf, +1 végétarien) : ' + JSON.stringify(cats));
+ok(R('DINNERS.filter(d => d.express).length') === 17, '17 soupers express (V5.5 : chili de dinde, tofu-edamame)');
 ok(R('DINNERS.filter(d => d.express).every(d => d.time === "15 à 20 min")'), 'express affichés « 15 à 20 min » (R-03)');
 ok(R('DINNERS.filter(d => d.rice).length') === 5, '5 soupers avec du riz');
 ok(R('DINNERS.filter(d => d.rice).every(d => d.carb === "riz")'), 'riz : drapeau rice cohérent');

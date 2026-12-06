@@ -440,15 +440,66 @@ function solveMeal(tpl, target, state, forced) {
     it.mac = macrosOf(it.pr, it.g);
     tot = addM(tot, it.mac);
   });
+  // V5.5 (V54-01) : 20 g de lipides au plus par repas ; la protéine perdue est rendue en protéine maigre
+  const cap = target.fatCap != null ? target.fatCap : MEAL_FAT_MAX;
+  if (tot.f > cap + 0.001) { const r = capMealFat(items, cap, tpl, state); items = r.items; tot = r.tot; }
   const kept = items.filter(it => it.role === 'S' || it.g > 0); // ex. couscous facultatif à 0 g
   const estimated = kept.some(it => it.role !== 'S' && it.pr.ms === 'e');
   return { tpl, items: kept, mac: tot, estimated };
+}
+/* =====================================================================
+ * V5.5 (V54-01) — LIPIDES : 20 g au plus par repas, 51 g au plus par jour (cible 48 g + 3 g de tolérance)
+ * Ordre : 1) moins de matière grasse ajoutée (huile, beurre de cacahuète) ; 2) moins de la protéine grasse
+ * (maquereau, sardines, cuisse de poulet…) ; 3) moins d'œufs. La protéine perdue est complétée par une protéine
+ * maigre : skyr ou fromage blanc sans lactose (en dessert / à côté), sinon blanc de poulet — jamais par un poisson gras.
+ * ===================================================================== */
+const MEAL_FAT_MAX = 20, DAY_FAT_TOL = 3;
+const LEAN_IDS = { pdj: ['fb-sl', 'skyr-sl', 'poulet-filet'], other: ['skyr-sl', 'fb-sl', 'poulet-filet'] };
+function capMealFat(items, cap, tpl, state) {
+  const sum = () => items.reduce((t, it) => it.role === 'S' || !it.mac ? t : addM(t, it.mac), ZERO);
+  const set = (it, g) => { it.g = Math.max(0, g); it.mac = macrosOf(it.pr, it.g); it.fatCut = true; };
+  const dens = it => it.pr && it.pr.m ? it.pr.m[3] / 100 : 0;
+  let tot = sum(); const p0 = tot.p;
+  let lim = cap; const excess = () => tot.f - lim;
+  // 1) matières grasses ajoutées
+  items.filter(it => it.role === 'F' && !it.forced && it.g > 0 && dens(it) > 0).sort((a, b) => b.mac.f - a.mac.f).forEach(it => {
+    if (excess() <= 0.001) return;
+    const keep = /^huile|^beurre/.test(it.id) ? Math.min(it.g, 1) : 0; // 1 g pour graisser le poêlon
+    const g = Math.max(keep, Math.floor((it.mac.f - excess()) / dens(it)));
+    set(it, g); tot = sum();
+  });
+  // 2) protéine grasse, puis 3) œufs et autres extras gras
+  const steps = [items.filter(it => it.role === 'P' && !it.forced && dens(it) > 0.02),
+    items.filter(it => (it.role === 'X' || it.role === 'C') && !it.forced && dens(it) > 0.05).sort((a, b) => b.mac.f - a.mac.f)];
+  lim = cap - 0.6; // marge pour le complément maigre (skyr : 0,2 g de lipides / 100 g)
+  steps.forEach(list => list.forEach(it => {
+    if (tot.f - cap <= 0.001) return;
+    const unit = it.pr.g === 'oeufs' ? (it.pr.unit || 50) : 5;
+    let g = Math.floor((it.mac.f - excess()) / dens(it) / unit) * unit;
+    if (it.role === 'P') g = Math.max(g, 30);
+    set(it, g); tot = sum();
+  }));
+  // protéine perdue → protéine maigre
+  const lost = p0 - tot.p;
+  if (lost > 1.5) {
+    const ids = (tpl && tpl.kind === 'pdj' ? LEAN_IDS.pdj : LEAN_IDS.other).filter(id => CAT_INDEX[id] && isAllowedId(id));
+    const id = ids[0];
+    if (id) {
+      const pr = getProduct(id, state); const pd = (pr.m[1] || 1) / 100;
+      const g = Math.min(250, Math.max(50, Math.ceil(lost / pd / 10) * 10));
+      const ex = items.find(it => it.id === id && it.role !== 'S');
+      if (ex) set(ex, ex.g + g);
+      else items.push({ id, role: 'X', g, pr, mac: macrosOf(pr, g), lean: true, label: pr.g === 'volaille' ? 'en plus, pour les protéines' : 'en dessert, pour les protéines' });
+      tot = sum();
+    }
+  }
+  return { items, tot };
 }
 function roundFixed(pr, g) { return g < 20 ? Math.round(g) : Math.round(g / 5) * 5; }
 
 /* ---------- Choix des soupers de la semaine ---------- */
 /* V4.2 — durée de conservation réaliste après achat (jours), pour l'anti-gaspillage */
-const SHELF_ID = { banane: 5, pomme: 21, gala: 21, mandarine: 10, orange: 14, citron: 21, courgette: 6, poivron: 7, tomcerise: 6, concombre: 6, carotte: 21, 'brocoli-f': 4, 'poireau-f': 7,
+const SHELF_ID = { chicons: 5, 'chou-rouge': 21, 'patate-douce': 21, 'haricots-rouges': 365, edamame: 180, banane: 5, pomme: 21, gala: 21, mandarine: 10, orange: 14, citron: 21, courgette: 6, poivron: 7, tomcerise: 6, concombre: 6, carotte: 21, 'brocoli-f': 4, 'poireau-f': 7,
   pdt: 21, 'pdt-nicola': 21, 'haricot-pr': 4, aubergine: 6, oignon: 30, ail: 45, tofu: 10, 'tofu-lam': 10, tempeh: 10, 'fb-sl': 10, 'skyr-sl': 10, 'soja-yaourt': 10 };
 const SHELF_G = { volaille: 2, boeuf: 2, 'poisson-blanc': 2, 'poisson-gras': 2, oeufs: 15, pain: 4, 'laitier-sl': 10, 'laitier-maigre': 10, yaourt: 10, fruit: 7, 'legume-frais': 6, condiment: 30 };
 function shelfDays(pr) {
@@ -667,6 +718,7 @@ function buildDay(state, key, dinners) {
   const pTarget = {}; slots.forEach(sl => { pTarget[sl] = tg.p * split[sl]; });
   const pGoal = tg.p * shareSum;
   let meals = [];
+  const fatCapOf = {}; // V5.5 (V54-01) : plafond de lipides par repas, abaissé si la journée dépasse 48 + 3 g
   // Protéines visées repas par repas ; si un repas plafonne (ex. œufs limités pour la digestion),
   // le manque est reporté sur les autres repas. Les glucides sont recalés sur les calories RÉELLES
   // (les kcal des étiquettes ne suivent pas exactement 4/4/9 à cause des fibres).
@@ -674,7 +726,7 @@ function buildDay(state, key, dinners) {
     meals = slots.map(slot => {
       const tpl = withAddons(templateFor(state, key, slot, dinners, wk), slot, key, state);
       const share = split[slot];
-      const res = solveMeal(tpl, { p: pTarget[slot], c: cTarget * share + (cTrim[slot] || 0), fatScale }, state, forcedFor(slot));
+      const res = solveMeal(tpl, { p: pTarget[slot], c: cTarget * share + (cTrim[slot] || 0), fatScale, fatCap: fatCapOf[slot] }, state, forcedFor(slot));
       return Object.assign(res, { slot, share });
     });
     const pNow = meals.reduce((s, m) => s + (m.planMac || m.mac).p, 0); // V4.3 : un remplacement ciblé ne déplace pas les autres repas
@@ -687,10 +739,14 @@ function buildDay(state, key, dinners) {
     const fatNow = meals.reduce((s, m) => s + (m.planMac || m.mac).f, 0);
     const fFat = meals.reduce((s, m) => s + m.items.filter(i => i.role === 'F').reduce((a, i) => a + i.mac.f, 0), 0);
     let fatOk = true;
-    if ((fatNow < fatGoal - 3 || fatNow > fatGoal + 6) && fFat > 0) {
+    if ((fatNow < fatGoal - 3 || fatNow > fatGoal + DAY_FAT_TOL) && fFat > 0) { // V5.5 : +3 g au plus (51 g pour 48 g)
       const wanted = Math.max(0, fFat + (fatGoal - fatNow));
       const ns = Math.min(2.5, Math.max(0.5, fatScale * wanted / fFat));
       if (Math.abs(ns - fatScale) > 0.03) { fatScale = ns; fatOk = false; }
+    }
+    if (fatOk && fatNow > fatGoal + DAY_FAT_TOL) { // V5.5 : plus d'huile à enlever → le repas le plus gras descend sous 20 g
+      const open = meals.filter(m => !eaten[m.slot] && !forcedFor(m.slot) && m.mac.f > 8).sort((a, b) => b.mac.f - a.mac.f);
+      if (open.length) { const m = open[0]; fatCapOf[m.slot] = Math.max(8, Math.min(fatCapOf[m.slot] || MEAL_FAT_MAX, m.mac.f - (fatNow - fatGoal - DAY_FAT_TOL) - 0.3)); fatOk = false; }
     }
     const kcalNow = meals.reduce((s, m) => s + (m.planMac || m.mac).kcal, 0);
     const gap = kcalGoal - kcalNow;
@@ -708,7 +764,7 @@ function buildDay(state, key, dinners) {
     const m = cand[0]; const i = meals.indexOf(m);
     pTarget[m.slot] += Math.min(gapP + 1, room(m));
     const tpl = withAddons(templateFor(state, key, m.slot, dinners, wk), m.slot, key, state);
-    meals[i] = Object.assign(solveMeal(tpl, { p: pTarget[m.slot], c: cTarget * m.share + (cTrim[m.slot] || 0), fatScale }, state, forcedFor(m.slot)), { slot: m.slot, share: m.share });
+    meals[i] = Object.assign(solveMeal(tpl, { p: pTarget[m.slot], c: cTarget * m.share + (cTrim[m.slot] || 0), fatScale, fatCap: fatCapOf[m.slot] }, state, forcedFor(m.slot)), { slot: m.slot, share: m.share });
   }
   // V5.4 : dernier recours, si toutes les protéines sont déjà au maximum de leur recette (ex. pois chiches décochés) :
   // jusqu'à +15 % au-dessus de ce maximum sur le repas le plus riche en protéines. Une journée ne passe jamais sous 125 g.
@@ -723,7 +779,7 @@ function buildDay(state, key, dinners) {
     const m = cand[0]; const i = meals.indexOf(m);
     pTarget[m.slot] += Math.min(gapP + 1, room(m)); stretched[m.slot] = true;
     const tpl = stretchTpl(withAddons(templateFor(state, key, m.slot, dinners, wk), m.slot, key, state));
-    meals[i] = Object.assign(solveMeal(tpl, { p: pTarget[m.slot], c: cTarget * m.share + (cTrim[m.slot] || 0), fatScale }, state, forcedFor(m.slot)), { slot: m.slot, share: m.share, stretched: true });
+    meals[i] = Object.assign(solveMeal(tpl, { p: pTarget[m.slot], c: cTarget * m.share + (cTrim[m.slot] || 0), fatScale, fatCap: fatCapOf[m.slot] }, state, forcedFor(m.slot)), { slot: m.slot, share: m.share, stretched: true });
   }
   let tot = ZERO; meals.forEach(m => { tot = addM(tot, m.mac); });
   const scaled = { kcal: tg.kcal * shareSum, p: tg.p * shareSum, c: tg.c * shareSum, f: tg.f * shareSum };
@@ -1180,6 +1236,8 @@ function weekRuleIssues(seq, opts) {
   if (new Set(seq).size !== 5) add('doublon', 'Le même plat deux fois dans la semaine');
   return out;
 }
+/* V5.5 (V54-02) : règles de variété du moteur — un avertissement quand c'est toi qui changes, jamais un blocage */
+function softRule(code) { return /^feculent:|^proteine:/.test(code); }
 /* Nouveaux problèmes de seqNew par rapport à seqOld (une règle déjà enfreinte avant ne bloque pas un échange) */
 function newIssues(seqOld, seqNew, opts) {
   const before = new Set(weekRuleIssues(seqOld, opts).map(x => x.code));
@@ -1220,9 +1278,12 @@ function swapCandidates(state, idx, opts) {
     if (cur.indexOf(t.id) >= 0) return;
     if (!dishActive(t)) { ref('tes aliments ou tes plats'); return; }
     const seq = cur.slice(); seq[idx] = t.id;
-    const iss = newIssues(cur, seq, ro); if (iss.length) { ref('règles de la semaine'); return; }
-    if (curT && tplPots(t) > tplPots(curT)) { ref('plus de casseroles'); return; }
-    if (curT && idx >= 1 && idx <= 4 && tplMin(t) > tplMin(curT)) { ref('plus long un soir de semaine'); return; }
+    // V5.5 (V54-02) : quand c'est TOI qui changes, seules les vraies règles bloquent (riz, couscous perlé, 2 poissons,
+    // viande rouge, aliments décochés, placard le dimanche, frais après la course) ; la variété devient un avertissement orange
+    const iss = newIssues(cur, seq, ro); const hard = iss.filter(x => !softRule(x.code)); if (hard.length) { ref('règles de la semaine'); return; }
+    const warns = iss.filter(x => softRule(x.code)).map(x => x.text);
+    if (curT && tplPots(t) > tplPots(curT)) warns.push('Une casserole de plus que « ' + curT.n + ' »');
+    if (curT && idx >= 1 && idx <= 4 && tplMin(t) > tplMin(curT)) warns.push(tplMin(t) + ' min au lieu de ' + tplMin(curT) + ' un soir de semaine');
     const n1 = buildDay(state, key, seq), n2 = nextKey ? buildDay(state, nextKey, seq) : null;
     const nDin = mealOf(n1, 'din'), nDej = mealOf(n2, 'dej');
     if (!withinTol(macOf(oDin), macOf(nDin)) || (oDej && nDej && !withinTol(macOf(oDej), macOf(nDej)))) { ref('calories, protéines ou lipides'); return; }
@@ -1232,13 +1293,13 @@ function swapCandidates(state, idx, opts) {
     const fe = feasibleWith(opts.avail, opts.need, [oDin, oDej], [nDin, nDej], opts.buyThu);
     if (!fe.ok) { ref('pas ce que tu as acheté'); return; }
     const ids = Object.keys(itemsNeed(nDin)); const overlap = ids.filter(id => weekIds[id]).length;
-    list.push({ id: t.id, t, din: macOf(nDin), dej: macOf(nDej), oDin: macOf(oDin), oDej: macOf(oDej), dCost, min: tplMin(t), pots: tplPots(t), overlap, thu: fe.thu || null, nextKey: oDej ? nextKey : null });
+    list.push({ id: t.id, t, din: macOf(nDin), dej: macOf(nDej), oDin: macOf(oDin), oDej: macOf(oDej), dCost, min: tplMin(t), pots: tplPots(t), overlap, thu: fe.thu || null, nextKey: oDej ? nextKey : null, warns });
   });
-  list.sort((a, b) => b.overlap - a.overlap || a.dCost - b.dCost || a.min - b.min || a.id.localeCompare(b.id));
+  list.sort((a, b) => (a.warns.length ? 1 : 0) - (b.warns.length ? 1 : 0) || b.overlap - a.overlap || a.dCost - b.dCost || a.min - b.min || a.id.localeCompare(b.id));
   return { list, refused, cur: { din: macOf(oDin), dej: macOf(oDej) } };
 }
 /* Remplaçants d'un déjeuner ou d'une collation (mêmes tolérances, sur le repas changé) */
-function slotCandidates(state, key, slot, opts) {
+function slotCandidates(state, key, slot, opts) { // déjeuners et collations : pas de règle de variété
   opts = opts || {};
   const base = buildDay(state, key, state.week.dinners); const om = mealOf(base, slot); if (!om) return { list: [], refused: {} };
   const pool = slot === 'pdj' ? BREAKFASTS.filter(b => !b.stockOnly || key === 'lun') : SNACKS;
@@ -1265,12 +1326,17 @@ function slotCandidates(state, key, slot, opts) {
 /* Échange de deux soirs : null si permis, sinon la raison */
 function swapEveningsIssue(state, i, j) {
   const cur = state.week.dinners.slice(); const seq = cur.slice(); [seq[i], seq[j]] = [seq[j], seq[i]];
-  const ro = rotOpts(state); const iss = newIssues(cur, seq, ro);
+  const ro = rotOpts(state); const iss = newIssues(cur, seq, ro).filter(x => !softRule(x.code)); // V5.5 : la variété n'empêche plus un échange
   if (iss.length) return iss[0].text;
   const ti = DINNERS.find(d => d.id === cur[i]), tj = DINNERS.find(d => d.id === cur[j]);
   if (j >= 1 && j <= 4 && tplMin(ti) > tplMin(tj) + 10) return '« ' + ti.n + ' » prend ' + tplMin(ti) + ' min : trop long pour un ' + DIN_DAY_NAMES[j] + ' soir à la place d\'un plat de ' + tplMin(tj) + ' min';
   if (i >= 1 && i <= 4 && tplMin(tj) > tplMin(ti) + 10) return '« ' + tj.n + ' » prend ' + tplMin(tj) + ' min : trop long pour un ' + DIN_DAY_NAMES[i] + ' soir à la place d\'un plat de ' + tplMin(ti) + ' min';
   return null;
+}
+/* V5.5 (V54-02) : avertissements orange d'un échange de deux soirs (variété, durée) */
+function swapEveningsWarns(state, i, j) {
+  const cur = state.week.dinners.slice(); const seq = cur.slice(); [seq[i], seq[j]] = [seq[j], seq[i]];
+  return newIssues(cur, seq, rotOpts(state)).filter(x => softRule(x.code)).map(x => x.text);
 }
 /* Mesures de la semaine pour le bandeau (jours complets lundi → jeudi) */
 function weekMetrics(state, plan) {
@@ -1336,6 +1402,6 @@ function trialDish(k) {
 setFoodPrefs({}, {}, null); // V5.4 : état de départ (thon, charcuterie, champignons… décochés ; amandes et lactose verrouillés)
 
 if (typeof module !== 'undefined') {
-  module.exports = { USER_EXCL, FOOD_OFF, DISH_OFF, DISH_FAV, foodBank, foodState, foodSlug, foodKeyOf, setFoodPrefs, setDishPrefs, dishActive, dishFoodStatus, itemPrefStatus, activeCounts, MIN_ACTIVE, recipeFoods, prefAlt, prefsHealth, trialDish, swapCandidates, slotCandidates, swapEveningsIssue, weekRuleIssues, weekMetrics, weekCompare, withinTol, SWAP_TOL, RED_MEAT_MAX, tplMin, tplPots, shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, dinnersPractical, dinnersComposition, rotCat, rotOpts, ROT_SLOTS, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { USER_EXCL, FOOD_OFF, DISH_OFF, DISH_FAV, foodBank, foodState, foodSlug, foodKeyOf, setFoodPrefs, setDishPrefs, dishActive, dishFoodStatus, itemPrefStatus, activeCounts, MIN_ACTIVE, recipeFoods, prefAlt, prefsHealth, trialDish, swapCandidates, slotCandidates, swapEveningsIssue, swapEveningsWarns, softRule, MEAL_FAT_MAX, DAY_FAT_TOL, capMealFat, weekRuleIssues, weekMetrics, weekCompare, withinTol, SWAP_TOL, RED_MEAT_MAX, tplMin, tplPots, shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, dinnersPractical, dinnersComposition, rotCat, rotOpts, ROT_SLOTS, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }
 if (typeof module !== 'undefined') module.exports.__v43 = { preparedSubs, adaptSteps, COOK_PROFILES, PREP_SUBS, lockFactor };

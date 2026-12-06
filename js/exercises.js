@@ -373,7 +373,7 @@ const EX_INFO = {
   },
   hollow: {
     muscles: { p: ['transverse', 'abs'], s: ['obliques'] },
-    variants: { 0: { pose: 'deadbug', video: 'dead bug exercice bonne exécution', why: 'Le dead bug apprend à garder les côtes basses et le bas du dos plaqués pendant que les membres bougent : c\'est l\'exercice le plus ciblé contre le rib flare.' }, 1: { pose: 'hollow', video: 'hollow body hold genoux fléchis' }, 2: { pose: 'hollow', video: 'hollow body hold bonne exécution' } },
+    variants: { 0: { pose: 'deadbug', video: 'dead bug exercice bonne exécution', why: 'Le dead bug apprend à garder les côtes basses et le bas du dos plaqués pendant que les membres bougent : c\'est l\'exercice le plus ciblé contre le rib flare.' }, 1: { pose: 'deadbug', video: 'dead bug talon au sol' }, 2: { pose: 'deadbug', video: 'dead bug jambe tendue bas du dos plaqué' } },
     setup: ['Sur le dos, bras tendus vers le plafond, hanches et genoux à 90°.', 'Expire et plaque le bas du dos au sol : il ne décolle plus.'],
     path: 'Allonge lentement un bras derrière la tête et la jambe opposée vers le sol, reviens, change de côté.',
     tempo: '3 s pour allonger, 1 s de retour. Tenue totale de 30 à 45 s.', breath: 'Expire longuement pendant que les membres s\'éloignent.',
@@ -429,6 +429,33 @@ const EX_INFO = {
     errors: ['Rentrer le ventre en gardant de l\'air (ça ne travaille pas le transverse).', 'Hausser les épaules.']
   }
 };
+/* V5.5 — poses des nouveaux exercices (kot sans poids / maison 12 kg) */
+PROPS.stool = { box: [48, 80, 88, 104], back: '<rect x="52" y="85" width="3" height="19" rx="1" ' + WOOD + '/><rect x="81" y="85" width="3" height="19" rx="1" ' + WOOD + '/><rect x="49" y="80.5" width="38" height="4.8" rx="1.6" ' + WOOD + '/>' };
+PROPS.step = { box: [52, 94, 92, 104], back: '<rect x="54" y="95" width="36" height="9" rx="1.6" ' + WOOD + '/>' };
+PROPS.bedL = { box: [0, 66, 40, 104], back: '<rect x="4" y="78" width="3" height="26" rx="1" ' + WOOD + '/><rect x="34" y="78" width="3" height="26" rx="1" ' + WOOD + '/><rect x="1" y="74" width="39" height="5" rx="1.4" ' + WOOD + '/><rect x="1" y="66.5" width="39" height="8" rx="3.5" fill="#e3e7f0" />' };
+Object.assign(POSES, {
+  splitSquatBed: Object.assign({}, POSES.splitSquat, { props: ['bedL'], l1: 'Pied arrière sur le lit, buste droit' }),
+  squat: { fr: -1, props: [], start: { head: [68, 16], sh: [68, 30], el: [70, 48], ha: [72, 64], hip: [68, 64], kn: [69, 84], ft: [68, 103] }, end: { head: [80, 44], sh: [75, 56], el: [94, 58], ha: [114, 58], hip: [56, 84], kn: [76, 84], ft: [68, 103] }, arrow: [[96, 20], [96, 42]], l1: 'Debout, pieds largeur d\'épaules', l2: 'Fesses en arrière, talons au sol' },
+  lunge: { fr: -1, props: [], start: { head: [68, 16], sh: [68, 30], el: [70, 48], ha: [72, 64], hip: [68, 64], kn: [69, 84], ft: [68, 103], kn2: [67, 84], ft2: [66, 103] }, end: { head: [64, 30], sh: [64, 44], el: [66, 62], ha: [68, 78], hip: [64, 78], kn: [83, 84], ft: [82, 103], kn2: [56, 98], ft2: [38, 101] }, arrow: [[92, 24], [92, 46]], l1: 'Debout, pieds joints', l2: 'Grand pas en arrière, genou arrière près du sol' },
+  bridge: { fr: -1, props: [], start: { head: [24, 96], sh: [36, 98], el: [52, 100], ha: [66, 101], hip: [70, 98], kn: [86, 86], ft: [98, 101] }, end: { head: [24, 96], sh: [36, 98], el: [52, 100], ha: [66, 101], hip: [68, 82], kn: [88, 82], ft: [98, 101] }, arrow: [[72, 108], [72, 88]], l1: 'Sur le dos, genoux pliés, pieds à plat', l2: 'Fesses serrées, bassin monté' },
+  hipThrust: { fr: 1, props: ['bedLow'], start: { head: [112, 65], sh: [100, 72], el: [114, 75], ha: [128, 73], hip: [76, 94], kn: [54, 86], ft: [48, 103] }, end: { head: [112, 65], sh: [100, 72], el: [114, 75], ha: [128, 73], hip: [70, 78], kn: [50, 80], ft: [48, 103] }, arrow: [[74, 108], [72, 84]], l1: 'Haut du dos sur le bord du lit', l2: 'Bassin monté, fesses serrées' },
+  hamSlide: { fr: -1, props: [], start: { head: [22, 96], sh: [34, 98], el: [50, 100], ha: [64, 101], hip: [66, 90], kn: [86, 96], ft: [106, 101] }, end: { head: [22, 96], sh: [34, 98], el: [50, 100], ha: [64, 101], hip: [64, 82], kn: [84, 78], ft: [90, 100] }, arrow: [[112, 110], [94, 110]], l1: 'Bassin levé, talons sur la serviette', l2: 'Ramène les talons, hanches hautes' },
+  calf: { fr: -1, props: ['step'], start: { head: [72, 8], sh: [72, 22], el: [74, 40], ha: [76, 56], hip: [72, 56], kn: [73, 75], ft: [72, 90] }, end: { head: [74, 1], sh: [74, 15], el: [76, 33], ha: [78, 49], hip: [74, 49], kn: [75, 68], ft: [75, 85], toe: [0.55, 1] }, arrow: [[96, 30], [96, 14]], l1: 'Avant du pied sur la marche', l2: 'Monte sur la pointe, redescends lentement' },
+  breath: { fr: 1, props: ['chair'], start: { head: [106, 96], sh: [92, 98], el: [84, 90], ha: [72, 92], hip: [58, 99], kn: [54, 79], ft: [36, 68], belly: 6 }, end: { head: [106, 96], sh: [92, 98], el: [84, 90], ha: [72, 92], hip: [58, 99], kn: [54, 79], ft: [36, 68], belly: -4 }, arrow: [[78, 80], [78, 90]], l1: 'Pieds sur la chaise, genoux à 90°', l2: 'Souffle tout l\'air, côtes vers le bas' },
+  birddog: { fr: -1, props: [], start: { head: [108, 58], sh: [96, 64], el: [96, 82], ha: [96, 100], el2: [94, 82], ha2: [94, 100], hip: [62, 80], kn: [62, 100], ft: [40, 102], kn2: [60, 100], ft2: [38, 102] }, end: { head: [108, 58], sh: [96, 64], el: [114, 62], ha: [132, 60], el2: [94, 82], ha2: [94, 100], hip: [62, 80], kn: [62, 100], ft: [40, 102], kn2: [42, 79], ft2: [20, 78] }, arrow: [[120, 76], [134, 64]], l1: 'À quatre pattes, dos plat', l2: 'Bras et jambe opposés tendus, 3 s' },
+  pike: { fr: -1, props: [], start: { head: [108, 88], sh: [98, 82], el: [110, 90], ha: [122, 103], hip: [70, 67], kn: [60, 85], ft: [50, 103] }, end: { head: [114, 99], sh: [102, 92], el: [117, 86], ha: [122, 103], hip: [74, 70], kn: [62, 86], ft: [50, 103] }, arrow: [[130, 74], [130, 94]], l1: 'Fesses hautes, bras tendus', l2: 'La tête descend entre les mains' },
+  ytw: { fr: -1, props: [], start: { head: [124, 95], sh: [112, 99], el: [130, 100], ha: [148, 101], hip: [76, 100], kn: [54, 101], ft: [32, 102] }, end: { head: [125, 92], sh: [112, 97], el: [130, 92], ha: [147, 86], hip: [76, 100], kn: [54, 101], ft: [32, 102] }, arrow: [[152, 102], [150, 86]], l1: 'À plat ventre, front sur le tapis', l2: 'Bras décollés : Y, puis T, puis W' },
+  floorPress: { fr: 1, props: [], start: { head: [126, 96], sh: [114, 98], el: [114, 80], ha: [114, 62], hip: [80, 99], kn: [62, 84], ft: [52, 103], db: 1 }, end: { head: [126, 96], sh: [114, 98], el: [100, 101], ha: [102, 82], hip: [80, 99], kn: [62, 84], ft: [52, 103], db: 1 }, arrow: [[126, 64], [126, 82]], l1: 'Couché, bras tendus vers le plafond', l2: 'Les coudes touchent le sol' },
+  press: { fr: -1, props: ['stool'], start: { head: [66, 31], sh: [66, 45], el: [74, 61], ha: [76, 43], hip: [66, 79], kn: [86, 80], ft: [88, 103], db: 1 }, end: { head: [66, 31], sh: [66, 45], el: [70, 27], ha: [70, 9], hip: [66, 79], kn: [86, 80], ft: [88, 103], db: 1 }, arrow: [[92, 44], [92, 14]], l1: 'Assis, haltères à hauteur d\'épaules', l2: 'Pousse au-dessus de la tête, côtes rentrées' }
+});
+/* SP-07 — dessins d'un niveau d'échelle (départ → arrivée), zones de travail en orange */
+function ladderDemoSVG(poseKey, musclesP, kg) {
+  let m = POSES[poseKey]; if (!m) return '';
+  if (!kg) m = Object.assign({}, m, { _box: null, start: Object.assign({}, m.start, { db: 0, db2: 0 }), end: Object.assign({}, m.end, { db: 0, db2: 0 }) }); // sans haltères (kot)
+  const map = { pecs: ['pecs'], dos: ['lats'], epaules: ['delt_front'], quads: ['quads'], fessiers: ['glutes'], ischios: ['hamstrings'], biceps: ['biceps'], triceps: ['triceps'], mollets: ['calves'], gainage: ['abs'] };
+  return movementSVG(m, { p: [].concat.apply([], (musclesP || []).map(k => map[k] || [])), s: [] });
+}
+
 const CIRCUIT_MAP = { plank: 'plank', hollow: 'hollow', side: 'side' };
 
 function exerciseSheetData(ex) {
@@ -460,4 +487,4 @@ const WARMUP = [
   { n: 'Série d\'approche', d: 25, txt: '8 pompes faciles', cue: 'Pompes inclinées, mains sur le lit, pour préparer épaules et coudes.' }
 ];
 
-if (typeof module !== 'undefined') module.exports = { anatomySVG, movementSVG, figureSVG, POSES, EX_INFO, WARMUP, exerciseSheetData, videoURL };
+if (typeof module !== 'undefined') module.exports = { anatomySVG, movementSVG, figureSVG, POSES, EX_INFO, WARMUP, exerciseSheetData, videoURL, ladderDemoSVG };
