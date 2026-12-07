@@ -239,10 +239,17 @@ const Scanner = {
       try { this.worker = new Worker('js/scan-worker.js'); } catch (e) { this.worker = null; }
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      // V5.7 (ST-10) : mode continu — la caméra reste ouverte ; un même code n'est relu qu'après 2,5 s
       const found = (code) => {
-        if (!this.running) return;
+        if (!this.running) return true;
         if (code.length === 12) code = '0' + code;
-        this.running = false; this.stop(); onCode(code);
+        if (this.continuous) {
+          const now = Date.now();
+          if (now < (this.pauseUntil || 0) || (code === this.lastCode && now - (this.lastAt || 0) < 2500)) return false;
+          this.lastCode = code; this.lastAt = now; this.pauseUntil = now + 900; this.lastCand = null;
+          onCode(code); return false;
+        }
+        this.running = false; this.stop(); onCode(code); return true;
       };
       if (this.worker) {
         this.worker.onmessage = (ev) => {
@@ -275,16 +282,16 @@ const Scanner = {
         try {
           if (this.detector) {
             const r = await this.detector.detect(video);
-            if (r && r[0] && r[0].rawValue) { found(r[0].rawValue); return; }
+            if (r && r[0] && r[0].rawValue) { if (found(r[0].rawValue)) return; }
           }
-          if (!this.busy) {
+          if (!this.busy && !(this.continuous && Date.now() < (this.pauseUntil || 0))) {
             const img = grab();
             if (img) {
               if (this.worker) { this.busy = true; this.worker.postMessage({ w: img.width, h: img.height, buf: img.data.buffer }, [img.data.buffer]); }
               else {
                 const r = decodeImageData(img, [0.08, 0.92], { rows: 22, candidates: true });
-                if (r && typeof r === 'string') { found(r); return; }
-                if (r && r.candidate) { if (this.lastCand === r.candidate) { found(r.candidate); return; } this.lastCand = r.candidate; } else this.lastCand = null;
+                if (r && typeof r === 'string') { if (found(r)) return; }
+                else if (r && r.candidate) { if (this.lastCand === r.candidate) { if (found(r.candidate)) return; } else this.lastCand = r.candidate; } else this.lastCand = null;
               }
             }
           }

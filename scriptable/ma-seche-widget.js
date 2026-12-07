@@ -87,6 +87,22 @@ const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.get
 const hm = m => pad(Math.floor(m / 60) % 24) + 'h' + pad(m % 60);
 const at = (dateIso, min) => { const [y, mo, d] = dateIso.split('-').map(Number); return new Date(y, mo - 1, d, Math.floor(min / 60), min % 60, 0); };
 
+/* ---------- V5.7 (ST-40) : rappel du soir du stock, une seule fois par soir (« Demain à utiliser : … ») ---------- */
+async function scheduleOnce(once) {
+  const pending = await Notification.allPending();
+  const old = pending.map(n => n.identifier).filter(id => id && id.indexOf(PREFIX + 'stock-') === 0);
+  if (old.length) await Notification.removePending(old);
+  let n = 0;
+  for (const r of (once || []).slice(0, 3)) {
+    const when = new Date(r.at); if (!(when > new Date())) continue;
+    const x = new Notification();
+    x.identifier = PREFIX + r.id; x.threadIdentifier = 'ma-seche';
+    x.title = r.title; x.body = r.body || ''; x.sound = 'default';
+    x.setTriggerDate(when); await x.schedule(); n++;
+  }
+  return n;
+}
+
 /* ---------- Programmation des notifications ---------- */
 async function scheduleAll(list) {
   const pending = await Notification.allPending();
@@ -272,6 +288,7 @@ async function main() {
     writeData(data);
     let n = 0, err = '';
     if (q.notif !== '0') { try { n = await scheduleAll(data.notif || []); } catch (e) { err = String(e); } }
+    if (Array.isArray(data.once)) { try { n += await scheduleOnce(data.once); } catch (e) { err = err || String(e); } } // V5.7 : rappel du stock
     const a = new Alert();
     a.title = '✓ Ma sèche synchronisée';
     a.message = (q.notif !== '0' ? n + ' rappels programmés (ils sonnent même app fermée).\n' : 'Widget mis à jour.\n') + (err ? 'Erreur notifications : ' + err + '\n' : '') + 'Tu peux revenir dans Ma sèche.';

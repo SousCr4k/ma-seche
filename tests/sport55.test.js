@@ -106,5 +106,11 @@ H = days.map((x, i) => hs(x, 1, 10 + i));
 ok(!SP.spGearSuggestion(H, '2026-12-07'), 'ça progresse : aucune suggestion d\'achat');
 ok(!SP.spGearSuggestion(days.slice(-4).map(x => hs(x, 1, 12)), '2026-12-07'), 'moins de 3 semaines d\'historique : rien');
 
+// V5.6 (V55-09) : mollets 4 à 6 séries par semaine (2 en A sur une jambe, 2 en B)
+const W56 = SP.spWeekPlanSets({});
+ok(W56.mollets >= 4 && W56.mollets <= 6, 'mollets : ' + W56.mollets + ' séries par semaine (4 à 6 visées)');
+ok(SP.SP_SESSIONS.A.lines.some(l => l.ex === 'mollets'), 'séance A : mollets sur une jambe');
+ok(SP.SP_START.mollets >= 1, 'mollets : on démarre sur une jambe');
+
 console.log('\n' + (checks - fails) + ' / ' + checks + ' vérifications OK');
 process.exit(fails ? 1 : 0);

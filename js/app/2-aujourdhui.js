@@ -471,10 +471,7 @@
    * V5.0 — ÉCRAN « AUJOURD'HUI » EN WIDGETS
    * ===================================================================== */
   function weekAvgTarget() { const ks = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam']; return ks.reduce((s, k) => s + dayTargets(state, state.week.dayTypes[k] || 'repos').kcal, 0) / 7; }
-  function ring2(v, target, center, label, color) {
-    const pct = target ? Math.max(0, Math.min(1, v / target)) : 0; const R = 48, C = 2 * Math.PI * R;
-    return '<div class="ring"><svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="var(--fill)" stroke-width="11"/><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="' + color + '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct)) + '" style="transition:stroke-dashoffset .5s"/></svg><div class="in"><b class="tab">' + center + '</b><span>' + label + '</span></div></div>';
-  }
+  function ring2(v, target, center, label, color) { return ringHTML(target ? v / target : 0, center, label, color); }
   function miniRing(v, target, color, lab, conso) {
     const pct = target ? Math.max(0, Math.min(1, v / target)) : 0; const R = 17, C = 2 * Math.PI * R;
     const val = conso ? r0(v) : Math.max(0, r0(target - v));
@@ -483,7 +480,7 @@
   function wReste(date, tg, eaten, rec) {
     const conso = state.ui.remainMode === 'conso'; const left = tg.kcal - eaten.kcal;
     const center = conso ? fmtInt(eaten.kcal) : fmtInt(Math.max(0, left));
-    const lab = conso ? '/ ' + fmtInt(tg.kcal) + ' kcal' : (left >= 0 ? 'kcal restantes' : 'cible atteinte');
+    const lab = conso ? ['sur ' + fmtInt(tg.kcal), 'kcal'] : (left >= 0 ? ['kcal', 'restantes'] : ['cible', 'atteinte']); // V55-11 : deux lignes courtes
     return '<div class="statsb"><div class="s-row">' + ring2(eaten.kcal, tg.kcal, center, lab, 'var(--lime)') + '<div class="side mrings">' +
       miniRing(eaten.p, tg.p, 'var(--p)', 'Protéines', conso) + miniRing(eaten.c, tg.c, 'var(--c)', 'Glucides', conso) + miniRing(eaten.f, tg.f, 'var(--f)', 'Lipides', conso) + '</div></div>' +
       (left < -50 ? '<div class="small mt" style="color:rgba(255,255,255,.75)">+' + fmtInt(-left) + ' kcal par rapport à la cible du jour. C\'est la moyenne de la semaine qui compte : rien à rattraper.</div>' : '') +
@@ -557,7 +554,7 @@
       const t = (i < DAY_KEYS.length ? state.week.dayTypes[DAY_KEYS[i]] : state.week.dayTypes[k]) || 'repos';
       return '<button class="daycard ' + (d === date ? 'today' : '') + '" data-a="goday" data-i="' + i + '"><b>' + (WD_NAMES[k] || '').slice(0, 3) + '</b><span class="n">' + parseDate(d).getDate() + '</span><span class="e">' + (TYPE_ICON[t] || '') + '</span></button>';
     }).join('') + '</div>';
-    h += versionBanner() + pauseBanner() + backupWeekBanner() + activeSessionBanner() + recBanner() + prepBanner() + expiryAdviceHTML() + settleCard() + weekReadyBanner() + rateCard();
+    h += versionBanner() + pauseBanner() + backupWeekBanner() + activeSessionBanner() + recBanner() + prepBanner() + expiryAdviceHTML() + stockTodayCard() + settleCard() + weekReadyBanner() + rateCard();
     if (state.profile.mode === 'maintien') h += '<div class="banner info"><span style="font-size:var(--t-20)">⚖️</span><div class="grow"><b>Pause maintien</b><span class="small">' + fmtInt(tg.kcal) + ' kcal aujourd\'hui</span></div><button class="btn sm" data-a="mode" data-m="seche">Reprendre</button></div>';
     if (state.profile.mode === 'reverse') h += '<div class="banner info"><span style="font-size:var(--t-20)">📈</span><div class="grow"><b>Sortie de sèche</b><span class="small">Semaine ' + tg.revWeek + ' · ' + tg.kcal + ' kcal aujourd\'hui</span></div></div>';
     const souple = isWeekendSouple(date); const wm = state.profile.weekendMode || 'souple';
@@ -643,7 +640,7 @@
     h += nextMealTicket(date, sch, pd, rec, now);
 
     // Carte stats noire : anneau citron vert + macros + eau
-    h += '<div class="statsb"><div class="s-row">' + ring(eaten.kcal, tg.kcal, '/ ' + tg.kcal + ' kcal', 'var(--lime)') + '<div class="side">' +
+    h += '<div class="statsb"><div class="s-row">' + ring(eaten.kcal, tg.kcal, ['sur ' + fmtInt(tg.kcal), 'kcal'], 'var(--lime)') + '<div class="side">' +
       '<div><span><i style="background:var(--p)"></i>Protéines</span><b>' + r0(eaten.p) + ' / ' + r0(tg.p) + ' g</b></div>' +
       '<div><span><i style="background:var(--c)"></i>Glucides</span><b>' + r0(eaten.c) + ' / ' + r0(tg.c) + ' g</b></div>' +
       '<div><span><i style="background:var(--f)"></i>Lipides</span><b>' + r0(eaten.f) + ' / ' + r0(tg.f) + ' g</b></div></div></div>' +

@@ -12,7 +12,7 @@
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ctx = { console, Math, Date, Object, Array, Set, JSON, String, Number, parseFloat, parseInt, isNaN, RegExp };
 vm.createContext(ctx);
-for (const f of ['catalogue.js', 'catalogue-extra.js', 'recipes.js', 'engine.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx);
+for (const f of ['catalogue.js', 'catalogue-extra.js', 'recipes.js', 'shelf.js', 'engine.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx);
 const R = c => vm.runInContext(c, ctx);
 let fails = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { fails++; console.log('  ✗ ' + msg); } };

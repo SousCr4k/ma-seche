@@ -8,7 +8,7 @@
   function viewSport() {
     const v = state.ui.sportView || 'train';
     let h = header('Sport', v === 'progress' ? 'Poids, rythme et ajustements' : SP_PLACES[curPlace()].label); // V5.5 (UX-11) : l'en-tête suit le lieu
-    h += '<main>' + activeSessionBanner() + '<div class="seg" style="margin:4px 0 4px"><button class="' + (v !== 'progress' && v !== 'activite' ? 'on' : '') + '" data-a="sview" data-v="train">Entraînement</button><button class="' + (v === 'progress' ? 'on' : '') + '" data-a="sview" data-v="progress">Progrès</button><button class="' + (v === 'activite' ? 'on' : '') + '" data-a="sview" data-v="activite">Activité</button></div>';
+    h += '<main>' + activeSessionBanner() + '<div class="seg" style="margin:4px 0 4px"><button class="' + (v !== 'progress' && v !== 'activite' ? 'on' : '') + '" data-a="sview" data-v="train">Séance</button><button class="' + (v === 'progress' ? 'on' : '') + '" data-a="sview" data-v="progress">Progrès</button><button class="' + (v === 'activite' ? 'on' : '') + '" data-a="sview" data-v="activite">Activité</button></div>';
     h += v === 'progress' ? viewProgress() : v === 'activite' ? viewActivity() : viewTrain();
     return h + '</main>';
   }
@@ -16,7 +16,9 @@
     const sp = state.sport; const est = estimatedMinutes(sp.plan), sets = effectiveSets(sp.plan);
     const order = ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'];
     const sch = spSched(); const letter = {}; Object.keys(sch).forEach(k => { letter[sch[k]] = k; });
-    let h = '<div class="sec-title"><b>Ma semaine</b><button class="link-btn" data-a="week-optimal">Optimale</button></div><div class="week-strip">' + order.map(k => {
+    let h = '';
+    if (state.flags.week55next && state.flags.week55ask !== 'later') h += '<div class="banner info"><div class="grow small"><b>Nouveau calendrier : A lundi, B jeudi, C samedi</b>Ta semaine en cours ne change pas : il s\'appliquera à partir de la semaine prochaine.</div></div><div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-a="week55-now">Appliquer dès maintenant</button><button class="btn sm gray" data-a="week55-later">La semaine prochaine</button></div>'; // V5.6 (V55-02)
+    h += '<div class="sec-title"><b>Ma semaine</b><button class="link-btn" data-a="week-optimal">Optimale</button></div><div class="week-strip">' + order.map(k => {
       const t = state.week.dayTypes[k] || 'repos';
       return '<button class="' + t + '" data-a="wd-cycle" data-k="' + k + '" aria-label="' + WD_NAMES[k] + ' : ' + TYPE_NAME[t] + (letter[k] ? ', séance ' + letter[k] : '') + '"><b>' + WD_NAMES[k].slice(0, 3) + '</b><span>' + (letter[k] ? '<i class="sp-letter">' + letter[k] + '</i>' : TYPE_ICON[t]) + '</span></button>';
     }).join('') + '</div>';

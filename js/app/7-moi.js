@@ -24,7 +24,7 @@
       const pr = i.pr; const on = !!chk[i.id];
       let sub;
       if (i.spice) sub = '1 ' + esc(pr.u) + ' suffit pour le mois (quelques pincées)';
-      else if (isStock) sub = i.packs + ' × ' + esc(pr.u) + ' · besoin ' + amountTxt(pr, i.monthG);
+      else if (isStock) sub = i.packs + ' × ' + esc(pr.u) + ' · besoin ' + amountTxt(pr, i.monthG, true);
       else sub = i.weekPacks.map((n, k) => 'S' + (k + 1) + ' : ' + (n ? '<b>' + n + '</b>' : '–')).join(' · ') + ' <span class="muted">(' + i.packs + ' × ' + esc(pr.u) + ' au total)</span>';
       return '<div class="item' + (on ? ' checked' : '') + '" data-a="mcheck" data-id="' + i.id + '"><span class="box"></span>' +
         '<button data-a="prod" data-id="' + i.id + '" aria-label="Fiche produit">' + thumb(i.id) + '</button>' +
@@ -148,7 +148,7 @@
     const r = state.days[date] || {}; const eaten = r.eaten || {};
     return remindersToday(date).filter(o => o.t <= now && o.t >= now - 120 && !(/^(pdj|dej|col|din)$/.test(o.id) && eaten[o.id]) && !(o.id === 'pesee' && r.weight)).length;
   }
-  function remindersToday(date) { return remindersFor(parseDate(date).getDay()); }
+  function remindersToday(date) { const L = remindersFor(parseDate(date).getDay()); const st = remState().stockEvening !== false && stockEveningNote(date); return st ? L.concat([st]).sort((a, b) => a.t - b.t) : L; } // V5.7 (ST-40)
   /* Regroupe : identique les 7 jours → 1 rappel quotidien ; sinon → hebdomadaire par jour (limite iOS : 64) */
   function remNotifList() {
     const per = [0, 1, 2, 3, 4, 5, 6].map(d => remindersFor(d));
@@ -166,7 +166,11 @@
     }
     if (out.length > 60) { dropped += out.length - 60; out.length = 60; }
     out.forEach(o => { delete o.water; });
-    return { list: out, dropped, daily: out.filter(o => !o.wd).length };
+    // V5.7 (ST-40, ST-41) : le rappel du soir du stock, à part : une seule fois par jour, seulement s'il y a du 🔴, sur les 3 prochains soirs.
+    // Il part dans « once » (et non dans la liste récurrente) : un ancien script Scriptable l'ignore au lieu d'en faire un rappel quotidien.
+    const once = [];
+    if (r.stockEvening !== false) for (let i = 0; i < 3; i++) { const d = addDays(todayISO(), i); const n = stockEveningNote(d); if (n && (i > 0 || nowMin() < 18 * 60)) once.push({ id: 'stock-' + d, at: d + 'T18:00:00', title: n.title, body: n.body }); }
+    return { list: out, once, dropped, daily: out.filter(o => !o.wd).length };
   }
   /* Données pour le widget : 7 jours à partir d'aujourd'hui */
   function widgetPayload() {
@@ -194,12 +198,13 @@
   const SCRIPT_NAME = 'Ma seche';
   function scriptableURL(withNotif) {
     const data = widgetPayload();
-    if (withNotif) data.notif = remNotifList().list;
+    const nl = remNotifList(); if (withNotif) data.notif = nl.list;
+    data.once = nl.once; // V5.7 : envoyé aussi avec « ↻ Widget », pour que le rappel du stock reste à jour
     return 'scriptable:///run/' + encodeURIComponent(SCRIPT_NAME) + '?' + (withNotif ? '' : 'notif=0&') + 'd=' + b64url(JSON.stringify(data));
   }
   /* Fichier .ics (calendrier) : alarmes récurrentes, en secours */
   function icsText() {
-    const { list } = remNotifList();
+    const list = remNotifList().list; // le rappel du stock (une seule fois, « once ») ne va pas dans le calendrier récurrent
     const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
     const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
     const escI = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
@@ -239,7 +244,7 @@
     const pct = d.kcal ? Math.min(100, p.snap.kcal / d.kcal * 100) : 0;
     return '<div class="wprev">' +
       '<div class="wg"><div class="row" style="gap:4px"><span class="k grow">Ma sèche</span><span>' + d.icon + '</span></div><div class="muted2" style="margin-top:4px">Prochain · ' + (nx ? hm(nx.t) : '—') + '</div><div class="nm">' + esc(nx ? nx.n : 'Repas cochés ✓') + '</div><div class="big" style="color:#ff7a2e;font-size:var(--t-17)">' + esc(cd) + '</div><div style="margin-top:auto"><b>' + p.snap.kcal + ' / ' + d.kcal + ' kcal</b><div class="bar" style="margin-top:4px"><i style="width:' + pct + '%"></i></div></div></div>' +
-      '<div class="wg m"><div class="tk"><span style="font-size:var(--t-13);font-weight:600">PROCHAIN · ' + (nx ? hm(nx.t) : '—') + '</span><div class="nm">' + esc(nx ? nx.n : 'Repas cochés') + '</div><div class="big" style="margin-top:auto;font-size:var(--t-17)">' + esc(cd) + '</div><span style="font-size:var(--t-13)">' + esc(nx ? nx.l + (nx.k ? ' · ' + nx.k + ' kcal' : '') : '') + '</span></div>' +
+      '<div class="wg m"><div class="tk"><span style="font-size:var(--t-13);font-weight:var(--w-600)">PROCHAIN · ' + (nx ? hm(nx.t) : '—') + '</span><div class="nm">' + esc(nx ? nx.n : 'Repas cochés') + '</div><div class="big" style="margin-top:auto;font-size:var(--t-17)">' + esc(cd) + '</div><span style="font-size:var(--t-13)">' + esc(nx ? nx.l + (nx.k ? ' · ' + nx.k + ' kcal' : '') : '') + '</span></div>' +
       '<div class="col"><span class="k">' + d.icon + ' ' + esc(d.label) + '</span><b style="font-size:var(--t-15)">' + p.snap.kcal + ' / ' + d.kcal + ' kcal</b><div class="bar"><i style="width:' + pct + '%"></i></div><span class="muted2">P ' + p.snap.p + '/' + d.p + ' · G ' + d.c + ' · L ' + d.f + '</span><span>💧 ' + fmtN(p.snap.water / 1000, 1) + ' / ' + fmtN(d.water / 1000, 1) + ' L</span><div class="bar"><i style="width:' + Math.min(100, p.snap.water / d.water * 100) + '%;background:#3fa7d6"></i></div><b>' + (d.sport ? d.sport.icon + ' ' + d.sport.title + ' ' + hm(d.sport.t) : '😴 Pas de séance') + '</b></div></div>' +
       '<div class="wg lock"><b>🍽 ' + esc(nx ? nx.l + ' · ' + hm(nx.t) : 'Journée bouclée') + '</b><span>' + esc(cd) + '</span><span class="muted2 clamp2">' + esc(nx ? nx.n : '') + '</span></div></div>';
   }
@@ -256,6 +261,7 @@
       '<div class="group"><div class="cell"><span class="grow">Réveil de ce préréglage</span><input type="time" style="max-width:120px" value="' + esc(P.wake) + '" data-c="rem-wake"></div><div class="cell"><span class="grow small muted">Les rappels « réveil + … » se décalent avec lui. Le stop caféine reste à 14h (heure fixe).</span></div></div>';
     h += '<div class="group mt">' + P.items.map((it, i) => '<div class="rem-row ' + (it.on ? '' : 'off') + '"><label class="toggle"><input type="checkbox" ' + (it.on ? 'checked' : '') + ' data-c="rem-on" data-i="' + i + '"><span></span></label><button class="rt" style="text-align:left" data-a="rem-edit" data-i="' + i + '"><b>' + esc(it.title) + '</b><span>' + (it.mode === 'abs' ? 'heure fixe' : 'réveil + ' + offTxt(it.off)) + ' · ' + esc(it.body).slice(0, 60) + '</span></button><span class="tm">' + hm(remTime(P, it)) + '</span></div>').join('') + '</div>' +
       '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="rem-prep" ' + (r.prepAlerts !== false ? 'checked' : '') + '><span></span></span><span class="grow">Dîner et souper : sonner au <b>début de la préparation</b> (avec le nom du plat de la semaine et ta marge de ' + prepMargin() + ' min). Renvoie vers l\'iPhone chaque dimanche.</span></label>' +
+      '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="rem-stock" ' + (r.stockEvening !== false ? 'checked' : '') + '><span></span></span><span class="grow">🧺 <b>Stock, vers 18 h</b> : « Demain à utiliser : … », une seule fois par soir et <b>seulement s\'il y a quelque chose en 🔴</b>. Jamais une notification par produit. Se met à jour à chaque « Envoyer vers l\'iPhone » ou « ↻ Widget ».</span></label>' +
       '<div class="xs muted mt">Activer / couper un rappel s\'applique à tous les préréglages qui l\'ont.</div><button class="btn gray block" data-a="rem-add">' + ic('plus') + ' Ajouter un rappel</button>';
     h += '<div class="sec-title"><b>📲 Sur l\'iPhone</b><span>' + nl.list.length + ' rappels · ' + nl.daily + ' quotidiens</span></div>' +
       (nl.dropped ? '<div class="alert-or"><span>⚠️</span><div><b>Limite iOS : 64 rappels programmés</b>' + nl.dropped + ' rappels d\'eau retirés (d\'abord sur les jours au préréglage le plus rare). Un jour en « Réveil décalé » double presque le nombre de rappels : garde-le pour un seul jour, ou désactive quelques rappels d\'eau.</div></div>' : '') +
@@ -918,7 +924,7 @@
     h += '<div class="sec-title"><b>🎯 Objectifs</b><span>' + esc(modeLabel()) + '</span></div><div class="card" style="margin-top:0">' +
       '<div class="seg"><button class="' + (pf.phase !== 2 ? 'on' : '') + '" data-a="phase" data-p="1">Phase 1 · sem. 1–4</button><button class="' + (pf.phase === 2 ? 'on' : '') + '" data-a="phase" data-p="2">Phase 2 · mois 2–3</button></div>' +
       '<div class="xs muted mt">Phase 2 = −100 kcal sur toutes tes cibles, par-dessus le reste : changer de phase ne remet jamais à 0 l\'ajustement du coach et n\'efface pas tes cibles personnalisées. Le bilan hebdomadaire du coach décide du reste.</div>' +
-      '<div class="row mt"><button class="btn gray" data-a="adj" data-d="-50" ' + (locked ? 'disabled' : '') + '>' + ic('minus') + '50</button><div class="grow center"><div style="font-size:var(--t-20);font-weight:600">' + (pf.kcalAdjust > 0 ? '+' : '') + pf.kcalAdjust + ' kcal</div><div class="xs muted">réglage manuel, glucides uniquement</div></div><button class="btn gray" data-a="adj" data-d="50" ' + (locked ? 'disabled' : '') + '>+50</button></div>' +
+      '<div class="row mt"><button class="btn gray" data-a="adj" data-d="-50" ' + (locked ? 'disabled' : '') + '>' + ic('minus') + '50</button><div class="grow center"><div style="font-size:var(--t-20);font-weight:var(--w-600)">' + (pf.kcalAdjust > 0 ? '+' : '') + pf.kcalAdjust + ' kcal</div><div class="xs muted">réglage manuel, glucides uniquement</div></div><button class="btn gray" data-a="adj" data-d="50" ' + (locked ? 'disabled' : '') + '>+50</button></div>' +
       (pf.kcalAdjust ? '<div class="center"><button class="link-btn" data-a="adj" data-d="0">Remettre à 0</button></div>' : '') +
       '<table class="kv mt"><tr><td>Jour</td><td><b>kcal</b> · P · L · G</td></tr>' + ['repos', 'muscu', 'marche'].map(k => '<tr><td>' + TYPE_ICON[k] + ' ' + TYPE_NAME[k] + '</td><td><b>' + T[k].kcal + '</b> · ' + T[k].p + ' · ' + T[k].f + ' · ' + T[k].c + ' g' + (T[k].floored ? ' <span class="b est">plancher</span>' : '') + '</td></tr>').join('') + '</table>' +
       '<div class="grid2"><label class="f"><span>Protéines / jour</span><select data-c="pf" data-k="protG">' + [125, 126, 127, 128, 129, 130].map(v => '<option value="' + v + '" ' + (pf.protG == v ? 'selected' : '') + '>' + v + ' g</option>').join('') + '</select></label>' +
@@ -956,7 +962,7 @@
     h += '<div class="sec-title"><b>📸 Analyse photo des repas (IA)</b></div><div class="card" style="margin-top:0">' +
       '<div class="small muted">Facultatif. Sans clé : l\'app copie une demande prête à coller dans ton assistant IA. Avec une clé : analyse directe dans l\'app.</div>' +
       '<div class="grid2 mt"><label class="f"><span>Service</span><select id="ai-prov"><option value="gemini" ' + (ai.provider !== 'claude' ? 'selected' : '') + '>Google Gemini (offre gratuite)</option><option value="claude" ' + (ai.provider === 'claude' ? 'selected' : '') + '>Claude (API payante)</option></select></label>' +
-      '<label class="f"><span>Modèle (facultatif)</span><input type="text" id="ai-model" value="' + esc(ai.model || '') + '" placeholder="' + (ai.provider === 'claude' ? 'claude-haiku-5-5' : 'gemini-flash-latest') + '"></label></div>' +
+      '<label class="f"><span>Modèle (facultatif)</span><input type="text" id="ai-model" value="' + esc(ai.model || '') + '" placeholder="auto"></label></div>' + '<div class="xs muted">Vide = ' + (ai.provider === 'claude' ? 'claude-haiku-5-5' : 'gemini-flash-latest') + '</div>' + // V5.6 (V55-06) : placeholder court, le modèle par défaut écrit en dessous
       '<label class="f"><span>Clé API</span><input type="password" id="ai-key" autocomplete="off" value="' + esc(ai.key || '') + '" placeholder="colle ta clé ici"></label>' +
       '<div class="row"><button class="btn sm grow" data-a="ai-save">Enregistrer</button>' + (ai.key ? '<button class="btn sm gray" data-a="ai-clear">Effacer la clé</button>' : '') + '</div>' +
       '<div class="xs muted mt">La clé reste uniquement sur cet iPhone et n\'est jamais incluse dans tes sauvegardes exportées. Clé Gemini : aistudio.google.com → Get API key.</div></div>';

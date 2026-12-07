@@ -498,18 +498,9 @@ function capMealFat(items, cap, tpl, state) {
 function roundFixed(pr, g) { return g < 20 ? Math.round(g) : Math.round(g / 5) * 5; }
 
 /* ---------- Choix des soupers de la semaine ---------- */
-/* V4.2 — durée de conservation réaliste après achat (jours), pour l'anti-gaspillage */
-const SHELF_ID = { chicons: 5, 'chou-rouge': 21, 'patate-douce': 21, 'haricots-rouges': 365, edamame: 180, banane: 5, pomme: 21, gala: 21, mandarine: 10, orange: 14, citron: 21, courgette: 6, poivron: 7, tomcerise: 6, concombre: 6, carotte: 21, 'brocoli-f': 4, 'poireau-f': 7,
-  pdt: 21, 'pdt-nicola': 21, 'haricot-pr': 4, aubergine: 6, oignon: 30, ail: 45, tofu: 10, 'tofu-lam': 10, tempeh: 10, 'fb-sl': 10, 'skyr-sl': 10, 'soja-yaourt': 10 };
-const SHELF_G = { volaille: 2, boeuf: 2, 'poisson-blanc': 2, 'poisson-gras': 2, oeufs: 15, pain: 4, 'laitier-sl': 10, 'laitier-maigre': 10, yaourt: 10, fruit: 7, 'legume-frais': 6, condiment: 30 };
-function shelfDays(pr) {
-  if (!pr) return 365;
-  if (SHELF_ID[pr.id] != null) return SHELF_ID[pr.id];
-  if (pr.r === 'surgeles' || pr.r === 'conserves' || pr.r === 'feculents' || pr.r === 'epices' || pr.r === 'petitdej' || pr.r === 'noix') return 180;
-  if (pr.g === 'lait') return 90; // UHT fermé
-  if (SHELF_G[pr.g] != null) return SHELF_G[pr.g];
-  return pr.stock ? 120 : 5;
-}
+/* V5.7 (ST-03) : la durée de conservation vient de la table de conservation (js/shelf.js), qui remplace SHELF_ID et SHELF_G :
+   produit fermé, à son lieu habituel (placard, frigo, congélateur). */
+function shelfDays(pr) { return pr ? shelfLife(pr) : 365; }
 /* Repas faisable sans courses (souper du dimanche soir) : uniquement des aliments qui se gardent ≥ 2 semaines */
 function stockDinner(tpl) { return !!tpl && tpl.items.every(i => !CAT_INDEX[i.id] || shelfDays(CAT_INDEX[i.id]) >= 14); }
 function freshProtein(tpl) {
@@ -590,6 +581,11 @@ function rotationSearch(seed, opts, level) {
   const lastUse = {}; hist.forEach((w, k) => w.forEach(id => { lastUse[id] = k + 1; }));
   const prio = opts.prio || []; // V5.4 : plat d'essai d'un aliment recoché (petite quantité), proposé en premier
   pool.sort((a, b) => (prio.indexOf(a.id) < 0 ? 1 : 0) - (prio.indexOf(b.id) < 0 ? 1 : 0) || (lastUse[a.id] || 0) - (lastUse[b.id] || 0));
+  // V5.7 (ST-30) : le stock départage. opts.urgent = { produit: dernier soir utile (0 = dimanche … 4 = jeudi) } :
+  // à chaque soir, les soupers qui utilisent un produit à finir avant sa date sont essayés en premier. Les règles passent toujours avant.
+  const urg = opts.urgent && Object.keys(opts.urgent).length ? opts.urgent : null;
+  const dl = t => { let d = 99; if (urg) t.items.forEach(it => { if (urg[it.id] != null && urg[it.id] < d) d = urg[it.id]; }); return d; };
+  const poolAt = urg ? [0, 1, 2, 3, 4].map(i => pool.filter(t => dl(t) >= i && dl(t) < 99).sort((a, b) => dl(a) - dl(b)).concat(pool.filter(t => !(dl(t) >= i && dl(t) < 99)))) : null;
   const CAP = { V: 2, B: 1, PB: 1, PG: 1, VG: 1 };
   const seq = [], cnt = { V: 0, B: 0, PB: 0, PG: 0, VG: 0 }; let nodes = 0;
   const ok = (t, i) => {
@@ -610,7 +606,7 @@ function rotationSearch(seed, opts, level) {
   const dfs = i => {
     if (++nodes > 40000) return false;
     if (i === 5) return comp ? dinnersValid(seq, prac) : dinnersPractical(seq, prac);
-    const cands = fixed[i] ? [DINNERS.find(d => d.id === fixed[i])].filter(Boolean) : pool;
+    const cands = fixed[i] ? [DINNERS.find(d => d.id === fixed[i])].filter(Boolean) : (poolAt ? poolAt[i] : pool);
     for (const t of cands) {
       if (!fixed[i] && Object.keys(fixed).some(k => fixed[k] === t.id)) continue;
       if (!fixed[i] && !ok(t, i)) continue;
@@ -664,6 +660,8 @@ function templateFor(state, key, slot, dinners, wk) {
   const idx = DAY_KEYS.indexOf(key);
   const ov = state.week && state.week.mealOv && state.week.mealOv[key + '-' + slot]; // V5.4 : plat choisi dans « Ma semaine »
   if (ov && (slot === 'pdj' || slot === 'col')) { const t = (slot === 'pdj' ? BREAKFASTS : SNACKS).find(b => b.id === ov); if (t) return t; }
+  const up = URG_PICK[key + '-' + slot]; // V5.7 (ST-30) : produit à finir
+  if (up && (slot === 'pdj' || slot === 'col')) { const t = (slot === 'pdj' ? BREAKFASTS : SNACKS).find(b => b.id === up); if (t) return t; }
   if (slot === 'din') return DINNERS.find(d => d.id === dinners[idx]);
   if (slot === 'dej') return DINNERS.find(d => d.id === dinners[idx - 1]);
   if (slot === 'pdj') {
@@ -823,8 +821,37 @@ function computeAutoSubs(need, state) {
   return auto;
 }
 
+/* V5.7 (ST-30) : produits à finir (state.stockUrgent = { produit: date limite }) → un déjeuner ou une collation de la rotation
+   qui les utilise, au premier jour où les règles le permettent, avant la date. Rien ne change s'il n'y a rien à finir. */
+let URG_PICK = {};
+function urgentPicks(state) {
+  const out = {}; const U = state.stockUrgent || {}; const ids = Object.keys(U).sort((a, b) => (U[a] < U[b] ? -1 : 1));
+  if (!ids.length || !state.week || !state.week.start) return out;
+  URG_PICK = {};
+  ids.forEach(id => {
+    for (let idx = 1; idx < DAY_KEYS.length; idx++) {
+      const key = DAY_KEYS[idx], date = addDays(state.week.start, idx);
+      if (date > U[id]) break;
+      if (state.today && date < state.today) continue;
+      let done = false;
+      for (const slot of ['pdj', 'col']) {
+        if (slotsFor(key).indexOf(slot) < 0 || out[key + '-' + slot] || (state.week.mealOv && state.week.mealOv[key + '-' + slot])) continue;
+        if (slot === 'pdj' && key === 'lun') continue; // lundi matin : pas encore fait les courses
+        const t0 = templateFor(state, key, slot, state.week.dinners || [], weekNumber(state));
+        if (t0 && t0.items.some(it => it.id === id)) { done = true; break; }
+        const cfg = dayConfig(state, key);
+        const pool = slot === 'pdj' ? slotRotation(BREAKFASTS.filter(b => !b.stockOnly)) : (cfg.type !== 'repos' ? [] : slotRotation(SNACKS.filter(x => x.for === 'repos')));
+        const c = pool.find(t => dishActive(t) && t.items.some(it => it.id === id));
+        if (c) { out[key + '-' + slot] = c.id; done = true; break; }
+      }
+      if (done) break;
+    }
+  });
+  return out;
+}
 function buildWeek(state) {
   const dinners = state.week.dinners;
+  URG_PICK = {}; URG_PICK = urgentPicks(state);
   EFF_SUBS = Object.assign({}, PREF_SUBS, userSubs(state)); // V5.4 : équivalents automatiques des aliments décochés
   let days = DAY_KEYS.map(k => buildDay(state, k, dinners));
   const auto = computeAutoSubs(aggregateNeeds(days), state);
@@ -878,10 +905,17 @@ function shoppingList(state, plan) {
     need[id] += +extra[id] || 0; usedIn[id].add('Ajouté à la liste');
   });
   const inv = state.inventory || {};
+  // V5.7 (ST-31) : avec le stock en lots, on ne déduit que ce qui sera encore bon le jour où le produit sert (un lot périmé ne compte pas)
+  const lotsOn = typeof Stock !== 'undefined' && state.stock && state.week && state.week.start;
+  const invOf = id => {
+    if (!lotsOn) return inv[id] ? Math.max(0, inv[id].g) : 0;
+    let d = addDays(state.week.start, firstDay[id] || 0); if (state._today && d < state._today) d = state._today;
+    return Stock.availOn(state, id, d);
+  };
   const lines = Object.keys(need).map(id => {
     const pr = getProduct(id, state);
     const gAll = need[id];
-    const invG = inv[id] ? Math.max(0, inv[id].g) : 0;
+    const invG = invOf(id);
     const g = Math.max(0, gAll - invG);   // ce qui manque vraiment
     const covered = gAll > 0 && g <= pr.pk * 0.03;
     const packs = covered ? 0 : (g <= 0 ? 1 : Math.max(1, Math.ceil(g / pr.pk - 0.03)));

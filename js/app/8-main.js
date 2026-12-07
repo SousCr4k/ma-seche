@@ -132,7 +132,7 @@
       const why = swipeBlockReason(e.target, t.clientX);
       if (why) { probe = { x: t.clientX, y: t.clientY, why, dx: 0, dy: 0 }; return; }
       const PAGES = swipePageList(); const i = swipeCurrent(PAGES); if (i < 0) return;
-      g = { x: t.clientX, y: t.clientY, t: Date.now(), i, PAGES, mode: null, dx: 0, main: document.querySelector('#app main') };
+      g = { x: t.clientX, y: t.clientY, t: Date.now(), i, PAGES, mode: null, dx: 0, main: document.querySelector('#app main'), strict: !!swipeBlockReason.strict };
       if (!g.main) g = null;
     }, { passive: true });
     document.addEventListener('touchmove', e => {
@@ -142,7 +142,7 @@
       const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
       if (!g.mode) {
         if (Math.abs(dx) < SWIPE.LOCK && Math.abs(dy) < SWIPE.LOCK) return;
-        g.mode = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+        g.mode = Math.abs(dx) > (g.strict ? 2.5 : 1) * Math.abs(dy) ? 'h' : 'v'; // V5.6 (V55-08) : depuis la marge d'un graphique, il faut un geste très horizontal
         if (g.mode === 'v') { g = null; return; }
         g.main.style.transition = 'none';
       }
@@ -450,7 +450,7 @@
       const f = el.files && el.files[0]; const id = el.dataset.id; el.value = ''; if (!f) return;
       try { const b = await compressImage(f, 1000); await PhotoDB.put('rec-' + id, b); if (PHOTO_URLS['rec-' + id]) URL.revokeObjectURL(PHOTO_URLS['rec-' + id]); PHOTO_URLS['rec-' + id] = URL.createObjectURL(b); render(); openRecipeView(id); toast('Photo enregistrée sur ton téléphone ✓'); } catch (err) { toast('Impossible d\'enregistrer la photo'); }
     }
-    else if (c === 'inv-exp') { const inv = state.inventory[el.dataset.id]; if (inv && el.value) { inv.exp = el.value; save(); render(); } }
+    else if (c === 'inv-exp') { if (el.value) { Stock.ensure(state, todayISO()); state.stock.lots.filter(l => l.id === el.dataset.id).forEach(l => { l.end = el.value; l.kind = 'limite'; }); Stock.sync(state); save(); render(); } }
     else if (c === 'csv-import') {
       const f = el.files && el.files[0]; el.value = ''; if (!f) return;
       const rd = new FileReader(); rd.onload = () => { const a = analyseCSV(String(rd.result), f.name); if (!a) { toast('Fichier non reconnu : il faut au moins une colonne « date »'); return; } state.ui._csv = a; openCsvPreview(); }; rd.readAsText(f);
@@ -492,6 +492,7 @@
       if (k === 'protG') v = Math.min(130, Math.max(125, v));
       if (k === 'fatG') v = Math.min(50, Math.max(45, v));
       state.profile[k] = v; save(); render();
+    } else if (c === 'rem-stock') { remState().stockEvening = el.checked; save(); render(); // V5.7 (ST-40)
     } else if (c === 'rem-on') { const r = remState(); const id = r.presets[r.edit].items[+el.dataset.i].id; REM_KEYS.forEach(k => r.presets[k].items.forEach(it => { if (it.id === id) it.on = el.checked; })); save(); render(); }
     else if (c === 'rem-prep') { remState().prepAlerts = el.checked; save(); render(); }
     else if (c === 'loop-km') { const v = parseFloat(String(el.value).replace(',', '.')); if (v >= 2 && v <= 40) { loopState().dist = v; mapPanel(); } }
@@ -620,6 +621,7 @@
   if (state.ui._rescued) { state.ui._rescued = false; }
   else save();
   render();
+  typoWatch(); // V5.6 (V55-01)
   reconcileStorage(loadedAt, wasRescued);
   try { oneTimeShift1130(); } catch (e) { console.warn('décalage unique', e); }
   try { handleQuickLink(); } catch (e) { console.warn('lien rapide', e); }
@@ -636,6 +638,7 @@
       reg.addEventListener('updatefound', () => { const nw = reg.installing; if (!nw) return; nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Nouvelle version téléchargée : ferme et rouvre l\'app pour l\'activer.'); }); });
     }).catch(() => {});
   }
-  window.__app = { get state() { return state; }, render, expiringSoon, invExp, coachData, reviewInput, dayComplete, foodIndex, remNotifList, scriptableURL, icsText, widgetPayload, get plan() { return plan; }, shoppingList: () => shoppingList(state, plan), get REC() { return REC; }, recPos, recStart, recFinish, pocketOn, pocketOff, exportGPX, saveTrack, walkSet, fitNav, wasteRisk, shopPlan, OutParse,
+  Object.assign(A, stockActions()); stockListeners(); // V5.7 : le stock intelligent
+  window.__app = { get state() { return state; }, render, Stock, sscanGot, stSetFetch, stockOnMeal, stockEveningNote, stockQueueResolve, expiringSoon, invExp, coachData, reviewInput, dayComplete, foodIndex, remNotifList, scriptableURL, icsText, widgetPayload, get plan() { return plan; }, shoppingList: () => shoppingList(state, plan), get REC() { return REC; }, recPos, recStart, recFinish, pocketOn, pocketOff, exportGPX, saveTrack, walkSet, fitNav, wasteRisk, shopPlan, OutParse,
     fitNav, v54: { prefsObj, foodSet, foodOk, dishSet, validateWeek, openSemaine, swapOpts, weekCmp, rateCard, applyPrefs, prepareNextWeek, weekStatus, replaceMasked, changeFeasibleIssue } };
 

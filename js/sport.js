@@ -333,6 +333,7 @@ const SP_SESSIONS = {
     { ex: 'jambes', sets: 3, min: 8, max: 15 },
     { sup: [{ ex: 'push', sets: 3, min: 8, max: 20 }, { ex: 'row', sets: 3, min: 8, max: 20 }] },
     { ex: 'hip', sets: 3, min: 10, max: 20 },
+    { ex: 'mollets', sets: 2, min: 12, max: 20 }, // V5.6 (V55-09) : mollets sur une jambe aussi le lundi → 4 séries par semaine (2 en A, 2 en B)
     { ex: 'pike', sets: 2, min: 6, max: 15 },
     { ex: 'ytw', sets: 2, min: 6, max: 6 },
     { sup: [{ ex: 'deadbug', sets: 2, min: 8, max: 8 }, { ex: 'lateral', sets: 2, min: 20, max: 40 }] }] },

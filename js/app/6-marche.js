@@ -78,12 +78,12 @@
     const si = stepsInfo(date); const rec = dayRec(date);
     let h = '<div class="card stepcard"><div class="row"><div class="grow"><div class="st-title">Pas</div><div class="st-goal">objectif ' + fmtInt(si.goal) + '</div>';
     if (si.n == null) {
-      h += '<div class="hero-k">0 <span class="muted" style="font-size:var(--t-17);font-weight:600">/ ' + fmtInt(si.goal) + '</span></div></div>' + syncChip(date) + '</div>' +
+      h += '<div class="hero-k">0 <span class="muted" style="font-size:var(--t-17);font-weight:var(--w-600)">/ ' + fmtInt(si.goal) + '</span></div></div>' + syncChip(date) + '</div>' +
         '<div class="stbar"><i style="width:0%"></i></div><div class="small muted mt">Nouveau jour : compteur à 0. ' + (relayTopic() ? 'Tes pas arrivent tout seuls dès que ton automatisation tourne.' : 'Pas encore synchronisés aujourd\'hui.') + '</div>';
     } else {
       const pct = Math.min(100, si.n / si.goal * 100), ip = Math.min(100, si.ideal / si.goal * 100);
       const ahead = si.diff >= 0;
-      h += '<div class="hero-k">' + fmtInt(si.n) + ' <span class="muted" style="font-size:var(--t-17);font-weight:600">/ ' + fmtInt(si.goal) + '</span></div></div>' + syncChip(date) + '</div>' +
+      h += '<div class="hero-k">' + fmtInt(si.n) + ' <span class="muted" style="font-size:var(--t-17);font-weight:var(--w-600)">/ ' + fmtInt(si.goal) + '</span></div></div>' + syncChip(date) + '</div>' +
         '<div class="stbar"><i style="width:' + pct + '%"></i><b style="left:' + ip + '%" title="rythme idéal"></b></div>' +
         '<div class="small mt"><b class="' + (ahead ? 'okc' : 'warnc') + '">' + (ahead ? '+' : '−') + fmtInt(Math.abs(si.diff)) + ' pas ' + (ahead ? 'd\'avance' : 'de retard') + '</b> sur ton rythme idéal (' + fmtInt(si.ideal) + ' à ' + hm(si.at) + ')' + (si.km ? ' · ' + fmtN(si.km, 1) + ' km' : '') + '</div>' +
         '<div class="small"><b>≈ ' + fmtInt(stepsKcal(si.n)) + ' kcal brûlées</b> <span class="muted">(nettes, en plus du repos)</span></div>' +

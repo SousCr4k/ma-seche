@@ -1,6 +1,275 @@
-# Ma sèche — V5.5
+# Ma sèche — V5.7
 
-**V5.5** (doc d'audit à jour : onglet « À corriger (V5.5) », fait dans l'ordre demandé : S-01 → N5-02, S-02, UX → SP → V54 → M → C, R, N3-11, N4-10, N3-17). Tes données V5.4 sont reprises automatiquement (journal, pesées, photos, trajets, réglages, goûts, plats, semaine validée). **Ta semaine en cours ne change pas.** Rien n'a été retiré : toutes les fonctions de la V5.4 sont toujours là.
+**V5.7** (doc d'audit à jour : onglet « À corriger (V5.7) », V56-01 à V56-03, puis la nouvelle fonction de l'onglet « Stock intelligent (spec) », ST-10 à ST-41, faite dans l'ordre de travail de l'onglet : stock en lots avec la table de conservation et la migration → saisie → écran Stock en 4 couleurs → scan continu et ses 9 cas → inventaire du dimanche → restes cuits → rappel du soir). Tes données V5.6 sont reprises : **ton stock passe tout seul en lots**, un lot par produit, sans perdre un gramme ni une date (testé). Rien n'a été retiré : le stock, le bandeau « À utiliser vite », « Finir mes restes », la liste de courses qui retire ce que tu as, le lecteur de codes-barres, la recherche Open Food Facts et l'alerte de régime (amandes, lait avec lactose, champignons…) sont toujours là, et branchés sur le nouveau stock.
+
+### À tester sur ton iPhone
+**Les 9 tests du glissement** (inchangés). Si un test rate : **Moi → À propos → « Tester les gestes »**, refais le geste dans la zone grise et envoie-moi une capture.
+
+1. Sur Aujourd'hui, glisser vers la gauche ouvre Journal ; vers la droite, rien (début de la suite), la page résiste et revient.
+2. Glisser un peu en diagonale marche quand même.
+3. Faire défiler une longue page de haut en bas ne change jamais de page.
+4. Dans Plan, glisser passe de Repas à Recettes, Courses, Sport, puis Progrès.
+5. Une ligne du journal se supprime toujours en glissant dessus, sans changer de page.
+6. Les cartes d'exercices et les puces défilent toujours sur le côté.
+7. Un menu ouvert : glisser dedans ne change rien derrière.
+8. Le zoom à deux doigts marche toujours.
+9. Avec « Réduire les animations » activé dans l'iPhone, la page change sans animation.
+
+**Le test des zones à 44 px** (inchangé) :
+
+10. Touche du pouce, sans viser, chacun de ces éléments : le lien « 🍳 commencer à … » d'Aujourd'hui, « Cuisiner en double », les titres de volets (Préparation, Astuce, Options, Règles de sécurité, Mon ancien programme), les flèches ‹ › du Journal, les puces « 7 j / 30 j » de Progrès, une ligne de Mes goûts, les puces d'exercices pendant une séance. **Et, nouveau : les 4 boutons d'une ligne du Stock (Mangé, Ouvert, Congeler, Perdu), les boutons − / ＋ / ×3 de la fiche du scan, « C'est ça / Moitié / Plus rien » le dimanche.** Chacun doit répondre du premier coup, sans déclencher son voisin.
+
+**Nouveau, 5 tests du stock que mon simulateur ne peut pas faire** (vraie caméra, vrai iOS) :
+
+11. **Scan à la suite** : Plan → Courses → Stock → **Scanner**. Scanne 3 produits sans fermer : la caméra reste ouverte, chaque produit déjà connu s'ajoute avec **OK** (2 gestes). Scanne deux fois le même : « +1 » s'affiche, une seule ligne.
+12. **Date imprimée** : Stock → Ajouter → cherche « skyr » → touche le champ **« Date imprimée »**, touche-le une 2e fois et choisis **« Scanner le texte »** (ou l'icône du même nom au-dessus du clavier), vise la date du pot. La ligne au-dessus doit dire « Date : 15 déc. · imprimée (limite) ».
+13. **Ranger mes courses** (lundi, après Delhaize) : depuis la carte d'Aujourd'hui, scanne chaque produit en le rangeant. Chaque scan coche une ligne de ta liste. La 2e semaine, ces produits doivent être reconnus sans réseau.
+14. **Sans réseau** : mode avion, scanne un produit déjà appris (reconnu) puis un nouveau (« À identifier », la caméra continue). Coupe le mode avion : le code se complète tout seul.
+15. **Rappel de 18 h** : après avoir recopié le script Scriptable (voir « Mettre à jour l'app »), 🔔 → Envoyer vers l'iPhone. Un soir où quelque chose est en 🔴, **une seule** notification vers 18 h (« 🧺 Demain à utiliser : … »). Un soir sans rien d'urgent : aucune.
+
+### Tests lancés avant livraison
+Tous relancés après la dernière modification.
+
+**Tests du moteur (Node)**, y compris les tests longs, tous réussis : `parse` **166**, `coach` **367**, `sport` **16**, `sport55` **54**, `marche55` **35**, `lipides55` **1 448**, `preferences` **3 716**, `rotation` **3 743**, `semaine` **18 885**, et le nouveau **`stock57` : 67 / 67**.
+
+**Les 12 tests du stock de l'onglet** (et où ils tournent) :
+1. Sardines : boîte fermée ⚪ Stock, ouverte 🔴 à 2 jours — `stock57`.
+2. Pommes 🟢 (3 semaines), bananes 🔴 — `stock57`.
+3. La date imprimée l'emporte sur l'estimation, plus lointaine (poulet) comme plus proche (skyr) — `stock57`.
+4. « 6 œufs, 4 pommes, 2 skyr » donne 3 lignes justes (6 œufs, 4 pommes = 560 g, 2 pots de skyr **sans lactose**) ; aussi « une barquette de poulet, 3 boîtes de sardines, 450 g de carottes, une sauce maison » (la sauce maison part en hors catalogue), et une faute (« pome ») — `stock57`.
+5. Deux lots de skyr : « Mangé » prend le plus ancien, annuler le remet dans le bon lot — `stock57`.
+6. Un souper fait en double crée « Reste : … » valable 3 jours — `stock57`, et dans l'app (`scan57`) : cocher le souper crée le reste, le décocher le retire et rend les ingrédients.
+7. La migration d'un stock V5.6 ne perd rien (lots, grammes, dates, code-barres déjà lié) — `stock57`, et dans le navigateur (`migr57`, **14 / 14**) : journal, semaine, sport, pesées et profil identiques à ce que fait la V5.6 de la même sauvegarde, migration faite une seule fois.
+8. La liste de courses ne déduit pas un lot périmé — `stock57`, **sur la vraie liste de la semaine** : un lot périmé n'enlève rien, un lot encore bon couvre la ligne.
+9. Code connu en 2 gestes au plus (le scan + OK), sans réseau — `scan57`.
+10. Des bananes à finir mardi : un déjeuner ou une collation à la banane lundi ou mardi, les soupers et les règles de la semaine inchangés ; pour les soupers, un poivron à finir place un souper au poivron avant mardi soir et toutes les règles tiennent ; sans stock, la même semaine qu'avant — `stock57`.
+11. Dates : 15.12.2026, 15/12/26, 12.2026, fin 12.2026 (et « À consommer jusqu'au 20.12.2026 », 15.12 sans année ; 31.02.2027 refusé) — `stock57`.
+12. Les nouveaux écrans passent le test de mise en page (ci-dessous).
+
+**Les 6 tests du scan** (`scan57`, navigateur, **30 / 30**) : (a) code appris reconnu sans réseau ; (b) code inconnu sans réseau → « À identifier », caméra ouverte, complété au retour du réseau ; (c) produit à amandes : alerte rouge **avant** l'ajout, rien n'est ajouté tant que tu n'as pas choisi, un autre scan ne l'ajoute pas par erreur ; (d) même code deux fois : +1 sur la même ligne, « −1 » pour annuler, « ×3 » ; (e) mode « Ranger » : le scan coche la bonne ligne et apprend le code ; (f) 2 gestes au plus. Plus : gestes Ouvert / Moitié / zones de 44 px, rappel de 18 h (une notification par soir au plus, aucune par produit, aucune s'il n'y a rien d'urgent). Et le rapprochement d'un produit scanné avec le catalogue (`stock57`) : « Blanc de poulet » → poulet, « Amandes grillées salées » → amandes (avec l'alerte), mais « Sauce tomate basilic » ou « Pesto » → produit à toi.
+
+**Test automatique de mise en page** (`layout57`, reprend `layout56`) : **49 écrans et menus** (les 40 de la V5.6 + 9 du stock : Stock, Stock filtré, Ajouter par une phrase, Ajouter un produit avec sa date, scan d'un code connu, scan d'un code inconnu, Ranger mes courses, inventaire du dimanche, Aujourd'hui avec le stock), tous les volets ouverts, à **320, 375 et 393 px**, **2 polices** (celle de l'app et DejaVu Sans) × **2 tailles** (normale et 135 %). Il contrôle comme avant les dépassements, placeholders, **marges** (6 px, 8 px dans un rond), anneau, unités, milliers, **graisses** (h1 800, h2 700) et **zones de 44 px**, et **4 contrôles nouveaux** : **onglet** (aucun libellé d'onglet sur deux lignes), **quantité** (la quantité d'un ingrédient tient sur une ligne), **paire** (« Lipides » jamais séparé de sa valeur), **fine** (pas d'espace fine dans un gros titre).
+- **V5.7 : 0 partout**, sur les 49 écrans × 12 réglages. **Zones sous 44 px : 0**, sur tous les écrans, volets compris.
+- Les mêmes 4 contrôles lancés sur la **V5.6** (8 écrans concernés, 12 réglages) trouvent bien les défauts : 110 onglets sur deux lignes, 340 quantités coupées, 31 paires séparées, 48 espaces fines dans les gros titres. Le test attrape donc ce que tu as vu.
+
+**Autres tests navigateur** (iPhone simulé, Chrome ; ces scripts tournent dans mon environnement de test, ils ne sont pas dans le zip) : glissement (`swipe55`) **14 / 14** ; migration V5.4 (`migr56`) **6 / 6** ; V5.5 (`ui_v55`) **62 / 62** ; V5.4 (`ui_v54`) **60 / 60** et V5.3 (`ui_v53`) **37 / 37** (deux contrôles anciens lisaient « 20 min » et « 0,8 %/sem. » avec une espace normale : ils lisent maintenant l'espace insécable ; ils échouaient aussi sur la V5.6) ; démarrage avec stock (`smoke57`) sans erreur JS.
+
+### Captures avant / après
+Dans `captures/avant-apres/`, 14 images (à gauche la V5.6, à droite la V5.7, même journée, iPhone 15) : les 5 écrans retouchés (Courses, Sport, fiche repas, Journal, Aujourd'hui) et les 9 écrans nouveaux du stock (à gauche : « n'existait pas », sauf l'écran Stock et Aujourd'hui). Les captures seules sont dans `captures/avant/` et `captures/apres/`. La caméra est simulée (le fond vert) : sur ton iPhone, c'est l'image de la caméra.
+
+### V56-01 — Onglets sur une ligne
+- Libellés courts : **« Produits »** (au lieu de Catalogue, dans Courses) et **« Séance »** (au lieu d'Entraînement, dans Sport).
+- Césure désactivée et texte sur une seule ligne pour tous les onglets (`.seg`).
+- Test automatique « onglet » à 320, 375 et 393 px (plus haut).
+
+### V56-02 — La quantité sur une ligne dans la fiche d'un repas
+- À droite, **seulement la quantité courte**, sur une ligne : « 75 g », « 5 g », « 1 c. à café », « 1 pincée ». **Les précisions passent en petit gris sous le nom** : « 3 tranches », « ≈ 1 c. à café », « sec · ≈ 180 g cuit », « rase (eau) + 2 pincées ».
+- Partout où il y a une liste d'ingrédients : les repas (Plan → Repas), la fiche recette et le mode cuisine (étapes comprises).
+
+### V56-03 — Libellé et valeur ensemble, espace visible dans le grand titre
+- **Paires insécables** : « Lipides 39 g », « Protéines 0 / 128 g », « Glucides 0 g » ne se séparent plus (dans le code et par le passage typographique, pour tous les libellés de macros, kcal, eau, poids, pas).
+- **Grand titre** (« Encore 1 650 kcal », gros chiffres de l'anneau) : **espace insécable normale** pour les milliers, au lieu de l'espace fine qu'on ne voyait pas. Ailleurs, l'espace fine reste.
+
+### Le stock intelligent (ST-10 à ST-41)
+**Où** : Plan → Courses → **Stock** (et la carte « Ranger mes courses » sur Aujourd'hui le lundi et le jeudi).
+
+**1. Le stock en lots (ST-01 à ST-04, ST-23)**
+- Chaque achat est un **lot** : produit, quantité, date d'achat, **date limite**, type de date, lieu (frigo, placard, congélateur), ouvert ou non, cuit ou non, d'où il vient (courses, scan, phrase, reste…). Deux pots de skyr achetés à 4 jours d'écart = deux lignes, deux dates.
+- **3 niveaux de date** : la **date imprimée** si tu la donnes (« limite » = à consommer jusqu'au, « préférence » = de préférence avant), sinon **estimée** par la table de conservation, sinon un **défaut prudent** (5 jours pour un frais inconnu, 30 jours pour un sec inconnu). Affichage : « 15 déc. · imprimée (limite) », « ≈ 20 déc. · estimée ».
+- **Table de conservation** (nouveau fichier `js/shelf.js`, elle remplace l'ancienne table de `engine.js`) avec les valeurs de l'onglet : viande crue 1-2 j au frigo, 3 mois au congélateur ; restes cuits 3 j ; boîte ouverte 2 j ; bananes 2-3 j ; épinards, brocoli frais 3-4 j ; skyr selon la date, 2-3 j une fois ouvert ; courgettes, poivrons 5-7 j, coupés 2 j ; tofu ouvert 3 j ; pain 3-4 j ; pommes 3 semaines (4 à 6 au frigo) ; agrumes ~2 semaines ; racines 3 à 6 semaines ; œufs ~3 semaines, durs 1 semaine ; conserves fermées des années ; secs 1 à 2 ans ; surgelés 3 à 6 mois, décongelé = à manger dans la journée. Huile, épices, sel, condiments : **stock de base**, sans date.
+- **Migration** : à l'ouverture, ton ancien stock devient un lot par produit (date d'achat et date saisie gardées, code-barres déjà lié appris). L'ancien stock par produit reste tenu à jour pour le reste de l'app.
+- **Mangé** prend toujours le lot le plus ancien d'abord (FIFO).
+
+**2. Ajouter (ST-11, ST-12, ST-14, ST-15)**
+- **Une phrase** : « 6 œufs, 4 pommes, 2 skyr, une barquette de poulet, 450 g de carottes », tapée ou dictée (micro du clavier). L'app comprend les nombres en lettres, les unités naturelles (pièces, pots, boîtes, barquettes, tranches, g, kg), les fautes légères et les pluriels, et préfère le produit que tu achètes d'habitude (skyr → skyr **sans lactose**). Tu vois « Ce que j'ai compris » avant d'ajouter, ligne par ligne, avec une croix pour retirer.
+- **Hors catalogue** : « une sauce maison » devient un produit à toi ; une seule question : frais, sec, surgelé, conserve ou reste cuit, qui donne la durée.
+- **Un produit à la fois** : recherche tolérante, −/＋ en unités naturelles (« 2 pots », « 6 œufs »), lieu, et le champ **« Date imprimée »** : il comprend 15.12.2026, 15/12/26, 12.2026, « fin 12.2026 », et même « À consommer jusqu'au 20.12.2026 » recopié par **« Scanner le texte »** d'iOS. La ligne au-dessus se met à jour pendant que tu tapes (ou dit « je ne comprends pas »).
+- **Courses terminées** (liste de la semaine ou du mois) range tout ce que tu as coché avec sa **date estimée** et son lieu. Les fruits et légumes en vrac (sans code-barres) entrent ainsi, ou par une phrase.
+
+**3. L'écran Stock en 4 couleurs (ST-20 à ST-26)**
+- 🔴 **Vite** (3 jours ou moins), 🟠 **Cette semaine** (4-7 j), 🟢 **Tient** (8-28 j), ⚪ **Stock** (plus d'un mois). Toujours **la couleur + un mot + un nombre** (« Vite · demain », « Tient · 21 jours »), ton neutre.
+- En haut, **« À manger en premier »** (5 au plus) avec **« ça ira dans : Souper de jeudi »** quand un repas prévu l'utilise, sinon **« Trouver un souper »** (qui ouvre « Finir mes restes »).
+- Filtres **Tout / Frigo / Placard / Congélateur** et recherche.
+- Sur chaque ligne, **4 gestes de 44 px** : **Mangé**, **Ouvert** (la date se raccourcit : boîte ouverte 2 j, skyr 2-3 j…), **Congeler** (3 mois, 6 pour un poisson maigre ; « Décongelé » au congélateur), **Perdu**.
+- **Perdu** : un compteur neutre en bas (« 1 produit perdu ce mois, ≈ 1,70 € : de quoi ajuster la taille des courses »), sans reproche.
+- **Stock de base** (huile, épices, sel, riz, pâtes, flocons) dans un volet, sans dates : **« Presque fini »** l'ajoute à ta prochaine liste.
+
+**4. Le scan continu (ST-10, ST-16) et ses 9 cas**
+- **Plan → Courses → Stock → Scanner** (ou **Ranger mes courses**). La caméra reste ouverte : tu scannes, la fiche s'affiche en bas (photo, nom, quantité « 1 paquet », lieu, date estimée), **un toucher sur OK**, et tu vises le suivant. Viser le produit suivant valide aussi la fiche en cours (sauf alerte de régime).
+- Cas 1 **code connu** (déjà scanné, ou lié au catalogue) : la fiche s'ouvre directement, **2 gestes**, **sans réseau**.
+- Cas 2 **code inconnu trouvé sur Open Food Facts** : « C'est « Skyr sans lactose » ? **Oui / Autre** ». Oui mémorise le lien code → produit pour toujours. Le rapprochement est plus strict qu'un simple mot en commun : « Sauce tomate basilic » n'est pas pris pour des haricots à la tomate.
+- Cas 3 **trouvé mais pas au catalogue** (une sauce, un pesto) : produit à toi, avec le nom, le contenu et la catégorie d'Open Food Facts, qui choisissent la durée.
+- Cas 4 **inconnu d'Open Food Facts** : « Comment ça s'appelle ? » et une seule question (frais, sec, surgelé, conserve, reste cuit). Le code est mémorisé.
+- Cas 5 **pas de réseau** : le code part dans « **À identifier** », la caméra continue ; les fiches se complètent quand le réseau revient (un bandeau le dit dans Stock).
+- Cas 6 **code abîmé** : « **Taper le code** » (clavier numérique) et « **Chercher par nom** » sous la caméra.
+- Cas 7 **même code deux fois** : « +1 » au lieu d'un doublon, avec « −1 » pour annuler, et un bouton **×3**.
+- Cas 8 **régime** : la même alerte qu'avant (amandes, lait avec lactose, champignons, thon, charcuterie) **avant** l'ajout ; le bouton devient « Ajouter quand même ». Jamais par erreur : un autre scan n'ajoute pas un produit en alerte.
+- Cas 9 **« Ranger mes courses »** : ta liste de la semaine s'affiche sous la caméra ; chaque scan coche la ligne la plus proche **et apprend le code**, sans question. Après 2 courses, presque tout est reconnu.
+- Raccourci **« Ranger mes courses »** sur Aujourd'hui le **lundi et le jeudi** (tes jours de courses).
+
+**5. L'inventaire du dimanche (ST-13)**
+- Le dimanche, dans la carte « Ta semaine est prête » (Plan → Repas), et à tout moment dans Stock (« Ce qu'il me reste ») : **« Qu'est-ce qu'il te reste ? »**. Ce que tu as acheté, moins les repas cochés, en commençant par ce que j'ai estimé à la baisse. **Un toucher par ligne** : ✓ C'est ça / Moitié / Plus rien.
+
+**6. Les repas et le stock (ST-30 à ST-34)**
+- **Le moteur départage avec le stock** (ST-30) : à règles égales, un produit à finir est placé avant sa date (bananes à finir mardi → déjeuner ou collation à la banane lundi ou mardi ; un poivron à finir → souper au poivron avant). Les règles (Ebly, riz, couscous perlé, poisson, jeudi frais…) passent toujours avant.
+- **Liste de courses** (ST-31) : elle déduit seulement les lots **encore bons le jour où le produit sert**.
+- **Restes cuits** (ST-32) : un souper fait en double crée **« Reste : Curry de poulet »**, valable **3 jours**. Le manger au dîner du lendemain le retire ; après 3 jours, un message te prévient.
+- **Mangé ✓** (ST-33) met le stock à jour, produits hors catalogue compris ; annuler remet exactement dans les mêmes lots.
+- **Ta semaine est prête** (ST-34) : la carte du dimanche ajoute « **À finir cette semaine :** bananes (mardi, déjeuner de mardi), épinards (mercredi)… », avec le repas prévu pour chacun quand il y en a un.
+- Le bandeau **« À utiliser vite »** d'Aujourd'hui a un bouton **« Voir le stock »**.
+
+**7. Le rappel du soir (ST-40, ST-41)**
+- **Une seule notification par soir, vers 18 h, seulement s'il y a quelque chose en 🔴** : « 🧺 Demain à utiliser : bananes, épinards. Prévu : souper de mercredi. ». Aucune s'il n'y a rien d'urgent, **jamais une par produit**.
+- Elle passe par **Scriptable**, comme tes rappels 🔔 (une web app iPhone ne peut pas envoyer de notification sans serveur). Elle est préparée pour les 3 prochains soirs et mise à jour à chaque « Envoyer vers l'iPhone » **et** à chaque « ↻ Widget ». Un interrupteur dans 🔔 la coupe.
+- Elle est envoyée à part des rappels réguliers : un ancien script Scriptable l'ignore (au lieu d'en faire un rappel quotidien). **Recopie le script** une fois pour l'avoir.
+
+### Pas fait, ou en partie
+- **Lecture de la date par l'appareil photo dans l'app** : non, comme demandé. Le champ « Date imprimée » + « Scanner le texte » d'iOS fait le travail.
+- **Codes EAN-8** (petites boîtes) : le lecteur maison lit EAN-13 et UPC-A ; pour les autres, « Taper le code ».
+- **Vrac** (fruits et légumes sans code-barres) : par une phrase ou par « Courses terminées ».
+- **Rappel du soir** : il dépend de Scriptable et de ton dernier envoi. S'il n'est pas renvoyé, il peut annoncer un produit déjà mangé (il est préparé pour 3 soirs au plus pour limiter ça).
+- **Photo de la fiche du scan** : la vignette du produit de l'app ; un produit à toi n'a pas de photo (je ne télécharge pas les photos d'Open Food Facts : l'app reste légère et marche hors ligne).
+- **« Perdu »** : la valeur en euros vient du prix du catalogue ; un produit à toi compte sans montant.
+- **Vraie caméra, « Scanner le texte » et notification** : pas testables dans mon simulateur (caméra simulée), d'où les tests 11 à 15 sur ton iPhone.
+- Le reste ne change pas : pas de GPS écran verrouillé (mode poche, ou Strava puis import `.gpx`), pas de position en direct pour « Prévenir », prix estimés marqués « prix à vérifier », recettes calculées mais pas cuisinées.
+
+### À faire de ton côté
+- **Recopier le script Scriptable** (🔔 → Installer en 2 minutes → Copier le script, colle-le à la place de l'ancien), puis 🔔 → **Envoyer vers l'iPhone**.
+- Les **9 tests du glissement**, le **test des zones à 44 px** et les **5 tests du stock** (plus haut).
+- Lundi : **« Ranger mes courses »** au retour de Delhaize, pour apprendre tes codes (2 courses suffisent pour presque tout).
+- Le premier dimanche : **« Qu'est-ce qu'il te reste ? »**, pour caler le stock migré sur la réalité (les dates de ton ancien stock sont estimées).
+- Toujours d'actualité : **C-03** (scanner les étiquettes de tes produits pendant 2 ou 3 courses) ; relever les prix du bœuf haché 5 %, des choux de Bruxelles surgelés, du maquereau nature, des 5 produits d'hiver et de l'huile de tournesol bio ; la liste de sécurité des meubles et le poids du sac à dos ; la zone privée de la marche.
+
+### Ce qui a changé, fichier par fichier
+- **js/shelf.js** (nouveau) : la table de conservation (ST-02) : durées par famille et par lieu (frigo, placard, congélateur), une fois ouvert, cuit, décongelé, quelques produits à part (chicons, haricots princesse, citron, mandarine, oignon, ail, edamame, haricots rouges), type de date imprimée par famille, stock de base. `shelfRow`, `shelfLife`, `shelfIsBase`. Elle remplace `SHELF_ID` / `SHELF_G` de `engine.js` (les durées du moteur viennent maintenant d'ici ; seule différence pour les menus : la banane passe de 5 à 3 jours).
+- **js/stock.js** (nouveau) : le stock en lots (`Stock`) : migration, lots, dates (imprimée / estimée / défaut prudent), `parseDate` (15.12.2026, 15/12/26, 12.2026, fin 12.2026…), urgence en 4 niveaux, Mangé (FIFO) et annulation, Ouvert, Congeler, Décongelé, Perdu, restes cuits, recherche tolérante, compréhension d'une phrase, unités naturelles, codes appris, produits à toi, catégorie Open Food Facts → durée, stock disponible à une date, produits à finir.
+- **js/app/9-stock.js** (nouveau) : les écrans du stock : Stock en 4 couleurs, « À manger en premier », filtres, 4 gestes, stock de base, compteur Perdu ; Ajouter (phrase, hors catalogue, un produit, date imprimée) ; inventaire du dimanche ; ligne « À finir cette semaine » ; carte « Ranger mes courses » d'Aujourd'hui ; scan continu et ses 9 cas, mode Ranger, file « À identifier » ; rapprochement avec le catalogue ; Mangé ✓ → stock et restes cuits ; rappel du soir.
+- **js/engine.js** : durées depuis `shelf.js` ; ST-30 : les produits à finir départagent les soupers (`rotationSearch`, option `urgent`), les déjeuners et collations (`urgentPicks`, `URG_PICK`, `templateFor`), sans toucher aux règles ; ST-31 : la liste de courses ne déduit que les lots encore bons le jour où le produit sert.
+- **js/scanner.js** : mode continu (la caméra reste ouverte, le même code est ignoré 2,5 s, courte pause après chaque lecture). Le scan du Journal reste en mode simple.
+- **js/app/1-core.js** : version **5.7.0** et bannière ; passage typographique : paires libellé-valeur insécables, espace insécable normale dans les gros titres, « 0 / 128 » insécable (V56-03) ; préparation du stock avant chaque semaine ; produits à finir transmis au moteur ; « Courses terminées » range les produits en lots avec leur date (ST-12) ; « Modifier le stock » passe par les lots ; « Voir le stock » ; plein écran du scan continu.
+- **js/app/2-aujourdhui.js** : carte « Ranger mes courses » le lundi et le jeudi (ST-10).
+- **js/app/3-journal.js** : paires macro insécables (V56-03) ; scanner du Journal en mode simple.
+- **js/app/4-plan.js** : onglet « Produits » (V56-01) ; quantité courte à droite, précisions en petit gris (`splitQty`, `qtyPair`, V56-02) ; paires macro insécables ; onglet Stock → nouvel écran ; Mangé ✓ → stock et restes (ST-32, ST-33) ; la validation de la semaine garde les repas placés pour un produit à finir ; « Voir le stock » dans « À utiliser vite » ; Ma semaine : « À finir cette semaine » et, le dimanche, « Qu'est-ce qu'il te reste ? » (ST-13, ST-34).
+- **js/app/5-sport.js** : onglet « Séance » (V56-01).
+- **js/app/7-moi.js** : rappel du soir du stock dans les rappels du jour, envoyé à part (`once`) vers Scriptable, avec ↻ Widget aussi ; interrupteur dans 🔔 ; pas dans le fichier .ics (ST-40, ST-41).
+- **js/app/8-main.js** : branchement des actions et champs du stock, interrupteur du rappel, date saisie dans « Modifier le stock » → lot.
+- **styles.css** : onglets sur une ligne, sans césure (V56-01) ; quantité sur une ligne et précisions en petit gris (V56-02) ; `.nw` et espacement des gros titres (V56-03) ; styles du stock (4 couleurs, gestes de 44 px, « À manger en premier » qui passe à la ligne à 320 px, volet clair du scan, fiche, liste « Ranger », +1, puces qui vont à la ligne). Corrigé au passage : deux couleurs de la V5.6 qui n'existaient pas (bulle du glissement, carte « Tester les gestes »).
+- **scriptable/ma-seche-widget.js** : programme le rappel du soir du stock (une seule fois par soir, remplacé à chaque envoi).
+- **index.html** : charge `shelf.js`, `stock.js` et `app/9-stock.js`. **sw.js** : cache `ma-seche-v5.7.0`, avec les 3 nouveaux fichiers.
+- **tests/stock57.test.js** (nouveau, 67 vérifications) ; **tests/lipides55, preferences, rotation, semaine** : chargent `shelf.js`.
+- **captures/** : avant / après de la V5.7 (ne sert pas à l'app).
+- **LISEZMOI.md** : cette section ; « Mettre à jour l'app » en V5.7.
+- Pas changés : manifest.webmanifest, recipes.js, catalogue.js, catalogue-extra.js, coach.js, activity.js, device.js, exercises.js, sport.js, les autres fichiers de `js/`, `js/app/6-marche.js`, icônes, assets.
+
+---
+
+## Rappel : V5.6
+
+**V5.6** (doc d'audit à jour : onglet « À corriger (V5.6) », V55-01 à V55-12, fait dans l'ordre demandé : V55-10 → V55-11, V55-12 → V55-01 → V55-02 → V55-03, V55-04 → V55-05 à V55-09). Ce sont surtout des finitions. Tes données V5.5 sont reprises telles quelles. **Ta semaine en cours ne change pas** : c'est maintenant vrai aussi quand on recharge une sauvegarde V5.4, et c'est testé (voir V55-02). Rien n'a été retiré : toutes les fonctions de la V5.5 sont toujours là.
+
+### À tester sur ton iPhone
+**Les 9 tests du glissement** (inchangés). Si un test rate : **Moi → À propos → « Tester les gestes »**, refais le geste dans la zone grise et envoie-moi une capture.
+
+1. Sur Aujourd'hui, glisser vers la gauche ouvre Journal ; vers la droite, rien (début de la suite), la page résiste et revient.
+2. Glisser un peu en diagonale marche quand même.
+3. Faire défiler une longue page de haut en bas ne change jamais de page.
+4. Dans Plan, glisser passe de Repas à Recettes, Courses, Sport, puis Progrès.
+5. Une ligne du journal se supprime toujours en glissant dessus, sans changer de page.
+6. Les cartes d'exercices et les puces défilent toujours sur le côté.
+7. Un menu ouvert : glisser dedans ne change rien derrière.
+8. Le zoom à deux doigts marche toujours.
+9. Avec « Réduire les animations » activé dans l'iPhone, la page change sans animation.
+
+**Nouveau, le test des zones à 44 px** (V55-03) :
+
+10. Touche du pouce, sans viser, chacun de ces éléments : le lien « 🍳 commencer à … » d'Aujourd'hui, « Cuisiner en double », les titres de volets (Préparation, Astuce, Options, Règles de sécurité, Mon ancien programme), les flèches ‹ › du Journal, les puces « 7 j / 30 j » de Progrès, une ligne de Mes goûts, les puces d'exercices pendant une séance. Chacun doit répondre du premier coup, sans déclencher son voisin.
+
+Le même contrôle tourne aussi en automatique (plus bas) : **0 zone sous 44 × 44 px** sur les 8 écrans, et aussi sur les 40 écrans et menus du test, volets ouverts.
+
+### Tests lancés avant livraison
+**Test automatique de mise en page** (`layout56`, nouveau, remplace le détecteur de dépassement de la V5.5) : 40 écrans et menus, **tous les volets ouverts**, à 320, 375 et 393 px, avec **2 polices** (celle de l'app et DejaVu Sans, plus large) et **2 tailles** (normale et texte à 135 %). Il contrôle :
+- les dépassements (texte hors de l'écran, hors de sa bulle, plus large que sa boîte) et les **placeholders coupés** ;
+- les **marges** : aucun texte à moins de **6 px** du bord de sa bulle, **8 px** pour une pastille ou un rond (verticalement : 6 px dans les bulles d'au moins 44 px, et dans les petites pastilles le texte reste entier, à 2 px au moins du bord) ;
+- l'**anneau des kcal** : les 4 coins du texte à **8 px ou plus du trait** ;
+- les **unités** : aucune ligne ne commence par une unité, plus d'espace normale entre un chiffre et son unité, milliers toujours avec l'espace fine ;
+- les **graisses** : h1 et grand titre à **800**, h2 à **700** ;
+- les **zones à toucher** : 44 × 44 px au moins.
+
+Résultats :
+- Première passe complète (12 réglages × 40 écrans) : 0 dépassement, 0 anneau, 0 unité, 0 graisse, 0 zone sous 44 px, mais encore 84 marges trop justes et 8 placeholders coupés, surtout avec la police large (démo des exercices, Nutri-Score, Catalogue, aperçus de widgets, jours de la semaine…). Tous corrigés.
+- Après correction, sur les 4 réglages les plus durs (393 px police de l'app ; 375 px DejaVu ; 320 px police de l'app à 135 % ; 320 px DejaVu à 135 %) : **0 partout**, sur les 40 écrans. **Zones sous 44 px : 0 sur les 8 écrans principaux, et 0 sur les 40 écrans, volets compris.**
+
+**Autres tests navigateur** (iPhone simulé, Chrome ; ces scripts tournent dans mon environnement de test, ils ne sont pas dans le zip) :
+- Glissement (`swipe55`) : **14 / 14**.
+- V5.5 (`ui_v55`, sport, marche, courses, compose, bilan…) : **62 / 62**. Le test part maintenant d'un profil déjà en V5.5, et lit les espaces insécables comme des espaces.
+- Migration (`migr56`, nouveau, V55-02) : **6 / 6** (une sauvegarde V5.4 avec une semaine validée garde ses 7 types de jours ; le calendrier A · B · C arrive à la semaine suivante, une seule fois ; « Appliquer dès maintenant » l'applique tout de suite).
+
+**Tests du moteur (Node)**, tous réussis : `parse` **166**, `coach` **367**, `sport` **16**, `sport55` **54** (51 + 3 pour les mollets), `marche55` **35**.
+
+### V55-10 — Titres et chiffres de nouveau bien gras
+- **Quatre graisses, en variables** dans `styles.css` : `--w-400` (texte courant), `--w-600` (libellés, sous-titres), `--w-700` (titres de carte h2, libellés de repas, dates, prix, boutons), `--w-800` (titres de page h1, grand titre, gros chiffres, numéros et compteurs, « Mangé ✓ », « Mise en place »). Plus aucune graisse écrite en dur, ni dans le CSS ni dans le code.
+- **Valeurs de la V5.4 reprises** pour les familles qui avaient perdu du poids : j'ai mesuré la graisse affichée, texte par texte, sur 13 écrans de la V5.4 et de la V5.5, puis rendu à chaque règle la valeur qu'elle avait en V5.4 (« Mon journal », « Encore 1 650 kcal », « Mangé ✓ », titres des repas, quantités, « Mise en place »…). Les tailles restent celles de la V5.5. Les rares textes à 900 en V5.4 passent à 800 (quatre graisses seulement).
+
+### V55-11 et V55-12 — L'anneau, les pastilles et les ronds
+- **Anneau des kcal** : 128 px, trait de 10 px, libellé sur **deux lignes courtes** (« kcal » / « restantes », « cible » / « atteinte », « sur 1 650 » / « kcal »). Sa taille est en rem : avec un texte plus grand sur l'iPhone, l'anneau grandit avec lui, et les mini-anneaux des macros passent dessous s'il n'y a plus la place. Les 4 coins du texte restent **à 8 px ou plus du trait** (test automatique). Les 3 petits anneaux des macros n'ont pas de texte dedans (il est à côté), le contrôle passe.
+- **Plus de rond à taille fixe pour un nombre** : compteurs « Tout 16 », pastille de la cloche, numéros d'étapes (10, 11…), numéros des étapes du mode cuisine et du guide des rappels. Ce sont des pastilles : largeur minimale égale à la hauteur, 8 px de marge horizontale, arrondi de 999 px. Elles s'élargissent seules pour 10, 16 ou 9+.
+- **Au moins 6 px entre un texte et le bord de sa bulle, 8 px dans un rond.** Corrigés au passage : les ingrédients de la fiche recette et des repas étaient collés au bord du cadre (une vieille règle avec des marges de -16 px), les ronds de la chronologie d'Aujourd'hui, les lignes de « Mise en place », les étiquettes « Ce soir : … », les jours de la semaine dans Sport, les boutons des jours dans Rappels, les aperçus de widgets (le texte sortait du cadre avec un texte plus grand), la barre « Ajouter un aliment… », les vignettes d'aliments.
+- Le **＋** de la barre du bas devient une icône dessinée.
+
+### V55-01 — Les nombres et leurs unités
+- **Une seule fonction d'affichage des nombres** (`nf` dans `1-core.js`) : virgule pour les décimales, **espace fine insécable** pour les milliers. `fmtInt` et `fmtN` passent par elle.
+- **Un passage typographique sur tout le texte affiché** (pages, menus, plein écran, minuteurs, messages) : **espace insécable entre un chiffre et son unité**, même quand le chiffre est en gras et l'unité à côté (« <b>49</b> g ») ; milliers toujours avec l'espace fine (« 1 609 / 1 600 kcal », « 2 400 ml », « 1 854 mg ») ; plus d'espace normale entre deux groupes de chiffres. Les années (2026) et les codes-barres ne sont pas touchés. Résultat : « Lipides 49 / g » et « 435 / kcal » ne peuvent plus arriver.
+- Dans le grand titre, l'espace des milliers n'est plus rognée par le resserrement des lettres : on lit bien « 1 650 ».
+
+### V55-02 — La migration ne touche plus la semaine en cours
+- Une sauvegarde V5.4 (ancien calendrier) garde **ses 7 types de jours** pour la semaine en cours. Le calendrier **A lundi, B jeudi, C samedi** s'applique à la **semaine suivante**, quand l'app la prépare.
+- Dans Sport, une carte le dit et propose **« Appliquer dès maintenant »** ou « La semaine prochaine ».
+- La phrase du LISEZMOI V5.5 est corrigée (plus bas).
+
+### V55-03 et V55-04 — Zones à toucher et panier
+- **Toutes les zones listées passent à 44 px** au moins : lien « commencer à … » (19 → 44 px de haut, sans changer la ligne), « Cuisiner en double » (26 → 44), titres des volets (28-39 → 44), flèches du Journal et `.arrow-btn` (40 → 44), puces « 7 j » de Progrès (42 → 44 de large), lignes de Mes goûts (43 → 44), `.tri button` et `.star-btn` (40 → 44), puces d'exercices pendant la séance (36 → 44), minuteur « 75 s » des étapes, interrupteur de la zone privée, curseur du bilan, jours des Rappels (38 → 48), jours de la semaine dans Sport (38 → 44 de large à 320 px). Le dessin reste le même quand c'était possible.
+- **Panier de Courses** : une seule ligne fine (« Panier 0/23 · 0,00 € · 22 kg » et sa barre). **Tant que rien n'est coché, il est rangé en bas de la page** et ne cache plus le bouton Delhaize ni l'avertissement « Trop lourd ». Il flotte seulement quand tu coches en magasin.
+
+### V55-05 à V55-09 — Finitions
+- **V55-05** : « une pincée » au lieu de « besoin 0 g » pour le sel, le poivre et les épices (« < 1 g » entre 0,5 et 1 g).
+- **V55-06** : le champ de Mes goûts dit simplement « Chercher un aliment ». Les chevrons des volets sont dessinés (SVG), à 8 px du texte, et tournent à l'ouverture (« Options ›, « Programme, conseils et journal des pesées › »). Les autres champs trop justes : « Ex. éponges » dans Courses, « auto » pour le modèle d'IA (le modèle par défaut est écrit dessous).
+- **V55-07** : « Masquer le coché », « Tout décocher » et l'aide « Touche « J'en ai »… » passent à la ligne. Le test de mise en page tourne maintenant avec **2 polices** (celle de l'app et DejaVu Sans, plus large), en taille normale et à 135 %, à 320, 375 et 393 px, **tous les volets ouverts**, et contrôle aussi les **placeholders**.
+- **V55-08** : dans « Tester les gestes », une ligne : « Sur les pages, glisse sur un espace vide, pas sur un graphique ou une ligne du journal ». Et sur un graphique, un geste qui part de sa **marge** (24 px de chaque côté) et reste **bien à plat** change quand même de page.
+- **V55-09** : **mollets sur une jambe** ajoutés à la séance A (2 × 12–20). Mollets : **4 séries par semaine** (2 en A, 2 en B), au lieu de 2.
+
+### Pas fait, ou en partie
+- **Captures avant / après** : pas cette fois, tu m'as demandé de ne pas en faire.
+- **Tests longs du moteur** (rotation, préférences, semaine, lipides) : pas relancés, à ta demande (pas de scripts lents). Les fichiers qu'ils testent (`engine.js`, `recipes.js`, `catalogue.js`, `catalogue-extra.js`) n'ont pas changé depuis la V5.5, où ils passaient tous (3 743, 3 716, 18 885 et 1 448 vérifications).
+- **Anciens tests navigateur** (V4.4 à V5.4, premier lancement) : pas relancés, pour la même raison. Ceux de la V5.5 qui touchent ce qui a changé (glissement, sport, marche, courses) l'ont été.
+- Le reste ne change pas : pas de GPS écran verrouillé (mode poche, ou Strava puis import `.gpx`), pas de position en direct pour « Prévenir », prix estimés marqués « prix à vérifier », recettes calculées mais pas cuisinées.
+
+### À faire de ton côté
+- Les **9 tests du glissement** et le **test des zones à 44 px** sur ton iPhone (plus haut).
+- **C-03** : scanner les étiquettes de tes produits pendant 2 ou 3 courses (aucun produit n'a encore ses vraies valeurs).
+- Lundi chez Delhaize, relever les prix du **bœuf haché 5 %**, des **choux de Bruxelles surgelés**, du **maquereau nature**, des **5 produits d'hiver** (haricots rouges, chicons, patate douce, edamame, chou rouge) et de l'**huile de tournesol bio**, puis toucher le badge « prix à vérifier ».
+- **Réimporter tes rappels** 🔔 une fois (rappel du dimanche à 14 h).
+- Sport : cocher la liste de sécurité des meubles avant la première séance, et entrer le poids de ton sac à dos rempli.
+- Marche : activer la zone privée une fois, depuis le kot.
+
+### Ce qui a changé, fichier par fichier
+- **styles.css** : variables `--w-400` à `--w-800`, toutes les graisses en variables, valeurs de la V5.4 rendues aux titres et chiffres (V55-10) ; anneau de 128 px en rem, mini-anneaux qui passent dessous si besoin (V55-11) ; pastilles (compteurs, cloche, numéros d'étapes, guide), ronds de la chronologie, marges des cellules d'ingrédients (`.cell.ing`), des étiquettes, des boutons de segments, des jours, des aperçus de widgets, de la barre de recherche, des vignettes (V55-12) ; zones de 44 px (V55-03) ; panier fin et rangé dans la page (V55-04) ; chevrons SVG des volets (V55-06) ; options de Courses qui passent à la ligne (V55-07) ; espace des milliers visible dans le grand titre (V55-01).
+- **js/app/1-core.js** : version **5.6.0** et bannière ; `nf` (fonction unique des nombres), `fmtInt` et `fmtN` qui l'utilisent, passage typographique `typoFix` et son observateur (V55-01) ; `ringHTML`, l'anneau unique (V55-11) ; migration : le calendrier A · B · C est mis en attente au lieu de remplacer la semaine en cours, actions « Appliquer dès maintenant » / « La semaine prochaine » (V55-02) ; ＋ dessiné (V55-12) ; la barre du panier ne sort de la page que lorsqu'elle flotte (V55-04) ; ligne d'aide et marge des graphiques dans « Tester les gestes » et `swipeBlockReason` (V55-08).
+- **js/app/2-aujourdhui.js** : anneau des kcal sur deux lignes, avec `ringHTML` (V55-11) ; graisse en variable.
+- **js/app/4-plan.js** : panier sur une ligne, rangé tant que rien n'est coché (V55-04) ; « une pincée » / « < 1 g » (V55-05) ; placeholders courts (V55-06) ; calendrier A · B · C à la semaine suivante (`prepareNextWeek`, V55-02).
+- **js/app/5-sport.js** : carte « Nouveau calendrier » avec « Appliquer dès maintenant » (V55-02).
+- **js/app/6-marche.js**, **js/app/7-moi.js** : graisses en variables (V55-10) ; placeholder du modèle d'IA (V55-06) ; « une pincée » dans les stocks (V55-05).
+- **js/app/8-main.js** : démarrage du passage typographique (V55-01) ; glissement depuis la marge d'un graphique, seulement s'il est bien à plat (V55-08).
+- **js/sport.js** : mollets sur une jambe dans la séance A (V55-09).
+- **sw.js** : cache `ma-seche-v5.6.0`.
+- **tests/sport55.test.js** : 3 contrôles de plus (mollets 4 à 6 séries par semaine, mollets en séance A, départ sur une jambe).
+- **LISEZMOI.md** : cette section ; phrase de la V5.5 sur la semaine en cours corrigée ; « Mettre à jour l'app » en V5.6.
+- Pas changés : index.html, manifest.webmanifest, engine.js, recipes.js, catalogue.js, catalogue-extra.js, coach.js, activity.js, device.js, exercises.js, les autres fichiers de `js/`, icônes, assets, scriptable, `js/app/3-journal.js`.
+
+---
+
+## Rappel : V5.5
+
+**V5.5** (doc d'audit à jour : onglet « À corriger (V5.5) », fait dans l'ordre demandé : S-01 → N5-02, S-02, UX → SP → V54 → M → C, R, N3-11, N4-10, N3-17). Tes données V5.4 sont reprises automatiquement (journal, pesées, photos, trajets, réglages, goûts, plats, semaine validée). **Ta semaine en cours** : la V5.5 pouvait changer ses types de jours en reprenant une sauvegarde V5.4 avec l'ancien calendrier (corrigé en V5.6 : le calendrier A · B · C s'applique à partir de la semaine suivante, ou tout de suite si tu le demandes). Rien n'a été retiré : toutes les fonctions de la V5.4 sont toujours là.
 
 ### À tester sur ton iPhone (glissement, 9 tests)
 Mon simulateur, c'est Chrome : il ne reproduit pas Safari sur ce point. Le glissement n'est donc validé qu'après ces 9 tests sur ton iPhone. Si un test rate : **Moi → À propos → « Tester les gestes »**, refais le geste dans la zone grise et envoie-moi une capture.
@@ -34,7 +303,7 @@ Mon simulateur, c'est Chrome : il ne reproduit pas Safari sur ce point. Le gliss
 - Seules erreurs de console : la carte de la marche et un fichier d'icône, que le bac à sable de test empêche de télécharger (déjà là en V5.4, sans rapport).
 
 ### Captures avant / après
-Dans le dossier `captures/avant-apres/` du zip, 13 images (à gauche la V5.4, à droite la V5.5, même journée, iPhone 15) : Aujourd'hui, Journal, Repas, Recettes, Courses, Sport, Progrès, Moi, Mes goûts, Mes plats, fiche recette, Ma semaine, Marche. Les captures seules sont dans `captures/avant/` et `captures/apres/`.
+Dans le dossier `captures/avant-apres/` du zip de la V5.5, 13 images (à gauche la V5.4, à droite la V5.5, même journée, iPhone 15) : Aujourd'hui, Journal, Repas, Recettes, Courses, Sport, Progrès, Moi, Mes goûts, Mes plats, fiche recette, Ma semaine, Marche. Les captures seules sont dans `captures/avant/` et `captures/apres/`.
 
 ### 1. S-01 — Glisser d'un menu à l'autre (le correctif iPhone)
 - Le glissement écoute maintenant **le doigt avec les événements tactiles** (`touchstart`, `touchmove`, `touchend`) et appelle `preventDefault()` dès que le geste est clairement horizontal : Safari ne peut plus l'annuler. Le code est celui de l'onglet « Glissement iPhone & mise en page ».
@@ -604,9 +873,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V5.5)
+## Mettre à jour l'app (ex. passer à la V5.7)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip, accepte de remplacer les fichiers existants, puis Commit. **En V5.5, le dossier `js/app/` est nouveau** (8 fichiers : `1-core.js`, `2-aujourdhui.js`, `3-journal.js`, `4-plan.js`, `5-sport.js`, `6-marche.js`, `7-moi.js`, `8-main.js`) : glisse bien le dossier `js` entier. **`js/app.js` ne sert plus** : supprime-le du dépôt (ouvre-le sur GitHub → ⋯ → Delete file → Commit), sinon il reste en ligne pour rien (il ne gêne pas l'app). Fichiers changés : `index.html`, `styles.css`, `sw.js`, `LISEZMOI.md`, et dans `js/` : `engine.js`, `recipes.js`, `catalogue.js`, `catalogue-extra.js`, `sport.js`, `exercises.js`, `activity.js`, `device.js`. Les dossiers `tests/` et `captures/` ne servent pas à l'app sur l'iPhone (tu peux ne pas les envoyer). Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. Tes données sont conservées. Dans Moi, la version affichée doit être **V5.5** ; au premier lancement, une bannière « Mise à jour V5.5 installée » s'affiche. Ensuite, fais les 9 tests du glissement (en haut de ce fichier).
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (sauf `tests/` et `captures/` si tu veux), accepte de remplacer les fichiers existants, puis Commit. **3 fichiers nouveaux en V5.7** : `js/shelf.js`, `js/stock.js` et `js/app/9-stock.js` (glisse le dossier `js` entier, c'est plus simple : sans eux l'app ne démarre pas). Fichiers changés : `index.html`, `sw.js`, `styles.css`, `LISEZMOI.md`, `js/engine.js`, `js/scanner.js`, `scriptable/ma-seche-widget.js` et, dans `js/app/`, `1-core.js`, `2-aujourdhui.js`, `3-journal.js`, `4-plan.js`, `5-sport.js`, `7-moi.js`, `8-main.js`. Aucun fichier supprimé. Le dossier `captures/` ne sert pas à l'app (tu peux effacer les anciennes captures de la V5.5). Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. Tes données sont conservées, ton stock passe en lots tout seul. Dans Moi, la version affichée doit être **V5.7** ; au premier lancement, une bannière « Mise à jour V5.7 installée » s'affiche. Ensuite : **recopie le script Scriptable** (🔔 → « Installer en 2 minutes » → Copier le script, colle-le à la place de l'ancien dans Scriptable), puis 🔔 → Envoyer vers l'iPhone, et fais les tests en haut de ce fichier.
 
 ## Sauvegarde
 

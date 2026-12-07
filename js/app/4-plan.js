@@ -129,16 +129,18 @@
     const checkRows = SP.rows.filter(r => r.l.stock && !r.l.have && !r.l.covered);
     h += '<details class="card mt2" id="stock-det"' + (state.ui._stockOpen ? ' open' : '') + '><summary><b>2. Déjà en stock</b> <span class="muted small">(' + (haveRows.length + covRows.length) + ')</span></summary>' +
       '<div class="small muted">Touche « 📦 J\'en ai » sur un article à acheter pour le ranger ici ; « ↩ À acheter » pour le remettre dans la liste. Appui long sur un article = plus d\'actions.</div><div class="group mt">' +
-      haveRows.map(r => '<div class="cell" data-lp="shop" data-id="' + r.l.id + '" data-flash="' + r.l.id + '">' + thumb(r.l.id) + '<div class="grow"><div class="t small">' + esc(pn(r.pr.n)) + '</div><div class="s">besoin ' + amountTxt(r.pr, r.l.needAll) + ' · ' + (r.l.stock ? 'stock de base' : 'cette semaine') + '</div></div><button class="mini on" data-a="have-toggle" data-id="' + r.l.id + '">' + ic('undo') + ' À acheter</button></div>').join('') +
+      haveRows.map(r => '<div class="cell" data-lp="shop" data-id="' + r.l.id + '" data-flash="' + r.l.id + '">' + thumb(r.l.id) + '<div class="grow"><div class="t small">' + esc(pn(r.pr.n)) + '</div><div class="s">besoin ' + amountTxt(r.pr, r.l.needAll, true) + ' · ' + (r.l.stock ? 'stock de base' : 'cette semaine') + '</div></div><button class="mini on" data-a="have-toggle" data-id="' + r.l.id + '">' + ic('undo') + ' À acheter</button></div>').join('') +
       covRows.map(r => '<div class="cell">' + thumb(r.l.id) + '<div class="grow"><div class="t small">' + esc(pn(r.pr.n)) + '</div><div class="s">couvert par ton stock (' + amountTxt(r.pr, r.l.invG) + ')</div></div><span class="okc">✓</span></div>').join('') +
       (!haveRows.length && !covRows.length ? '<div class="cell small muted">Rien pour l\'instant.</div>' : '') + '</div>' +
-      (checkRows.length ? '<div class="xs muted mt">Stock de base à vérifier au kot :</div><div class="group mt">' + checkRows.map(r => '<div class="cell" data-lp="shop" data-id="' + r.l.id + '">' + thumb(r.l.id) + '<div class="grow"><div class="t small">' + esc(pn(r.pr.n)) + '</div><div class="s">besoin ' + amountTxt(r.pr, r.l.needAll) + (r.l.invG ? ' · en stock ' + amountTxt(r.pr, r.l.invG) : '') + '</div></div><button class="mini" data-a="have-toggle" data-id="' + r.l.id + '">J\'en ai</button></div>').join('') + '</div>' : '') + '</details>';
+      (checkRows.length ? '<div class="xs muted mt">Stock de base à vérifier au kot :</div><div class="group mt">' + checkRows.map(r => '<div class="cell" data-lp="shop" data-id="' + r.l.id + '">' + thumb(r.l.id) + '<div class="grow"><div class="t small">' + esc(pn(r.pr.n)) + '</div><div class="s">besoin ' + amountTxt(r.pr, r.l.needAll, true) + (r.l.invG ? ' · en stock ' + amountTxt(r.pr, r.l.invG) : '') + '</div></div><button class="mini" data-a="have-toggle" data-id="' + r.l.id + '">J\'en ai</button></div>').join('') + '</div>' : '') + '</details>';
     // 3. Liste du mois
     h += '<button class="card slim-row" style="width:100%;text-align:left;font:inherit;color:inherit" data-a="cview" data-v="mois"><span style="font-size:var(--t-20)">🗓️</span><div class="grow"><div class="t">3. Liste du mois</div><div class="s">Vue globale : stock à acheter 1 fois + frais par semaine</div></div><span class="arrow-btn">↗</span></button>';
     h += '<details class="more card"><summary>Options</summary><div class="row"><label class="row grow small"><span class="toggle"><input type="checkbox" data-a="hidechecked" ' + (state.ui.hideChecked ? 'checked' : '') + '><span></span></span>Masquer le coché</label><button class="link-btn" data-a="shop-uncheck">Tout décocher</button></div><div class="xs muted mt">Promos SuperPlus et prix : touche un prix pour le corriger. Total semaine (2 courses) : ' + euro(T.net) + '.</div></details>';
     const pct = buy.length ? done.length / buy.length * 100 : 0;
-    h += '<div class="totalbar"><div><span class="muted xs">Panier · ' + done.length + '/' + buy.length + '</span><br><b>' + euro(done.reduce((s, r) => s + cost(r), 0)) + '</b></div><div class="right"><span class="muted xs">Poids du sac</span><br><b>' + kg(bags.wb + bags.wt) + '</b></div><div class="cart-bar"><i style="width:' + pct + '%"></i></div></div>';
-    return '<div class="has-totalbar">' + h + '</div>';
+    // V5.6 (V55-04) : panier sur une seule ligne ; il reste dans la page tant que rien n'est coché, et ne flotte qu'en magasin
+    const fl = done.length > 0;
+    h += '<div class="totalbar' + (fl ? '' : ' inpage') + '" aria-label="Panier"><div class="tb-line"><b>Panier</b> ' + done.length + '/' + buy.length + ' · <b>' + euro(done.reduce((s, r) => s + cost(r), 0)) + '</b> · ' + kg(bags.wb + bags.wt) + '</div><div class="cart-bar"><i style="width:' + pct + '%"></i></div></div>';
+    return '<div class="' + (fl ? 'has-totalbar' : '') + '">' + h + '</div>';
   }
   /* Mode « Courses Express Delhaize » : un article à la fois, ouverture dans l'app Delhaize, retour = article suivant */
   function expressItems() {
@@ -217,7 +219,7 @@
     h += '<div class="card"><div class="day-nav">' + (pk ? '<button class="icon-btn" data-a="day" data-k="' + pk.key + '" aria-label="' + esc(DAY_NAMES[pk.key]) + '">' + ic('chevL') + '</button>' : '<span class="icon-sp"></span>') + '<h2>' + DAY_NAMES[key] + ' ' + esc(fmtDayDate(day.date)) + '</h2>' + (nk ? '<button class="icon-btn" data-a="day" data-k="' + nk.key + '" aria-label="' + esc(DAY_NAMES[nk.key]) + '">' + ic('chevR') + '</button>' : '<span class="icon-sp"></span>') + '</div>' +
       '<div class="seg mt">' + ['repos', 'muscu', 'marche', 'marche2'].map(ty => '<button class="' + ((state.week.dayTypes[key] || day.type) === ty ? 'on' : '') + '" data-a="dtype" data-k="' + key + '" data-t="' + ty + '">' + TYPE_ICON[ty] + '</button>').join('') + '</div>' +
       pbar('k', day.partial ? 'Calories planifiées' : 'Calories prévues', m.kcal, st.kcal, 'kcal') + (day.partial ? '<div class="xs muted tab">Cible du jour ' + fmtInt(t.kcal) + ' kcal, dont ' + fmtInt(m.kcal) + ' planifiés : le reste est libre (' + (day.key === 'ven' ? 'week-end dès vendredi midi' : 'avant ton retour au kot') + ').</div>' : '') +
-      '<div class="macro-line">Protéines <b>' + r0(m.p) + '</b>/' + r0(st.p) + ' g · Glucides <b>' + r0(m.c) + '</b> g · Lipides <b>' + r0(m.f) + '</b> g</div>';
+      '<div class="macro-line"><span class="nw">Protéines <b>' + r0(m.p) + '</b>/' + r0(st.p) + ' g</span> · <span class="nw">Glucides <b>' + r0(m.c) + '</b> g</span> · <span class="nw">Lipides <b>' + r0(m.f) + '</b> g</span></div>';
     if (day.partial) h += '<div class="xs muted mt">' + (key === 'dim' ? 'Dimanche : seul le souper fait partie de ta semaine.' : 'Vendredi : déjeuner et dîner, puis week-end souple.') + '</div>';
     h += '<div class="row mt"><button class="btn sm gray grow" data-a="journal-open">' + ic('book') + ' Journal des repas</button></div>';
     h += '</div>';
@@ -236,9 +238,9 @@
   function viewCourses() {
     const v = state.ui.coursesView;
     let h = header('Courses', 'Delhaize · SuperPlus ' + spName(), '<button class="icon-btn" data-a="scan-open" aria-label="Scanner">' + ic('scan') + '</button>');
-    h += '<main><div class="seg" data-swipe style="margin:4px 0 4px">' + [['liste', 'Semaine'], ['mois', 'Mois'], ['stock', 'Stock'], ['catalogue', 'Catalogue']].map(x => '<button class="' + (v === x[0] ? 'on' : '') + '" data-a="cview" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+    h += '<main><div class="seg" data-swipe style="margin:4px 0 4px">' + [['liste', 'Semaine'], ['mois', 'Mois'], ['stock', 'Stock'], ['catalogue', 'Produits']].map(x => '<button class="' + (v === x[0] ? 'on' : '') + '" data-a="cview" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
     if (v === 'liste' || !v) h += weekStatus() === 'proposal' ? '<div class="banner info"><span style="font-size:var(--t-20)">📝</span><div class="grow small"><b>Liste provisoire</b>Elle suit ta semaine proposée. Valide ta semaine (au plus tard lundi 8 h) pour figer ta liste de lundi.</div><button class="btn sm" data-a="wk-open">Ma semaine</button></div>' : ''; // V5.4
-    h += v === 'catalogue' ? viewCatalogue() : v === 'stock' ? viewStock() : v === 'mois' ? viewMois() : viewListe();
+    h += v === 'catalogue' ? viewCatalogue() : v === 'stock' ? stockView() : v === 'mois' ? viewMois() : viewListe();
     return h + '</main>';
   }
   /* ---------- Mode cuisine ---------- */
@@ -254,8 +256,8 @@
     let h = '<div class="full"><div class="full-top"><button class="icon-btn" data-a="ov-close" aria-label="Fermer">' + ic('x') + '</button><div class="ttl"><b>' + (reheat ? 'Réchauffer · ' : '') + esc(mealTitle(meal)) + '</b>' + awakeLabel() + '</div><button class="icon-btn" data-a="cook-view" data-v="steps" aria-label="Une étape par écran">' + ic('play') + '︎</button></div>';
     h += '<div class="timers" id="timers">' + timersHTML() + '</div>';
     h += '<div class="full-body"><div class="card"><div class="small muted">' + (reheat ? 'Ton reste de ce midi' : bt ? 'Quantités pour 2 portions (ce soir + demain midi)' : 'Ta portion (cuisinée de zéro)') + '</div><div class="ing">' +
-      meal.items.filter(i => i.role !== 'S').map(it => '<button class="cell tap" data-a="prod" data-id="' + it.id + '" data-g="' + (it.g || 0) + '">' + thumb(it.id) + '<span class="n">' + esc(pn(it.pr.n)) + '</span><span class="q small">' + esc(fmtQty(it.pr, qty[it.id] || it.g, { noCooked: true })) + '</span></button>').join('') +
-      (reheat ? '' : meal.items.filter(i => i.role === 'S').map(it => '<div class="cell"><span class="n small">' + esc(pn(it.pr.n)) + '</span><span class="q small">' + esc(it.txt) + '</span></div>').join('')) + '</div></div>';
+      meal.items.filter(i => i.role !== 'S').map(it => '<button class="cell tap" data-a="prod" data-id="' + it.id + '" data-g="' + (it.g || 0) + '">' + thumb(it.id) + '' + qtyPair(esc(pn(it.pr.n)), fmtQty(it.pr, qty[it.id] || it.g, { noCooked: true }), 'n') + '</button>').join('') +
+      (reheat ? '' : meal.items.filter(i => i.role === 'S').map(it => '<div class="cell">' + qtyPair(esc(pn(it.pr.n)), it.txt, 'n small') + '</div>').join('')) + '</div></div>';
     if (!reheat) h += '<div class="card">' + mepHTML(meal, ov.date, bt) + '</div>';
     let n = 0;
     h += '<div class="card">' + steps.map((st, i) => {
@@ -402,7 +404,7 @@
       (ph ? '<img class="rphoto mt" src="' + ph + '" alt="Ta photo du résultat">' : '') +
       '<label class="btn sm tint block mt" style="position:relative">📷 ' + (ph ? 'Changer ma photo du résultat' : 'Ajouter ma photo du résultat (pour savoir à quoi ça doit ressembler)') + '<input type="file" accept="image/*" data-c="recphoto" data-id="' + id + '" style="position:absolute;inset:0;opacity:0"></label>' +
       '<div class="xs muted mt">Ustensiles : ' + esc((m.tools || []).join(', ')) + '</div>' +
-      '<div class="sec-title"><b>Ingrédients</b></div><div class="group">' + m.items.map(it => '<div class="cell ing"><span class="n">' + esc(it.pr ? ingName(it.pr) : it.id) + '</span><span class="q small">' + esc(it.role === 'S' ? (it.txt || '') : fmtQty(it.pr, it.g, { noCooked: true })) + '</span></div>').join('') + '</div>' +
+      '<div class="sec-title"><b>Ingrédients</b></div><div class="group">' + m.items.map(it => '<div class="cell ing">' + qtyPair(esc(it.pr ? ingName(it.pr) : it.id), it.role === 'S' ? (it.txt || '') : fmtQty(it.pr, it.g, { noCooked: true }), 'n') + '</div>').join('') + '</div>' +
       '<div class="sec-title"><b>Étapes</b></div><div class="card">' + steps.map(st => st.indexOf('## ') === 0 ? '<div class="cook-h">' + esc(st.slice(3)) + '</div>' : '<div class="step-c"><span class="num">' + (++n) + '</span><div class="txt">' + esc(st) + '</div></div>').join('') + '</div>' +
       '<div class="xs muted">Conservation : ' + (m.batch ? '1 jour au frigo en boîte fermée' : 'à manger tout de suite') + ' · macros ' + (m.items.every(it => it.role === 'S' || !it.pr || it.pr.ms === 'label') ? 'd\'étiquette' : 'estimées') + '</div>');
   }
@@ -459,8 +461,8 @@
     h += '<div class="timers" id="timers">' + timersHTML() + '</div><div class="cprog" aria-hidden="true"><i style="width:' + Math.round(k / (N + 1) * 100) + '%"></i></div><div class="full-body cstep-body">';
     if (k === 0) {
       h += '<div class="cs-kick">Avant d\'allumer les taques</div><div class="card"><div class="small muted">' + (bt ? 'Quantités pour 2 portions (ce soir + demain midi)' : 'Ta portion') + '</div><div class="ing">' +
-        meal.items.filter(i => i.role !== 'S').map(it => '<div class="cell">' + thumb(it.id) + '<span class="n">' + esc(pn(it.pr.n)) + '</span><span class="q small">' + esc(fmtQty(it.pr, qty[it.id] || it.g, { noCooked: true })) + '</span></div>').join('') +
-        meal.items.filter(i => i.role === 'S').map(it => '<div class="cell"><span class="n small">' + esc(pn(it.pr.n)) + '</span><span class="q small">' + esc(it.txt) + '</span></div>').join('') + '</div></div>' +
+        meal.items.filter(i => i.role !== 'S').map(it => '<div class="cell">' + thumb(it.id) + '' + qtyPair(esc(pn(it.pr.n)), fmtQty(it.pr, qty[it.id] || it.g, { noCooked: true }), 'n') + '</div>').join('') +
+        meal.items.filter(i => i.role === 'S').map(it => '<div class="cell">' + qtyPair(esc(pn(it.pr.n)), it.txt, 'n small') + '</div>').join('') + '</div></div>' +
         '<div class="card">' + mepHTML(meal, ov.date, bt) + '</div>';
     } else if (k <= N) {
       const i = idx[k - 1]; const st = steps[i]; const m = /^Taque (\d)\s*—\s*/.exec(st); const body = m ? st.slice(m[0].length) : st;
@@ -541,7 +543,7 @@
     }
     h += '<div class="row wrap"><button class="btn sm tint grow" data-a="shop-share">' + ic('share') + ' Partager la liste</button><button class="btn sm tint grow" data-a="prot-cmp">Comparateur protéines</button></div>';
     h += '<div class="sec-title"><b>Articles libres</b><span>' + man.filter(x => !x.done).length + '</span></div><div class="group">' + man.map((x, i) => '<div class="item' + (x.done ? ' checked' : '') + '" data-a="man-chk" data-i="' + i + '"><span class="box"></span><div class="main"><div class="name">' + esc(x.n) + '</div></div><div class="side"><button class="mini" data-a="man-del" data-i="' + i + '" aria-label="Supprimer">' + ic('x') + '</button></div></div>').join('') +
-      '<div class="cell"><input type="text" id="man-n" class="grow" placeholder="Papier toilette, éponges…" enterkeyhint="done"><button class="btn sm" data-a="man-add">' + ic('plus') + '</button></div></div>';
+      '<div class="cell"><input type="text" id="man-n" class="grow" placeholder="Ex. éponges" enterkeyhint="done"><button class="btn sm" data-a="man-add">' + ic('plus') + '</button></div></div>';
     return h;
   }
   function shopShareText() {
@@ -585,7 +587,7 @@
     }
     const when = e => { const d = daysBetween(today, e); return d < 0 ? 'hier' : d === 0 ? 'aujourd\'hui' : d === 1 ? 'demain' : 'dans 2 jours'; };
     return '<div class="banner info"><span style="font-size:var(--t-20)">⏳</span><div class="grow small"><b>À utiliser vite</b>' + list.slice(0, 4).map(x => esc(pn(CAT_INDEX[x.id].n)) + ' (' + when(x.exp) + ')').join(', ') +
-      (sugg ? '<div class="row mt"><button class="btn sm" data-a="swap-do" data-k="' + DAY_KEYS[ti] + '" data-j="' + sugg.j + '">Avancer « ' + esc(sugg.tpl.n.split(',')[0]) + ' » à ce soir</button></div>' : '') + '</div></div>';
+      '<div class="row mt" style="gap:8px;flex-wrap:wrap">' + (sugg ? '<button class="btn sm" data-a="swap-do" data-k="' + DAY_KEYS[ti] + '" data-j="' + sugg.j + '">Avancer « ' + esc(sugg.tpl.n.split(',')[0]) + ' » à ce soir</button>' : '') + '<button class="btn sm gray" data-a="st-goto">Voir le stock</button></div></div></div>';
   }
   /* =====================================================================
    * V5.4 — FONCTION 1 « MES ALIMENTS » · FONCTION 2 « MES PLATS » · FONCTION 3 « MA SEMAINE »
@@ -652,7 +654,7 @@
     let h = '<div class="card small">Un nom simple par aliment ; ta liste de courses garde le produit Delhaize exact.' +
       '<div class="row wrap mt gout-legend"><span class="b ok">' + ic('check') + ' j\'aime · ' + cnt.on + '</span><span class="b">' + ic('pause') + ' en pause · ' + cnt.pause + '</span><span class="b">' + ic('square') + ' pas pour moi · ' + cnt.off + '</span><span class="b">' + ic('lock') + ' verrouillé · ' + cnt.lock + '</span>' + infoBtn('Mes goûts', 'Coche ce que tu aimes. La pause dure 2 ou 4 semaines : l\'aliment se recoche tout seul. « Pas pour moi » : il est remplacé par un équivalent quand il y en a un, sinon ses plats sont masqués. Les amandes (allergie) et les produits avec lactose sont verrouillés : on les déverrouille dans Mon profil, avec une confirmation.') + '</div></div>';
     if (trial.length) h += '<div class="banner info"><span style="font-size:var(--t-20)">🧪</span><div class="grow small"><b>À l\'essai</b>' + trial.map(k => esc(foodName(k))).join(', ') + ' : proposé une fois dans un plat où il y en a peu, puis je te demande si tu gardes.</div></div>';
-    h += '<input type="search" id="food-q" class="food-q" placeholder="🔎 Chercher un aliment (ex. saumon, riz)" autocomplete="off" aria-label="Chercher un aliment">';
+    h += '<input type="search" id="food-q" class="food-q" placeholder="Chercher un aliment" autocomplete="off" aria-label="Chercher un aliment">';
     let cur = null;
     bank.forEach(e => {
       if (e.r !== cur) { if (cur) h += '</div>'; cur = e.r; const R = RAYONS.find(r => r.id === e.r); h += '<div class="sec-title food-sec" data-r="' + e.r + '"><b>' + esc(R ? R.n : e.r) + '</b></div><div class="group food-grp" data-r="' + e.r + '">'; }
@@ -1046,6 +1048,8 @@
     Object.keys(state.inventory || {}).forEach(id => { const g = state.inventory[id] && state.inventory[id].g; if (g > 0 && avail[id] == null) avail[id] = g; }); // ce qu'il te reste au kot (Stock)
     const eaten = []; plan.days.forEach(d => { const r = state.days[d.date]; if (!r) return; d.meals.forEach(m => { if ((r.eaten && r.eaten[m.slot]) || (r.postponed && r.postponed[m.slot]) || (r.missed && r.missed[m.slot])) eaten.push(d.date + '|' + m.slot); }); });
     W.status = 'validated';
+    // V5.7 (ST-30) : les déjeuners / collations choisis pour finir un produit restent dans la semaine validée
+    if (typeof URG_PICK !== 'undefined') { W.mealOv = W.mealOv || {}; Object.keys(URG_PICK).forEach(k => { if (!W.mealOv[k]) W.mealOv[k] = URG_PICK[k]; }); }
     W.valid = { at: new Date().toISOString(), auto: !!auto, net: Math.round(sl.totals.net * 100) / 100, list: sl.lines.filter(l => !l.have).map(l => ({ id: l.id, packs: l.packs })), avail, eaten };
   }
   function weekAuto() {
@@ -1057,7 +1061,9 @@
   function prepareNextWeek() {
     let next = upcomingSunday(today()); if (daysBetween(state.week.start, next) < 7) next = addDays(state.week.start, 7);
     state.weekHist = rotHist().concat([state.week.dinners.slice()]).slice(-8);
-    state.week = newWeekObj(next, (state.week.seed + 104729) % 1e9, state.week.dayTypes, state.week.walkKm, state.weekHist);
+    const nextTypes = state.flags.week55next ? Object.assign({}, OPTIMAL_WEEK) : state.week.dayTypes; // V5.6 (V55-02) : nouveau calendrier à partir de la semaine suivante
+    if (state.flags.week55next) { state.flags.week55next = false; state.flags.week55 = true; }
+    state.week = newWeekObj(next, (state.week.seed + 104729) % 1e9, nextTypes, state.week.walkKm, state.weekHist);
     const prio = Object.keys(prefsObj().foods).map(k => { const u = prefsObj().foods[k]; return u && u.trial && !u.trial.done ? trialDish(k) : null; }).filter(Boolean);
     state.week.dinners = rotGen(state.week.seed, state.weekHist, null, prio) || state.week.dinners;
     state.week.dinners = favBoost(state.week.dinners);
@@ -1068,7 +1074,10 @@
   }
   function weekReadyBanner() {
     if (weekStatus() !== 'proposal') return '';
-    return '<div class="banner info week-ready"><span style="font-size:var(--t-20)">🗓</span><div class="grow small"><b>Ta semaine est prête</b>Change, échange ou valide-la avant lundi 8 h (sinon validée automatiquement).</div><button class="btn sm" data-a="wk-open">Voir</button></div>';
+    // V5.7 (ST-13, ST-34) : avant de valider, ce qu'il te reste ; et ce qu'il faudra finir cette semaine
+    const sun = parseDate(todayISO()).getDay() === 0;
+    return '<div class="banner info week-ready"><span style="font-size:var(--t-20)">🗓</span><div class="grow small"><b>Ta semaine est prête</b>Change, échange ou valide-la avant lundi 8 h (sinon validée automatiquement).' + stockWeekLine() +
+      (sun ? '<div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm gray" data-a="st-sunday">Qu\'est-ce qu\'il te reste ?</button></div>' : '') + '</div><button class="btn sm" data-a="wk-open">Voir</button></div>';
   }
   function openXchg(k) {
     const i = DAY_KEYS.indexOf(k); const today = todayISO();
@@ -1092,7 +1101,8 @@
     });
     return D;
   }
-  /* Stock réel : déduit quand on coche un repas mangé (seulement pour les produits suivis) */
+  /* Stock réel : déduit quand on coche un repas mangé. V5.7 (ST-23, ST-32, ST-33) : par lots, le plus ancien d'abord ;
+     un souper fait en double laisse un reste cuit valable 3 jours ; annuler remet les quantités dans le bon lot. */
   function applyInventory(date, slot, sign) {
     const pd = planDayFor(date); if (!pd) return;
     const meal = pd.meals.find(m => m.slot === slot); if (!meal) return;
@@ -1100,14 +1110,35 @@
       if (it.role === 'S' || !it.g) return;
       if (sign > 0 && shelfDays(it.pr) <= 7) state.consumed[it.id] = todayISO(); // V4.4 : cuisiné → plus d'alerte de péremption
       else if (sign < 0 && state.consumed[it.id] === todayISO()) delete state.consumed[it.id];
-      const inv = state.inventory[it.id]; if (!inv) return;
-      inv.g = Math.max(0, inv.g - sign * it.g / (it.pr.ed || 1)); inv.date = todayISO();
     });
+    stockOnMeal(date, slot, sign, meal, pd);
+  }
+  /* V5.7 (V56-02) : à droite seulement la quantité courte (« 75 g », « 150 g », « 5 g ») sur une ligne ;
+     les précisions (« 3 tranches », « sans peau », « ≈ 1 c. à café », « sec · ≈ 180 g cuit ») en petit gris sous le nom. */
+  function splitQty(txt) {
+    txt = String(txt || '').trim();
+    const SP = /^([\d½¼¾⅓⅔]+(?:[.,\/]\d+)?\s?(?:c\.\s?à\s?(?:café|soupe)|pincées?|tranches?|gousses?|poignées?|pièces?|sachets?|boîtes?|pots?|œufs?|filets?|feuilles?|brins?))(?![\p{L}])/u;
+    const U = /(\d+(?:[.,]\d+)?)\s?(?:g|ml|kg|l)(?![\p{L}])/u, tidy = x => x.replace(/\s*→\s*/g, ' · ').replace(/^[\s·,]+|[\s·,]+$/g, '').trim();
+    const m = /^(.*?)\s*\((.*)\)$/.exec(txt);
+    if (m) {
+      const a = m[1], b = m[2];
+      const ma = U.exec(a); if (ma && ma.index === 0) return { q: ma[0], note: tidy([a.slice(ma[0].length), b].join(' · ')) };
+      const mb = U.exec(b); if (mb) return { q: mb[0], note: tidy([a, b.replace(mb[0], '')].map(x => x.trim()).filter(Boolean).join(', ')) };
+      const sa = SP.exec(a); if (sa) return { q: sa[1], note: tidy([a.slice(sa[0].length), b].map(x => x.trim()).filter(Boolean).join(' · ')) };
+      return { q: a, note: tidy(b) };
+    }
+    const mm = U.exec(txt); if (mm && mm.index === 0) return { q: mm[0], note: tidy(txt.slice(mm[0].length)) };
+    const ms = SP.exec(txt); if (ms) return { q: ms[1], note: tidy(txt.slice(ms[0].length)) }; // « 1 c. à café rase (eau) + 2 pincées » → « 1 c. à café », le reste en petit
+    return { q: txt, note: '' };
+  }
+  function qtyPair(nameHTML, txt, cls, extra) {
+    const s = splitQty(txt); const why = [extra, esc(s.note)].filter(Boolean).join(' · ');
+    return '<span class="' + (cls || 'n') + '">' + nameHTML + (why ? '<span class="why">' + why + '</span>' : '') + '</span><span class="q small' + (s.q.length > 16 ? ' long' : '') + '">' + esc(s.q) + '</span>';
   }
   /* V5.5 (UX-01) : toujours le nom à gauche, la quantité à droite, en colonne alignée */
   function itemCell(it) {
     const pr = it.pr;
-    if (it.role === 'S') return '<div class="cell ing"><span class="n">' + esc(ingName(pr)) + (it.opt ? '<span class="why">facultatif</span>' : '') + '</span><span class="q small">' + esc(it.txt) + '</span></div>';
+    if (it.role === 'S') return '<div class="cell ing">' + qtyPair(esc(ingName(pr)), it.txt, 'n', it.opt ? 'facultatif' : '') + '</div>';
     const why = [];
     if (it.label) why.push(esc(it.label));
     if (it.forced) why.push('reste à finir');
@@ -1117,7 +1148,7 @@
       const pref = PREF_SUBS[it.replaced] && PREF_SUBS[it.replaced].id === it.id && !state.week.subs[it.replaced]; // V5.4 : aliment décoché
       if (!auto) why.push(pref ? 'à la place de : ' + esc(lowerName(o.s || o.n)) + ' (décoché)' : (it.lockSub ? 'rupture : ' : '') + 'à la place de : ' + esc(lowerName(ingName(o))));
     }
-    return '<button class="cell tap ing" data-a="prod" data-id="' + it.id + '" data-g="' + (it.g || 0) + '">' + thumb(it.id) + '<span class="n">' + esc(ingName(pr)) + (why.length ? '<span class="why">' + why.join(' · ') + '</span>' : '') + '</span><span class="q small">' + esc(fmtQty(pr, it.g)) + '</span></button>';
+    return '<button class="cell tap ing" data-a="prod" data-id="' + it.id + '" data-g="' + (it.g || 0) + '">' + thumb(it.id) + qtyPair(esc(ingName(pr)), fmtQty(pr, it.g), 'n', why.join(' · ')) + '</button>';
   }
   /* ---------- Étapes de recette (sections « ## », partage, réchauffage) ---------- */
   function lunchMealFor(meal) {
@@ -1294,7 +1325,7 @@
   function itemRow(l, isStock) {
     const pr = l.pr; const net = l.cost - l.discount; const store = state.ui.storeMode;
     let sub = l.packs + ' × ' + esc(pr.u);
-    if (l.needG > 0) sub += ' · besoin ' + (pr.g === 'oeufs' ? Math.round(l.needG / pr.unit) + ' œufs' : pr.g === 'lait' ? l.needG + ' ml' : l.needG + ' g');
+    if (l.needG > 0) sub += ' · besoin ' + (pr.g === 'oeufs' ? Math.round(l.needG / pr.unit) + ' œufs' : pr.g === 'lait' ? l.needG + ' ml' : amountTxt(pr, l.needG, true));
     if (l.invG > 0) sub += ' (déjà ' + l.invG + ' g)';
     const tags = [];
     if (l.rate) tags.push('<span class="sp">−10 %</span>');
@@ -1310,7 +1341,8 @@
       '<div class="main"><div class="name">' + (RECO[l.id] ? '<span class="star" title="' + esc(RECO[l.id].why) + '">★</span>' : '') + esc(pn(pr.n)) + '</div><div class="sub">' + sub + '</div>' + (tags.length ? '<div class="meta">' + tags.join(' · ') + '</div>' : '') + '</div><div class="side">' + side + '</div></div>';
   }
   /* ---------- Mois complet ---------- */
-  function amountTxt(pr, g) {
+  function amountTxt(pr, g, pinch) {
+    if (g < 1 && pr.g !== 'oeufs' && pr.g !== 'lait' && !(pr.unit && pr.unitLabel)) return g >= 0.5 ? '< 1 g' : g > 0 || pinch ? 'une pincée' : '0 g'; // V5.6 (V55-05) : plus de « besoin 0 g » pour les épices
     g = Math.round(g);
     if (pr.g === 'oeufs') return Math.round(g / pr.unit) + ' œufs';
     if (pr.g === 'lait') return g >= 1000 ? fmtN(g / 1000, 1) + ' L' : g + ' ml';
@@ -1394,7 +1426,7 @@
   function viewCatalogue() {
     const f = state.ui.catFilter;
  let h = '<button class="card slim-row" style="width:100%;text-align:left;font:inherit;color:inherit" data-a="foods-open"><span style="font-size:var(--t-20)">⭐</span><div class="grow"><div class="t">Mes aliments</div><div class="s">' + Object.keys(foodsState()).length + ' scannés ou saisis · analyse, journal rapide, recettes</div></div><span class="arrow-btn">↗</span></button>';
-    h += '<div class="card"><input type="search" id="cat-search" placeholder="Rechercher (poulet, skyr, riz…)" data-c="search">' +
+    h += '<div class="card"><input type="search" id="cat-search" placeholder="Rechercher" data-c="search">' +
       '<div class="chips mt">' + [['tous', 'Tous'], ['reco', '★ Recommandés'], ['prixe', 'Prix estimés'], ['macrov', 'Vérifiés'], ['photo', 'Sans photo'], ['corr', 'Corrigés']].map(c => '<button class="chip ' + (f === c[0] ? 'on' : '') + '" data-a="catfilter" data-f="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
       '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="showexcl" ' + (state.ui.showExcl ? 'checked' : '') + '><span></span></span><span class="grow">Afficher les produits exclus (allergie, champignons, riches en lactose…) : ' + CATALOGUE.filter(c => !isAllowed(c)).length + '</span></label>' +
       '<div class="xs muted mt">' + CATALOGUE.filter(c => isAllowed(c)).length + ' produits · prix du ' + esc(fmtDayDate(CATALOGUE_DATE)) + ' · ★ = meilleur choix de sa famille · ≈ = prix estimé</div></div>';

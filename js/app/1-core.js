@@ -3,8 +3,8 @@
  * Les fonctions sont déclarées dans les modules ; tout ce qui s'exécute au chargement est dans 8-main.js. */
 'use strict';
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '5.5.0';
-  const APP_LABEL = 'V5.5';
+  const APP_VERSION = '5.7.0';
+  const APP_LABEL = 'V5.7';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -12,7 +12,9 @@
  // V5.1 : la marque du magasin n'est affichée qu'une fois, en haut
   const todayISO = () => fmtISO(new Date());
   const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-  const fmtN = (v, d) => (Math.round(v * Math.pow(10, d || 0)) / Math.pow(10, d || 0)).toString().replace('.', ',');
+  // V5.6 (V55-01) : LA fonction d'affichage des nombres : virgule décimale, espace fine insécable (U+202F) pour les milliers.
+  const nf = (v, d) => { const k = Math.pow(10, d || 0), x = Math.round((+v || 0) * k) / k, s = String(Math.abs(x)).split('.'); return (x < 0 ? '-' : '') + s[0].replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (s[1] ? ',' + s[1] : ''); };
+  const fmtN = nf;
   const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   /* =====================================================================
    * ÉTAT & MIGRATION (V1 → V1.1 → V2 → V3, sans perte)
@@ -41,7 +43,7 @@
    * hist = soupers des semaines précédentes (pas deux fois le même plat en moins de 4 semaines). */
   function rotHist() { return (state && state.weekHist || []).filter(Array.isArray).slice(-8); }
  // 8 semaines en mémoire, 3 interdites
-  function rotGen(seed, hist, fixed, prio) { return generateDinners(seed, Object.assign(rotOpts(state), { hist: hist || rotHist(), fixed, prio })); }
+  function rotGen(seed, hist, fixed, prio) { return generateDinners(seed, Object.assign(rotOpts(state), { hist: hist || rotHist(), fixed, prio, urgent: stockUrgentIdx(state.week.start) })); }
  // V5.4 : prio = plat d'essai d'un aliment recoché
   function newWeekObj(start, seed, dayTypes, walkKm, hist) {
     const dinners = generateDinners(seed, { hist: hist || [], thuFresh: true });
@@ -115,7 +117,7 @@
     s.steps = s.steps || {}; if (s.steps.fixed == null) { s.steps.fixed = true; s.steps.fixedGoal = s.steps.fixedGoal || 10000; }
     if (!s.flags.sp55) {
       const dt = s.week.dayTypes || {};
-      if (['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'].every(k => (dt[k] || 'repos') === OPTIMAL_WEEK_V3[k])) { s.week.dayTypes = Object.assign({}, OPTIMAL_WEEK); s.flags.week55 = true; }
+      if (['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'].every(k => (dt[k] || 'repos') === OPTIMAL_WEEK_V3[k])) s.flags.week55next = true; // V5.6 (V55-02) : la semaine en cours garde ses 7 types de jours ; le calendrier A · B · C s'applique à la semaine suivante (ou dès maintenant si tu le demandes)
       s.flags.sp55 = true;
     }
     const seenBefore = s.ui && s.ui.seenVersion;
@@ -376,6 +378,7 @@
   function render() {
     applyUserExclusions(); expirePromos(todayISO());
     if (daysBetween(state.week.start, todayISO()) >= 7) { const nx = prepareNextWeek(); save(true); setTimeout(() => toast('🗓 Ta semaine du ' + fmtDayDate(nx) + ' est prête : à valider avant lundi 8 h'), 300); } // V5.4
+    stockPrep(); // V5.7 : stock en lots à jour, produits à finir (ST-30) pour une semaine encore à valider
     plan = buildWeek(state);
     if (syncFromCoach()) plan = buildWeek(state);
     weekAuto(); // V5.4 : validation automatique le lundi à 8 h
@@ -398,7 +401,7 @@
     const changed = render._lastTab !== tab; render._lastTab = tab;
     const keepY = changed ? 0 : window.scrollY; // V4.3 : on ne remonte jamais en haut sur une simple action
     $('#app').innerHTML = '<div class="' + (changed ? 'view' : '') + '">' + body + '</div>' + nav;
-    const tbar = document.querySelector('#app main .totalbar'); if (tbar) $('#app').appendChild(tbar); // V5.5 (S-01) : la barre fixe ne glisse pas avec la page
+    const tbar = document.querySelector('#app main .totalbar:not(.inpage)'); if (tbar) $('#app').appendChild(tbar); // V5.5 (S-01) : la barre fixe ne glisse pas avec la page
     fitNav(); requestAnimationFrame(fitNav);
     if (!changed && Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, keepY);
     if (state.ui._flash) { const f = state.ui._flash; state.ui._flash = null; document.querySelectorAll('[data-flash="' + f + '"]').forEach(el => { el.classList.add('flash'); }); }
@@ -425,10 +428,10 @@
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
     return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée · tes données et réglages sont conservés</b><ul>' +
-      '<li>Glisser d\'une page à l\'autre marche enfin sur iPhone (Aujourd\'hui → Journal → Repas → Recettes → Courses → Sport → Progrès → Moi). Moi → À propos → « Tester les gestes » si un geste résiste.</li>' +
-      '<li>Sport : séances A (lundi) et B (jeudi) au kot sans poids, C (samedi) à la maison avec les haltères de 12 kg. Niveaux qui montent tout seuls, « il t\'en restait combien ? », record et médaille, séries par muscle, sac à dos lesté, version 20 min.</li>' +
-      '<li>Marche : mode poche, pause auto, annonce vocale au km, records, tronçons, zone privée autour du kot, boucles par durée avec point de passage, suivi avec alerte si tu t\'écartes.</li>' +
-      '<li>Repas : 20 g de lipides au plus par repas, 5 soupers d\'hiver, « Compose ton souper », copier un repas d\'un autre jour, micronutriments et bilan du dimanche dans Ma semaine. Changer un plat : la variété n\'est plus qu\'un avertissement orange.</li></ul>' +
+      '<li><b>Nouveau : le stock intelligent</b> (Plan → Courses → Stock). Ajoute ce que tu as acheté en une phrase (« 6 œufs, 4 pommes, 2 skyr »), en scannant les codes-barres à la suite, ou avec « Ranger mes courses ».</li>' +
+      '<li>Chaque produit a sa date : imprimée si tu la donnes, sinon estimée. L\'app te montre quoi manger en premier, en 4 couleurs, et te prévient vers 18 h s\'il y a quelque chose à finir le lendemain.</li>' +
+      '<li>Le dimanche : « Qu\'est-ce qu\'il te reste ? », un toucher par ligne. Un souper fait en double laisse un reste, valable 3 jours.</li>' +
+      '<li>Onglets plus courts (« Produits », « Séance »), quantités sur une ligne dans les fiches repas, « Lipides 39 g » ne se coupe plus.</li></ul>' +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
   /* ---------------------------------------------------------------------
@@ -630,6 +633,8 @@
     day: el => { state.ui.day = el.dataset.k; save(); render(); },
     dtype: el => { state.week.dayTypes[el.dataset.k] = el.dataset.t; save(); render(); },
     'dtype-date': el => { const date = el.dataset.date; const i = daysBetween(state.week.start, date); const k = i >= 0 && i < DAY_KEYS.length ? DAY_KEYS[i] : weekdayKey(date); state.week.dayTypes[k] = el.dataset.t; save(); render(); },
+    'week55-now': () => { state.week.dayTypes = Object.assign({}, OPTIMAL_WEEK); state.flags.week55next = false; state.flags.week55 = true; save(); render(); toast('Calendrier A · B · C appliqué dès cette semaine'); },
+    'week55-later': () => { state.flags.week55ask = 'later'; save(); render(); },
     'week-optimal': () => { state.week.dayTypes = Object.assign({}, OPTIMAL_WEEK); save(); render(); toast('Semaine optimale : séance A lundi, B jeudi, C samedi, marche mardi et mercredi, grosse marche le dimanche'); },
     'gear55-ok': () => { state.flags.gear55 = true; save(); render(); },
     eat: el => {
@@ -700,20 +705,20 @@
     have: el => { const id = el.dataset.id; if (state.stockHave[id]) delete state.stockHave[id]; else state.stockHave[id] = true; save(); render(); },
     'shop-done': () => {
       const sl = shoppingList(state, plan); let n = 0;
-      sl.lines.filter(l => l.checked && !l.have).forEach(l => { const inv = state.inventory[l.id] || (state.inventory[l.id] = { g: 0 }); inv.g += l.packs * l.pr.pk; inv.date = today(); state.bought[l.id] = today(); n++; });
+      sl.lines.filter(l => l.checked && !l.have).forEach(l => { Stock.addLot(state, { id: l.id, g: l.packs * l.pr.pk, src: 'courses' }, today()); state.bought[l.id] = today(); n++; }); Stock.sync(state); // V5.7 (ST-12) : chaque ligne reçoit sa date estimée et son lieu
       state.week.checked = {}; save(); render(); toast(n + ' produit' + (n > 1 ? 's' : '') + ' rangé' + (n > 1 ? 's' : '') + ' dans ton stock ✓');
     },
-    'inv-step': el => { const inv = state.inventory[el.dataset.id]; inv.g = Math.max(0, inv.g + (+el.dataset.d)); inv.date = today(); save(); render(); },
+    'inv-step': el => { const d = +el.dataset.d; if (d > 0) Stock.addLot(state, { id: el.dataset.id, g: d, src: 'manuel' }, today()); else Stock.consume(state, el.dataset.id, -d, today()); Stock.sync(state); save(); render(); },
     'inv-edit': el => openInvEdit(el.dataset.id, false),
     'inv-add': () => openInvEdit(null, true),
-    'inv-save': el => { const id = el.dataset.id || ($('#inv-id') && $('#inv-id').value); const g = parseFloat($('#inv-g').value); if (!id || isNaN(g)) { toast('Quantité invalide'); return; } state.inventory[id] = { g: Math.max(0, g), date: today() }; save(); closeSheet(); render(); },
-    'inv-del': el => { delete state.inventory[el.dataset.id]; save(); closeSheet(); render(); },
+    'inv-save': el => { const id = el.dataset.id || ($('#inv-id') && $('#inv-id').value); const g = parseFloat($('#inv-g').value); if (!id || isNaN(g)) { toast('Quantité invalide'); return; } const cur = Stock.availOn(state, id, '0000-00-00'); if (g > cur) Stock.addLot(state, { id, g: g - cur, src: 'manuel' }, today()); else if (g < cur) Stock.consume(state, id, cur - g, today()); Stock.sync(state); save(); closeSheet(); render(); },
+    'inv-del': el => { Stock.ensure(state, today()); state.stock.lots = state.stock.lots.filter(l => l.id !== el.dataset.id); Stock.sync(state); save(); closeSheet(); render(); },
     rupture: el => openRupture(el.dataset.id),
     mcheck: el => { const id = el.dataset.id; state.month.checked[id] = !state.month.checked[id]; save(); render(); },
     'month-uncheck': () => { state.month.checked = {}; save(); render(); },
     'month-done': () => {
       const M = monthPlan(state, monthWeeks(state, today())); let n = 0;
-      M.items.filter(i => i.kind === 'stock' && state.month.checked[i.id]).forEach(i => { const inv = state.inventory[i.id] || (state.inventory[i.id] = { g: 0 }); inv.g += i.packs * i.pr.pk; inv.date = today(); n++; delete state.month.checked[i.id]; });
+      M.items.filter(i => i.kind === 'stock' && state.month.checked[i.id]).forEach(i => { Stock.addLot(state, { id: i.id, g: i.packs * i.pr.pk, src: 'courses' }, today()); n++; delete state.month.checked[i.id]; }); Stock.sync(state);
       save(); render(); toast(n + ' produit' + (n > 1 ? 's' : '') + ' rangé' + (n > 1 ? 's' : '') + ' dans ton stock ✓');
     },
     'url-save': el => { const id = el.dataset.id; const v = ($('#url-in').value || '').trim(); if (v && !/^https:\/\/(www\.)?delhaize\.be\//.test(v)) { toast('Colle une adresse qui commence par https://www.delhaize.be/'); return; } if (v) state.urlOverrides[id] = v; else delete state.urlOverrides[id]; save(); render(); openProduct(id); toast(v ? 'Lien enregistré ✓' : 'Lien retiré'); },
@@ -725,6 +730,7 @@
     saveprice: el => { const v = parseFloat(String($('#price-in').value).replace(',', '.')); if (!(v >= 0)) { toast('Prix invalide'); return; } state.priceOverrides[el.dataset.id] = { price: Math.round(v * 100) / 100, date: today() }; save(); closeSheet(); render(); toast('Prix enregistré ✓'); },
     resetprice: el => { delete state.priceOverrides[el.dataset.id]; save(); closeSheet(); render(); },
     cview: el => { state.ui.coursesView = el.dataset.v; save(); render(); },
+    'st-goto': () => { state.ui.tab = 'courses'; state.ui.coursesView = 'stock'; save(); render(); window.scrollTo(0, 0); }, // V5.7
     'goto-cat': () => { state.ui.tab = 'courses'; state.ui.coursesView = 'catalogue'; save(); render(); window.scrollTo(0, 0); },
     catfilter: el => { state.ui.catFilter = el.dataset.f; save(); render(); },
     prod: el => (CAT_INDEX[el.dataset.id] && CAT_INDEX[el.dataset.id].user) ? openFood(CAT_INDEX[el.dataset.id].code) : openProduct(el.dataset.id, el.dataset.g ? +el.dataset.g : null, el.closest('.item') ? 'list' : null),
@@ -902,7 +908,7 @@
       SP.rows.forEach(r => {
         const id = r.l.id; const q = cfg.split ? (k === 1 ? r.p1 : r.p2) : r.l.packs; const on = cfg.split ? cfg.checked['c' + k + ':' + id] : state.week.checked[id];
         if (!on || !q) return;
-        const inv = state.inventory[id] || (state.inventory[id] = { g: 0 }); inv.g += q * r.pr.pk; inv.date = today(); state.bought[id] = today(); n++;
+        Stock.addLot(state, { id, g: q * r.pr.pk, src: 'courses' }, today()); state.bought[id] = today(); n++; // V5.7 (ST-12)
         if (cfg.split) delete cfg.checked['c' + k + ':' + id]; else delete state.week.checked[id];
       });
       if (cfg.split && k === 1) cfg.course = 2;
@@ -1000,7 +1006,7 @@
   }
   function navV5(tab) {
     return '<nav class="tabs v5">' + V5_TABS.map(t => t[0] === 'plus'
-      ? '<button class="plus-tab" data-a="plus-open" aria-label="Ajouter un repas, un aliment, de l\'eau…"><span>＋</span></button>'
+      ? '<button class="plus-tab" data-a="plus-open" aria-label="Ajouter un repas, un aliment, de l\'eau…"><span>' + ic('plus') + '</span></button>'
       : '<button class="' + (tab === t[0] ? 'on' : '') + '" data-a="tab" data-t="' + t[0] + '">' + (V5_ICONS[t[0]] || ICONS[t[0]]) + (t[0] === 'plan' && state.sport.active ? '<span class="dot-live"></span>' : '') + '<span>' + t[1] + '</span></button>').join('') + '</nav>';
   }
   function planSeg() {
@@ -1048,7 +1054,48 @@
     });
   }
   // V5.2 (V51-03) : espace des milliers garanti (« 1 650 »), même si le navigateur ne groupe pas les nombres à 4 chiffres
-  function fmtInt(n) { const v = Math.round(+n || 0); return (v < 0 ? '-' : '') + String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'); }
+  function fmtInt(n) { return nf(n, 0); }
+  /* V5.6 (V55-01) : passage typographique sur tout le texte affiché (après chaque affichage, menus, plein écran, minuteurs) :
+     espace insécable entre un nombre et son unité, même à travers une balise (« <b>49</b> g ») ; espace fine insécable
+     pour les milliers (« 1 650 ») ; plus jamais d'espace normale ni de nombre collé. Une unité ne peut plus passer seule à la ligne. */
+  const TYPO_U = "(?:kcal|kg|mg|µg|g|ml|cl|l|L|€|%|min|km|m|cm|s|h|j|pas|reps)(?![\\p{L}\\d'’])";
+  const TYPO_SP = new RegExp('(\\d)[ \\u202f](?=' + TYPO_U + ')', 'gu');
+  const TYPO_LEAD = new RegExp('^ (?=' + TYPO_U + ')', 'u');
+  const TYPO_K = /(^|[^\d,.\u202f])(\d{1,3})((?:[ \u00a0]\d{3})+)(?!\d)/g;
+  const TYPO_4 = /(^|[^\d\p{L}.,:\/\-\u202f#])(\d{4,6})(?![\d\p{L}:\/\-])(\s?(?:kcal|kg|mg|µg|g|ml|cl|l|€|%|km|m|pas)(?![\p{L}]))?/gu;
+  function typoText(t, afterDigit) {
+    let s = t;
+    if (afterDigit) s = s.replace(TYPO_LEAD, '\u00a0');
+    s = s.replace(TYPO_K, (m, a, b, c) => a + b + c.replace(/[ \u00a0]/g, '\u202f'));
+    s = s.replace(TYPO_4, (m, a, n, u) => (/^(19|20)\d\d$/.test(n) && !u) ? m : a + n.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') + (u || ''));
+    s = s.replace(TYPO_LAB, '$1\u00a0').replace(/(\d) \/ (?=\d)/g, '$1\u00a0/\u00a0');
+    return s.replace(TYPO_SP, '$1\u00a0');
+  }
+  // V5.7 (V56-03) : un libellé ne se sépare plus de sa valeur (« Lipides 39 g », « Protéines 0 / 128 g »)
+  // V5.7 (V56-03) : dans les gros titres, l'espace fine est invisible à 34 px : espace insécable normale à la place
+  const TYPO_BIG = '.headline, .hero-k, h1, .ring .in b, .big-n';
+  const TYPO_LAB = /((?<![\p{L}])(?:Protéines|Glucides|Lipides|Fibres|Sucres|Saturés|Sel|Énergie|Calories|Kcal|Eau|Poids|Pas))[ ](?=[≈~]?\s?\d)/gu;
+  const TYPO_LAB_END = /((?<![\p{L}])(?:Protéines|Glucides|Lipides|Fibres|Sucres|Saturés|Sel|Énergie|Calories|Kcal|Eau|Poids|Pas))[ ]$/u;
+  function typoFix(root) {
+    if (!root || !root.ownerDocument) return;
+    const skip = n => n.parentElement && n.parentElement.closest('script, style, textarea, input, [data-raw], svg');
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n, prev = '';
+    let prevNode = null;
+    while ((n = tw.nextNode())) {
+      const t = n.textContent; if (!t || skip(n)) continue;
+      const ad = /\d$/.test(prev);
+      if (/\d/.test(t) || ad) { let s = typoText(t, ad); if (n.parentElement.closest(TYPO_BIG)) s = s.replace(/(\d)\u202f(?=\d{3})/g, '$1\u00a0'); if (s !== t) n.textContent = s; }
+      // libellé en fin de nœud, valeur dans le nœud suivant (« Protéines <b>0</b> ») : l'espace devient insécable
+      if (prevNode && /^[≈~]?\s?\d/.test(n.textContent) && TYPO_LAB_END.test(prevNode.textContent)) prevNode.textContent = prevNode.textContent.replace(/ $/, '\u00a0');
+      if (t.trim()) { prev = n.textContent; prevNode = n; }
+    }
+  }
+  const TYPO_OBS = typeof MutationObserver !== 'undefined' ? new MutationObserver(recs => {
+    const roots = new Set(); for (const r of recs) { const el = r.target.nodeType === 3 ? r.target.parentElement : r.target; if (el) roots.add(el.closest('p, li, .cell, .card, .group, main, #sheet-card, #overlay, #toast, #app') || el); }
+    for (const el of roots) { let inside = false; for (const o of roots) if (o !== el && o.contains(el)) { inside = true; break; } if (!inside) typoFix(el); }
+    TYPO_OBS.takeRecords();
+  }) : null;
+  function typoWatch() { if (!TYPO_OBS) return; for (const id of ['app', 'sheet-card', 'overlay', 'toast']) { const el = document.getElementById(id); if (el) { typoFix(el); TYPO_OBS.observe(el, { childList: true, subtree: true, characterData: true }); } } }
   function isDark() { const t = state.ui.theme; return t === 'dark' || (t !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
   function renderOverlay() { renderOverlay0(); syncScrollLock(); }
  // V5.3 (G-01) : sur tous les chemins de sortie
@@ -1059,6 +1106,7 @@
     if (!ov) { if (overlayMounted) { if (MAP) { MAP.destroy(); MAP = null; } root.innerHTML = ''; overlayMounted = null; Scanner.stop(); } return; }
     if (ov.type === 'pcam') { if (overlayMounted !== 'pcam') { root.innerHTML = pcamHTML(); overlayMounted = 'pcam'; pcamStart(); } return; }
     if (ov.type === 'gestes') { if (overlayMounted !== 'gestes') { if (MAP) { MAP.destroy(); MAP = null; } root.innerHTML = gestesHTML(); overlayMounted = 'gestes'; gestesStart(); } return; } // V5.5 (S-01)
+    if (ov.type === 'sscan') { if (MAP) { MAP.destroy(); MAP = null; } if (overlayMounted !== 'sscan') { root.innerHTML = sscanHTML(); overlayMounted = 'sscan'; sscanStart(); } else sscanPanel(); return; } // V5.7 (ST-10)
     if (ov.type === 'scan') { if (MAP) { MAP.destroy(); MAP = null; } if (overlayMounted !== 'scan') { root.innerHTML = scanHTML(); overlayMounted = 'scan'; startScan(); } return; }
     if (ov.type === 'map') { const key = 'map:' + ov.mode + ':' + (ov.id || ''); if (overlayMounted !== key) { overlayMounted = key; mountMap(ov); } else { if (MAP) MAP.setDark(isDark()); mapPanel(); } return; }
     if (MAP) { MAP.destroy(); MAP = null; }
@@ -1091,11 +1139,15 @@
   }
   /* Pourquoi un geste qui démarre ici ne changerait pas de page (null = il peut) : partagé avec « Tester les gestes » */
   function swipeBlockReason(target, x) {
+    swipeBlockReason.strict = false;
     const s = document.getElementById('sheet');
     if ((s && !s.classList.contains('hidden')) || document.querySelector('#overlay .full')) return 'un menu ou un plein écran est ouvert';
     if (x < SWIPE.EDGE || x > innerWidth - SWIPE.EDGE) return 'à moins de 20 px du bord (retour arrière de Safari)';
     if (!target.closest || !target.closest('main')) return 'hors du contenu de la page';
-    const b = target.closest(SWIPE.BLOCK); if (b) return 'zone qui a déjà son geste (' + (b.className && typeof b.className === 'string' ? '.' + b.className.split(' ')[0] : b.tagName.toLowerCase()) + ')';
+    let b = target.closest(SWIPE.BLOCK);
+    // V5.6 (V55-08) : sur un graphique, un geste qui démarre dans la marge (24 px de chaque côté) et reste très horizontal change quand même de page
+    if (b && b.matches('.chart-wrap, .wchart')) { const r = b.getBoundingClientRect(); if (x - r.left < 24 || r.right - x < 24) { swipeBlockReason.strict = true; b = null; } }
+    if (b) return 'zone qui a déjà son geste (' + (b.className && typeof b.className === 'string' ? '.' + b.className.split(' ')[0] : b.tagName.toLowerCase()) + ')';
     for (let e = target; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowX) && e.scrollWidth > e.clientWidth + 2) return 'zone qui défile sur le côté'; }
     if (swipeCurrent(swipePageList()) < 0) return 'page hors de la suite';
     return null;
@@ -1104,6 +1156,7 @@
   function gestesHTML() {
     return '<div class="full gestes"><div class="full-top"><button class="icon-btn" data-a="ov-close" aria-label="Fermer">' + ic('x') + '</button><div class="ttl"><b>Tester les gestes</b><span>ce que l\'app reçoit de ton iPhone</span></div><button class="btn sm gray" data-a="gestes-copy">Copier</button></div>' +
       '<div class="full-body"><p class="small">Glisse dans la zone grise, en ligne droite puis un peu en diagonale. La carte doit suivre ton doigt. Si un geste ne marche pas sur une page, refais-le, reviens ici et envoie une capture.</p>' +
+      '<p class="small"><b>Sur les pages, glisse sur un espace vide, pas sur un graphique ou une ligne du journal</b> : ils gardent leur propre geste. Sur un graphique, tu peux aussi partir de sa marge, tout près du bord, et glisser bien à plat.</p>' + // V5.6 (V55-08)
       '<div class="gest-zone" id="gz"><div class="gest-card" id="gz-card">' + ic('gesture') + '<span>Glisse ici</span></div></div>' +
       '<div class="card" id="gz-stats"></div><div class="sec-title"><b>Derniers gestes sur les pages</b></div><div class="group" id="gz-log"></div></div></div>';
   }
@@ -1155,8 +1208,11 @@
     const pct = target ? Math.min(100, v / target * 100) : 0;
     return '<div class="pbar ' + cls + '"><div class="lab"><span>' + label + '</span><span><b>' + r0(v) + '</b> / ' + r0(target) + ' ' + unit + '</span></div><div class="track"><i style="width:' + pct + '%"></i></div></div>';
   }
-  function ring(v, target, label, color) {
-    const pct = target ? Math.min(1, v / target) : 0; const R = 48, C = 2 * Math.PI * R;
-    return '<div class="ring"><svg width="112" height="112" viewBox="0 0 112 112"><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="var(--fill)" stroke-width="11"/><circle cx="56" cy="56" r="' + R + '" fill="none" stroke="' + (color || 'var(--accent)') + '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct)) + '" style="transition:stroke-dashoffset .5s"/></svg><div class="in"><b>' + r0(v) + '</b><span>' + label + '</span></div></div>';
+  /* V5.6 (V55-11) : un seul anneau. 128 px (en rem : il suit la taille du texte de l'iPhone), trait de 10 px,
+     libellé sur deux lignes courtes ; le texte reste à 8 px ou plus du trait (test layout56). */
+  function ringHTML(pct, center, lines, color) {
+    const R = 59, C = 2 * Math.PI * R; pct = Math.max(0, Math.min(1, +pct || 0));
+    return '<div class="ring"><svg viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="' + R + '" fill="none" stroke="var(--fill)" stroke-width="10"/><circle cx="64" cy="64" r="' + R + '" fill="none" stroke="' + (color || 'var(--accent)') + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - pct)) + '" style="transition:stroke-dashoffset .5s"/></svg><div class="in"><b class="tab">' + center + '</b>' + lines.map(l => '<span>' + l + '</span>').join('') + '</div></div>';
   }
+  function ring(v, target, label, color) { return ringHTML(target ? v / target : 0, fmtInt(v), [].concat(label), color); }
   function ic(name, cls) { return '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (SVGP[name] || '') + '</svg>'; }
