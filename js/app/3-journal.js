@@ -165,11 +165,11 @@
   function unlog(date, slot) {
     const r = dayRec(date); const lg = r.log && r.log[slot];
     if (lg) {
-      if (lg.mode === 'reheat') { const lo = (state.fridge || []).find(f => f.id === lg.lo); if (lo) lo.used = false; }
+      if (lg.mode === 'reheat') { const lo = (state.fridge || []).find(f => f.id === lg.lo); if (lo) lo.used = false; applyInventory(date, slot, -1, 'reheat'); } // V5.8 (V57-01) : le reste revient dans le stock
       else {
         applyInventory(date, slot, -1);
-        // reste pas encore mangé → il disparaît et ses ingrédients reviennent ; déjà mangé → on le garde (le dîner reste loggé)
-        if (lg.mode === 'batch' && lg.lo) { const lo = state.fridge.find(f => f.id === lg.lo); if (lo && !lo.used) { applyInventory(lo.for.date, lo.for.slot, -1); state.fridge = state.fridge.filter(f => f !== lo); } }
+        // reste pas encore mangé → il disparaît (le souper annulé retire aussi son lot « Reste ») ; déjà mangé → on le garde (le dîner reste loggé)
+        if (lg.mode === 'batch' && lg.lo) { const lo = state.fridge.find(f => f.id === lg.lo); if (lo && !lo.used) { markConsumedFor(lo.for.date, lo.for.slot, -1); state.fridge = state.fridge.filter(f => f !== lo); } }
       }
       delete r.log[slot];
     } else if (r.eaten[slot]) applyInventory(date, slot, -1);
@@ -183,13 +183,15 @@
     r.log = r.log || {};
     const f = (L.pct || 100) / 100;
     const entry = { mode: L.mode, pct: L.pct || 100, at: L.at, stars: L.stars || 0, fav: !!L.fav, memo: (L.memo || '').trim(), tpl: meal.tpl.id, name: mealTitle(meal), kcal: Math.round(meal.mac.kcal * f), p: Math.round(meal.mac.p * f), c: Math.round(meal.mac.c * f), f: Math.round(meal.mac.f * f), ts: Date.now() };
-    if (L.mode === 'reheat') { const lo = leftoverFor(date, slot); if (lo) { lo.used = true; entry.lo = lo.id; } }
+    if (L.mode === 'reheat') { const lo = leftoverFor(date, slot); if (lo) { lo.used = true; entry.lo = lo.id; } applyInventory(date, slot, 1, 'reheat'); } // V5.8 (V57-01) : le réchauffé mange le lot « Reste »
     else {
-      applyInventory(date, slot, 1);
       const bt = L.mode === 'batch' && batchTarget(meal, date);
+      applyInventory(date, slot, 1, bt ? 'batch' : 'fresh');
       if (bt) {
         const lo = { id: 'lo-' + Date.now(), tpl: meal.tpl.id, name: mealTitle(meal), from: { date, slot }, for: bt, at: Date.now(), used: false };
-        state.fridge.push(lo); entry.lo = lo.id; applyInventory(bt.date, bt.slot, 1);
+        // V5.8 (V57-01) : on ne « mange » plus le dîner de demain maintenant (ça consommait le reste à peine créé) :
+        // ses ingrédients sont déjà comptés dans le souper ×2, et le lot « Reste » part quand le dîner de demain est coché.
+        state.fridge.push(lo); entry.lo = lo.id; markConsumedFor(bt.date, bt.slot, 1);
       }
     }
     if (L.photoTmp) { try { await PhotoDB.put('log-' + date + '-' + slot, L.photoTmp); if (PHOTO_URLS['log-' + date + '-' + slot]) URL.revokeObjectURL(PHOTO_URLS['log-' + date + '-' + slot]); PHOTO_URLS['log-' + date + '-' + slot] = URL.createObjectURL(L.photoTmp); entry.photo = true; } catch (e) { } }

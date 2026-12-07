@@ -1,5 +1,5 @@
 /* =====================================================================
- * Ma sèche — feuille de styles V5.7
+ * Ma sèche — feuille de styles V5.8
  * N5-02 : les sélecteurs redéfinis par les couches V3, V4 et V5 sont fusionnés (une seule règle par sélecteur ;
  * les 27 qui restent en double (102 en V5.4) doivent garder leur place pour que la cascade ne change pas : vérifié élément par
  * élément, styles calculés identiques sur 27 écrans en clair et en sombre).
@@ -1343,9 +1343,18 @@ nav.tabs.v5 .plus-tab span .ic { width: 26px; height: 26px; stroke-width: 2.4; }
 .st-actions .btn { min-height: 44px; }
 .lv { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--bg2); font-weight: var(--w-600); white-space: nowrap; }
 .lv-vite { background: rgba(255, 149, 0, .14); } .lv-sem { background: rgba(255, 204, 0, .16); } .lv-tient { background: rgba(52, 199, 89, .14); } .lv-stock { background: var(--bg2); }
-.st-lot { align-items: flex-start; }
-.st-gest { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.st-gest .btn { min-height: 44px; min-width: 44px; }
+/* V5.8 (V57-06) : ligne du stock fermée ≈ 64 px : nom + pastille à gauche (toucher = ouvrir), « Mangé » à droite ; ouverte : date et 3 gestes sur une rangée */
+.st-lot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding-top: 4px; padding-bottom: 4px; }
+.st-main { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; min-width: 0; padding: 4px 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; }
+.st-main .t { overflow-wrap: anywhere; }
+.st-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.st-chev { color: var(--muted); font-size: var(--t-13); }
+.st-eat { min-height: 44px; min-width: 44px; flex: 0 0 auto; }
+.st-more { grid-column: 1 / -1; padding: 0 0 4px; }
+.st-gest { display: grid; gap: 8px; margin-top: 8px; }
+.st-gest .btn { min-height: 44px; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.st-anyway { display: block; width: 100%; min-height: 44px; color: var(--muted); font-size: var(--t-13); text-decoration: underline; background: none; } /* V57-02 : petit lien gris */
+.st-undo { min-width: 44px; min-height: 44px; } /* V57-07 (d) */
 .st-first { flex-wrap: wrap; row-gap: 8px; }
 .st-first .grow { flex: 1 1 150px; min-width: 0; } /* à 320 px en grand texte, « Trouver un souper » passe sous le nom au lieu de l'écraser */
 .st-first .btn { flex: 0 0 auto; min-height: 44px; margin-left: auto; }
@@ -1364,3 +1373,26 @@ nav.tabs.v5 .plus-tab span .ic { width: 26px; height: 26px; stroke-width: 2.4; }
 .st-undo { justify-self: start; min-height: 44px; }
 .st-today { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 44px; }
 .st-today .grow b { display: block; }
+
+/* ==================== V5.8 ==================== */
+/* EA-04 : hydratation en bouteilles */
+.water-btns { gap: 8px; flex-wrap: wrap; }
+.water-btns .btn { min-height: 44px; }
+.water-card.due { box-shadow: 0 0 0 2px var(--accent, #ff7a00) inset; }
+/* Fiche du scan V5.8 : nombre, poids par unité, date au toucher */
+.st-qrow { display: flex; align-items: center; gap: 8px; }
+.st-num { width: 64px; min-height: 44px; text-align: center; font-size: var(--t-17); font-variant-numeric: tabular-nums; }
+.st-num.wide { width: 88px; }
+.st-dstep { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.st-dstep .btn { min-height: 44px; min-width: 56px; }
+.st-dstep input[type=date] { min-height: 44px; width: 100%; font-size: var(--t-17); text-align: center; -webkit-appearance: none; appearance: none; }
+.st-dw .chips .chip, .st-card .chips .chip { min-height: 44px; }
+.st-dtxt summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); cursor: pointer; }
+.ok-t { color: var(--ok); }
+#st-find { min-height: 44px; width: 100%; }
+/* BU-01 à BU-08 : budget */
+.bud-n { display: block; font-size: var(--t-28); font-weight: var(--w-800); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.bud-sel .btn { min-height: 44px; flex: 0 0 auto; }
+.bud-bars { display: grid; gap: 6px; }
+.bud-bar { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.bud-prev { background: var(--bg2); }

@@ -1,4 +1,125 @@
-# Ma sèche — V5.7
+# Ma sèche — V5.8
+
+**V5.8** (doc d'audit à jour : onglet « À corriger (V5.8) », V57-01 à V57-07, puis l'onglet « Budget et eau (spec) » : l'eau EA-01 à EA-06 d'abord, puis le budget BU-01 à BU-08), **plus la fiche du scan refaite** (ta demande du 7 décembre : recherche quand le code est inconnu, mémorisation du code avec son poids, nombre et poids par unité, date au toucher, plusieurs lots sans rescanner). Rien n'a été retiré ; tes données V5.7 sont reprises telles quelles, sauf tes 7 rappels d'eau en série, remplacés par les rappels de bouteille (ceux que tu avais modifiés à la main sont gardés et signalés).
+
+### À tester sur ton iPhone
+**Les 9 tests du glissement** (inchangés). Si un test rate : **Moi → À propos → « Tester les gestes »**, refais le geste dans la zone grise et envoie-moi une capture.
+
+1. Sur Aujourd'hui, glisser vers la gauche ouvre Journal ; vers la droite, rien (début de la suite), la page résiste et revient.
+2. Glisser un peu en diagonale marche quand même.
+3. Faire défiler une longue page de haut en bas ne change jamais de page.
+4. Dans Plan, glisser passe de Repas à Recettes, Courses, Sport, puis Progrès.
+5. Une ligne du journal se supprime toujours en glissant dessus, sans changer de page.
+6. Les cartes d'exercices et les puces défilent toujours sur le côté.
+7. Un menu ouvert : glisser dedans ne change rien derrière.
+8. Le zoom à deux doigts marche toujours.
+9. Avec « Réduire les animations » activé dans l'iPhone, la page change sans animation.
+
+**Le test des zones à 44 px** :
+
+10. Touche du pouce, sans viser, chacun de ces éléments : le lien « 🍳 commencer à … » d'Aujourd'hui, « Cuisiner en double », les titres de volets, les flèches ‹ › du Journal, les puces « 7 j / 30 j » de Progrès, une ligne de Mes goûts, les puces d'exercices pendant une séance, « Mangé » et une ligne du Stock (qui s'ouvre), Ouvert / Congeler / Perdu, « −1 » du scan, « C'est ça / Moitié / Plus rien » le dimanche. **Et, nouveau :** les − / ＋ et le nombre de la fiche du scan, les raccourcis de date (+3 j … Sans date), −1 j / +1 j, « Ne pas ajouter » et le petit lien « Ajouter quand même », « Bouteille vidée », « ½ bouteille », « Autre quantité », les − 5 € / ＋ 5 € du budget. Chacun doit répondre du premier coup, sans déclencher son voisin.
+
+**Les tests du stock** (vraie caméra, vrai iOS) :
+
+11. **Scan à la suite** : Plan → Courses → Stock → **Scanner**. Scanne 3 produits sans fermer : chaque produit déjà connu s'ajoute avec **« Ajouter au stock »** (2 gestes). Scanne deux fois le même : « +1 » sur la même fiche.
+12. **Code inconnu** (un produit jamais scanné, absent d'Open Food Facts, ou en mode avion puis « Changer ») : la recherche s'ouvre avec **ta liste de courses en premier**. Tape « tom » : les tomates apparaissent. Choisis, mets **2** et **400 g**, « Total ajouté : 2 × 400 g = 800 g », ajoute. **Rescanne-le plus tard** : il est reconnu tout de suite, 400 g déjà rempli.
+13. **Date au toucher** : sur une fiche, essaie « +7 j », puis « +1 j », puis le champ date (la roue d'iOS s'ouvre, sans clavier). Ensuite **« Ajouter un autre lot (autre date) »** : la fiche reste ouverte, choisis « +1 mois », ajoute. Dans Stock, deux lignes, deux dates. Le petit volet « Taper ou scanner le texte de la date imprimée » fonctionne toujours avec « Scanner le texte ».
+14. **Ranger mes courses** (lundi, après Delhaize) : seule la course du jour s'affiche, une ligne par produit ; chaque scan coche sa ligne (✓, elle reste visible) et le compteur monte (« 1/18 rangée »).
+15. **Rappel de 18 h** : un soir où quelque chose est en 🔴, une seule notification. Elle dit « À utiliser d'ici demain » seulement pour ce qui finit aujourd'hui ou demain (sinon « À manger vite »), et ne cite jamais un repas déjà passé.
+16. **Restes cuits** : coche un souper « Cuisiné en double » : « Reste : … » apparaît dans Stock (🔴, 3 jours) et y reste jusqu'au dîner du lendemain ; coche ce dîner (réchauffé) : il disparaît ; annule : il revient.
+
+**Nouveau, le test de l'eau par bouteille** :
+
+17. 🔔 → **Rappels d'eau : Par bouteille**, bouteille de **1,5 L** → Envoyer vers l'iPhone. Un jour calme : **2 notifications** « 💧 Bouteille 1 vidée ? (1,5 L) » (vers 15 h 30 pour un réveil à 7 h 30 et un coucher à 23 h) et « Bouteille 2 » (vers 21 h 30), avec « Remplis la 2e à 0,85 L ». Pas de relance si tu n'as rien coché. Dans Aujourd'hui, **« Bouteille vidée »** ajoute exactement 1,5 L. Dans 🔔, plus d'avertissement « Limite iOS : 64 rappels ».
+
+### Tests lancés avant livraison
+Comme demandé, **pas de captures d'écran ni de scripts lents** cette fois. Lancés après la dernière modification :
+- **Moteur (Node)**, séries rapides, toutes réussies : `parse` **166**, `coach` **367**, `sport` **16**, `sport55` **54**, `marche55` **35**, `stock57` **67 / 67**, et le nouveau **`budget58` : 140 / 140** sur 6 semaines par budget (`WEEKS=6`).
+- **Navigateur** (iPhone simulé, Chrome, scripts courts) : restes cuits (`restes58`, nouveau, V57-01) **14 / 14** — le même test échoue sur la V5.7 (le reste disparaît dès le cochage), ce qui prouve qu'il attrape le défaut ; stock et scan (`scan58` = `scan57` + V57-02 à V57-07, adapté à la nouvelle fiche) **48 / 48** ; nouvelle fiche du scan **14 / 14** (code inconnu → recherche, autocomplétion, 2 × 400 g = 800 g, +7 j / +1 j, autre lot, code mémorisé avec son poids et reconnu au scan suivant, « Sans date », Bouteille vidée = +1 500 ml, au plus 21 rappels d'eau, aucune erreur JS) ; budget, Moi, Progrès, eau, rappels **9 / 9** ; heures des bouteilles vérifiées.
+- **Pas relancés cette fois (lents)** : les longues séries du moteur (`lipides55` 1 448, `preferences` 3 716, `rotation` 3 743, `semaine` 18 885), le test de mise en page complet (49 écrans × 12 réglages, avec les nouveaux écrans), `swipe55`, les tests de migration et les captures avant / après. Ce qui a changé dans le moteur ne touche pas ces séries quand aucun budget n'est réglé (le budget est une recherche à part ; le seul changement commun est la carotte et le chou rouge rangés au frigo, 28 jours au lieu de 21, ce qui ne change aucune règle de rotation). Relance-les chez toi : `for t in lipides55 preferences rotation semaine; do node tests/$t.test.js; done` et `node tests/budget58.test.js` (30 semaines par budget, quelques minutes).
+
+**Les 7 tests du budget** (`tests/budget58.test.js`) :
+1. À 40, 45, 50, 55 et 60 € : **45, 50, 55 et 60 € tenus 6 semaines sur 6** (tickets max 44,97 / 49,50 / 54,74 / 58,19 €). **40 € : jamais tenu** sur ces 6 semaines : le moteur dit le minimum (**42 à 45 €**) et propose 45 €. Toutes les semaines, y compris celles proposées quand le budget est trop bas : protéines à 1,4 g de la cible au pire (marge 3 g), énergie à 2,3 % au plus, aucun repas au-dessus de 20 g de lipides, aucune journée au-dessus de 51 g.
+2. 30 € : « À 30 €, je ne peux pas tenir tes protéines. Minimum : 44 €. Je te propose 45 €. » (chiffres de la semaine testée), et la semaine proposée garde la sèche.
+3. Variété : au moins 4 protéines différentes, 2 poissons, 5 soupers différents, chaque semaine.
+4. Changer le budget ne modifie pas la semaine validée (35, 120 et 30 € aux bornes ; 33 → 35 €).
+5. Ticket = somme des paquets entiers moins le stock ; avec un produit déjà en stock, sa ligne disparaît ; « Courses terminées » range exactement les paquets du ticket, et il ne reste plus rien à acheter.
+6. Les règles du profil tiennent à chaque budget : riz et couscous perlé au plus 1 souper, crevettes décochées jamais proposées, aucune amande.
+7. Mise en page du sélecteur : écrit pour tenir les marges, les 44 px et les graisses (boutons de 44 px, gros chiffre en 800), **pas lancé** (test lent).
+
+**Les 6 tests de l'eau** (vérifiés dans le navigateur) : (1) un jour calme avec 1,5 L donne 2 rappels aux heures du principe ; (2) un jour de séance : 2 rappels, la 2e bouteille plus remplie (1,25 L pour 2 750 ml) et « emmène-la à la séance » ; (3) 7 jours : 14 rappels d'eau (au plus 21) et 45 rappels en tout sur les 64 permis, plus de message de limite ; (4) « Bouteille vidée » ajoute exactement la taille de la bouteille ; (5) une bouteille de 2 L passe à 1 rappel un jour à 2 L ; 1 L en donne 3 un jour à 2 350 ml ; (6) après migration, plus aucun rappel « 💧 Eau : 300 ml ».
+
+### V57-01 — Les restes cuits restent dans le stock (important)
+- Cocher un souper « Cuisiné en double » ne « mange » plus le dîner de demain (c'est ce qui consommait le « Reste » à peine créé). Les ingrédients des 2 portions sont retirés une seule fois, au souper ; le lot **« Reste : … » (🔴, 3 jours)** reste dans Stock.
+- Il part **quand le dîner de demain est coché**, en mode réchauffé comme en « Cuisiné à l'instant » ; annuler ce dîner le remet (même quantité, même date). Annuler le souper le retire et rend les ingrédients. Souper en « 1 portion » : pas de reste.
+
+### V57-02 à V57-07
+- **V57-02** : une alerte de régime (amandes…) a un gros bouton **« Ne pas ajouter »** ; « Ajouter quand même » devient un petit lien gris dessous (44 px de haut). Pareil dans « Ajouter » du stock.
+- **V57-03** : le rappel de 18 h dit **« À utiliser d'ici demain »** seulement pour ce qui finit aujourd'hui ou demain, sinon **« À manger vite »** ; « Prévu » regarde à partir de demain (plus de repas déjà passé) ; sans repas prévu : « Pas de repas prévu : touche « Trouver un souper » dans Stock. ».
+- **V57-04** : « Ranger mes courses » montre **la course du jour** (lundi : course 1, jeudi : course 2, un autre jour : celle choisie dans Courses), **une ligne par produit** (plus de doublons), la liste est figée pendant la séance : une ligne rangée **reste visible avec ✓** et le **compteur monte**. Message accordé : « Banane rangée », « Œufs rangés ».
+- **V57-05** : au-delà d'un an, **« plus d'un an »** et la date avec l'année (« déc. 2028 »).
+- **V57-06** : une ligne du stock fermée fait **≈ 64 px** : nom, quantité, pastille et **« Mangé »** ; un toucher sur la ligne ouvre la date et **Ouvert / Congeler / Perdu sur une seule rangée, de même largeur**.
+- **V57-07** : (a) « 450 g de carottes » s'affiche **450 g** (l'unité que tu as tapée) ; (b) « une sauce maison » = **1 portion** ; (c) l'écran s'appelle **« Scanner »** hors du mode Ranger ; (d) « −1 » fait 44 × 44 px. Au passage : carottes et chou rouge vont **au frigo** (3 à 4 semaines), plus au placard.
+
+### La fiche du scan, refaite (ta demande)
+- **Code inconnu** (ni appris, ni sur Open Food Facts) : une **recherche instantanée** s'ouvre, avec autocomplétion. En premier, **les articles de ta liste de courses** encore à acheter (ex. les tomates pelées que l'app t'a demandées ; en mode Ranger, ceux de la course pas encore rangés), puis **tous les articles de l'app** (catalogue, ingrédients des recettes, produits à toi), et **« Créer « … » »** si l'article n'existe vraiment pas (une question : frais, sec, surgelé, conserve, reste cuit). Le même écran sert pour « Autre » (cas 2) et pour **« Pas le bon article ? Changer »**, sous chaque fiche.
+- **Mémorisation** : à l'ajout, le code est enregistré avec **l'article et le poids (ou volume) par unité** (`codes[EAN] = { id, u }` dans tes données) ; au prochain scan du même produit, la fiche s'ouvre directement, poids rempli, même sans réseau. Les codes appris en V5.7 restent reconnus.
+- **Nombre et poids** : **Nombre** avec − / ＋ et saisie directe (clavier numérique, 1 par défaut, ×3), **Poids par unité** (g, ou ml pour un liquide) pré-rempli quand il est connu (code appris, Open Food Facts, catalogue) et marqué « à vérifier » sinon, et **« Total ajouté : 2 × 400 g = 800 g »** recalculé pendant que tu tapes.
+- **Date au toucher** : raccourcis **Estimée, +3 j, +7 j, +14 j, +1 mois, +6 mois, Sans date** (longue conservation), un **sélecteur de date natif** (la roue d'iOS, sans clavier) avec **−1 j / +1 j**, puis « À consommer jusqu'au » ou « De préférence avant ». Le champ texte « 15.12.2026 » + « Scanner le texte » reste disponible dans un petit volet. Le même sélecteur est dans **Stock → Ajouter**.
+- **Plusieurs lots** : **« Ajouter un autre lot (autre date) »** enregistre le lot et garde la fiche ouverte pour le même article (nombre remis à 1, date à choisir), sans rescanner.
+- Rien ne change pour un code connu en mode Ranger : il est rangé tout de suite (sauf alerte de régime, ou poids inconnu : la fiche s'ouvre).
+
+### L'eau par bouteille (EA-01 à EA-06)
+- **Un rappel par bouteille**, à l'heure où elle devrait être vide : « 💧 Bouteille 1 vidée ? (1,5 L) ». Taille de 0,5 à 2 L (pas de 0,25), dans 🔔 → **Rappels d'eau** (par bouteille, ou aucun), avec l'aperçu du jour (« 2 350 ml = 1 bouteille + 0,85 L. Bouteille 1 vide vers 15 h 30, bouteille 2 vers 21 h 30 »).
+- **Les heures** : on boit entre réveil + 30 min et coucher − 1 h 30, 60 % du volume dans la première moitié (arrondi au quart d'heure). Pour 7 h 30 / 23 h et 2 350 ml, le principe donne 15 h 30 et 21 h 30 (l'exemple de l'onglet disait « vers 15 h » et « vers 21 h »).
+- **La bouteille partielle** : « Remplis la 2e à 0,85 L (un peu plus de la moitié) » ; jour de séance ou de grosse marche : presque pleine, et « emmène-la à la séance ». (0,85 L dans 1,5 L, c'est un peu plus de la moitié, pas « au tiers » comme l'écrivait l'onglet ; l'app calcule le bon mot.)
+- **Aujourd'hui** : « **Bouteille vidée ✓** » (+ la taille de ta bouteille), « **½ bouteille** », « **Autre quantité** » (250, 330, 500, 750 ml ou ta valeur, et − 250 ml). La barre dit « 1 bouteille sur 1,6 ». Quand l'heure d'une bouteille est passée, la carte s'entoure et demande « Bouteille 1 vidée ? ».
+- **Migration** : les 7 anciens rappels d'eau disparaissent ; ceux que tu avais modifiés (titre, texte ou heure fixe) sont gardés, avec une note. Au plus 4 rappels par jour (petite bouteille : un toutes les 2 bouteilles). Pas de relance (EA-06).
+- **Limite honnête** : toucher la notification **ne peut pas ouvrir l'app installée directement sur le bouton** : iOS ouvre Scriptable, et un lien web ouvrirait Safari, dont les données sont séparées de celles de l'app de l'écran d'accueil. À la place, la carte d'Aujourd'hui t'attend avec « Bouteille 1 vidée ? ».
+
+### Le budget par tranches de 5 € (BU-01 à BU-08)
+- **BU-01** : un sélecteur **− 5 € / ＋ 5 €** (de 30 à 120 €) en haut de **Plan → Courses** et dans **Moi → Ma cuisine et mes courses**, avec l'équivalent par mois (× 4,33 : 50 € ≈ 217 €) et, en petit, le minimum tenable de la semaine. Départ : ton champ « Budget de la semaine ».
+- **BU-02** : le budget compte ce que tu paies à la caisse pour la semaine (course du lundi + du jeudi), en **paquets entiers moins ton stock encore bon**, stock de base compris (ce que tu as marqué « j'en ai » ne compte pas). Gros réassort : si la semaine d'avant en avait un (plus de 6 €), le moteur préfère une semaine qui n'en demande pas.
+- **BU-03** : quand la semaine est générée (ou sur demande, tant qu'elle est proposée), le moteur tire **jusqu'à 120 semaines** qui respectent toutes les règles, calcule le **ticket réel** de chacune, et garde : ta semaine proposée si elle tient, sinon la plus variée qui tient (favoris d'abord). Environ 1 seconde.
+- **BU-04** : protéines (125 à 130 g), énergie de la phase, lipides (20 g par repas, 51 g par jour), riz, couscous perlé, 2 poissons, viande rouge, aliments décochés : **jamais assouplis**. Trop bas : « À 35 €, je ne peux pas tenir tes protéines. Minimum : 44 €. Je te propose 45 €. », avec un bouton « Passer à 45 € ».
+- **BU-05** : les leviers, dans l'ordre : les soupers les moins chers (crevettes et cabillaud partent d'abord), puis des plats qui reviennent plus tôt (seule la semaine d'avant reste interdite), puis 2 déjeuners et 2 collations parmi les moins chers de tes plats actifs, qui alternent (les paquets se partagent). L'app montre ce qui a changé, par exemple (semaine testée, 68,55 € → 46,56 €) : « Pour 50 € : cabillaud → pangasius (−7,64 €), fruits rouges en moins (−3,69 €), pain complet en moins (−3,15 €), œufs : plus petit paquet (−1,40 €)… ».
+- **BU-06** : « Ta semaine est prête » affiche « **48,70 € sur 50 €** », avec **− 5 € / ＋ 5 €** pour voir l'effet sans rien changer, puis « Choisir 45 € pour cette semaine » si tu veux. Changer le budget ne modifie **jamais** la semaine validée : il sert à la prochaine semaine, ou à la semaine encore proposée sur demande.
+- **BU-07** : le ticket affiche « **dont 6 € de prix estimés** » (en gris) ; les prix que tu as relevés comptent comme vrais (le badge « prix à vérifier » disparaît déjà pour eux).
+- **BU-08** : « **Total de mon ticket** » dans Courses ; l'app compare avec l'estimation d'avant tes courses, apprend l'écart moyen (6 derniers tickets, borné à −15 % / +25 %) et le corrige partout. **Progrès → Bilans** : les courses par semaine (vrai ticket, ou estimation en gris) et la moyenne des 4 dernières semaines face au budget.
+- **Ce que donne chaque tranche** (moteur, frais de zéro, stock de base au kot) : 45 à 60 € tenus ; 40 € pas encore (minimum 42 à 45 € selon la semaine) — tes tickets diront la vérité, le champ « Total de mon ticket » sert à ça.
+
+### Pas fait, ou en partie
+- Captures avant / après, test de mise en page complet, longues séries du moteur, glissement et migration : **pas relancés cette fois** (tu m'as demandé d'éviter les scripts lents et les captures).
+- Ouvrir l'app installée depuis la notification d'eau : impossible sur iPhone pour une web app (voir plus haut).
+- Budget à 40 € : le moteur ne le tient pas avec les plats actuels ; il le dit et propose 45 €.
+- Gros réassort (BU-02) : une préférence du moteur, pas une interdiction stricte.
+
+### À faire de ton côté
+- 🔔 → **Envoyer vers l'iPhone** (les rappels d'eau changent).
+- Choisis ton budget (Plan → Courses) ; dimanche, regarde « Ta semaine est prête » et essaie − 5 € / ＋ 5 €.
+- Après tes courses : « **Total de mon ticket** » (2 ou 3 tickets suffisent pour que la correction serve).
+- Les tests 1 à 17 plus haut, et les longues séries du moteur chez toi.
+
+### Ce qui a changé, fichier par fichier
+- **js/app/10-budget.js** (nouveau) : sélecteur du budget (Courses, Moi), semaine proposée refaite pour le budget, ticket estimé (dont prix estimés), message du minimum, aperçu − 5 € / ＋ 5 € de « Ta semaine est prête », « Total de mon ticket » et historique, carte « Courses par semaine » de Progrès.
+- **js/engine.js** : budget (`budgetSearch`, `weekTicket`, `ticketFactor`, `budgetChanges`, `budgetMsg`, `budgetSet`, `ticketPacks`, `budgetCheapPicks`, `budgetPickSets`) ; déjeuners et collations choisis pour le budget (`budPick`, après ton choix de « Ma semaine » et le stock à finir).
+- **js/stock.js** : code appris avec son poids par unité (`codeUnit`, `learnCode`), lots « sans date », unité tapée (g, kg, l…) et portions, « plus d'un an ».
+- **js/shelf.js** : carottes et chou rouge au frigo (28 jours ; 14 au placard).
+- **js/app/9-stock.js** : nouvelle fiche du scan (recherche avec la liste de courses d'abord, créer, changer d'article, nombre, poids par unité et total, date au toucher, autre lot) ; même sélecteur de date dans « Ajouter » ; restes cuits (V57-01) ; « Ne pas ajouter » (V57-02) ; rappel du soir (V57-03) ; Ranger : course du jour, lignes fusionnées, ✓, compteur, accord (V57-04) ; dates au-delà d'un an (V57-05) ; lignes compactes (V57-06) ; unités, portions, titre « Scanner » (V57-07).
+- **js/app/3-journal.js** : souper en double sans « manger » le dîner de demain ; réchauffé = le lot « Reste » sort du stock (V57-01).
+- **js/app/4-plan.js** : `markConsumed` à part ; budget en haut de Courses, ticket, « Ta semaine est prête » avec le budget ; la semaine générée tient le budget.
+- **js/app/7-moi.js** : rappels par bouteille (`waterBottlePlan`, `waterBottleReminders`), réglage « Rappels d'eau », migration des 7 anciens rappels, filtre du coucher ; budget dans Moi ; courses par semaine dans Progrès.
+- **js/app/2-aujourdhui.js** : carte Hydratation en bouteilles, « Autre quantité ».
+- **js/app/1-core.js** : version **5.8.0** et bannière ; actions de l'eau ; estimation figée avant « Courses terminées » ; budget appliqué à la nouvelle semaine.
+- **js/app/8-main.js** : actions du budget branchées.
+- **styles.css** : lignes du stock compactes, lien « Ajouter quand même », fiche du scan (nombre, poids, date), hydratation, budget.
+- **index.html** : charge `js/app/10-budget.js`. **sw.js** : cache `ma-seche-v5.8.0`, avec le nouveau fichier.
+- **tests/budget58.test.js** (nouveau) ; **LISEZMOI.md** : cette section.
+- Pas changés : manifest, catalogue, recettes, coach, sport, marche, scanner, script Scriptable, icônes.
+
+---
+
+## Rappel : V5.7
 
 **V5.7** (doc d'audit à jour : onglet « À corriger (V5.7) », V56-01 à V56-03, puis la nouvelle fonction de l'onglet « Stock intelligent (spec) », ST-10 à ST-41, faite dans l'ordre de travail de l'onglet : stock en lots avec la table de conservation et la migration → saisie → écran Stock en 4 couleurs → scan continu et ses 9 cas → inventaire du dimanche → restes cuits → rappel du soir). Tes données V5.6 sont reprises : **ton stock passe tout seul en lots**, un lot par produit, sans perdre un gramme ni une date (testé). Rien n'a été retiré : le stock, le bandeau « À utiliser vite », « Finir mes restes », la liste de courses qui retire ce que tu as, le lecteur de codes-barres, la recherche Open Food Facts et l'alerte de régime (amandes, lait avec lactose, champignons…) sont toujours là, et branchés sur le nouveau stock.
 
@@ -873,9 +994,9 @@ App web installable sur iPhone (PWA). Elle couvre le plan de repas, la liste de 
 
 Tes données ne sont **pas** dans le dépôt : elles restent sur ton iPhone. Le dépôt public ne contient que le code.
 
-## Mettre à jour l'app (ex. passer à la V5.7)
+## Mettre à jour l'app (ex. passer à la V5.8)
 
-Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (sauf `tests/` et `captures/` si tu veux), accepte de remplacer les fichiers existants, puis Commit. **3 fichiers nouveaux en V5.7** : `js/shelf.js`, `js/stock.js` et `js/app/9-stock.js` (glisse le dossier `js` entier, c'est plus simple : sans eux l'app ne démarre pas). Fichiers changés : `index.html`, `sw.js`, `styles.css`, `LISEZMOI.md`, `js/engine.js`, `js/scanner.js`, `scriptable/ma-seche-widget.js` et, dans `js/app/`, `1-core.js`, `2-aujourdhui.js`, `3-journal.js`, `4-plan.js`, `5-sport.js`, `7-moi.js`, `8-main.js`. Aucun fichier supprimé. Le dossier `captures/` ne sert pas à l'app (tu peux effacer les anciennes captures de la V5.5). Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. Tes données sont conservées, ton stock passe en lots tout seul. Dans Moi, la version affichée doit être **V5.7** ; au premier lancement, une bannière « Mise à jour V5.7 installée » s'affiche. Ensuite : **recopie le script Scriptable** (🔔 → « Installer en 2 minutes » → Copier le script, colle-le à la place de l'ancien dans Scriptable), puis 🔔 → Envoyer vers l'iPhone, et fais les tests en haut de ce fichier.
+Dans le dépôt : Add file → Upload files, glisse TOUS les fichiers et dossiers du nouveau zip (sauf `tests/` si tu veux), accepte de remplacer les fichiers existants, puis Commit. **1 fichier nouveau en V5.8 : `js/app/10-budget.js`** (glisse le dossier `js` entier, c'est plus simple : sans lui l'app ne démarre pas). Fichiers changés : `index.html`, `sw.js`, `styles.css`, `LISEZMOI.md`, `js/engine.js`, `js/stock.js`, `js/shelf.js` et, dans `js/app/`, `1-core.js`, `2-aujourdhui.js`, `3-journal.js`, `4-plan.js`, `7-moi.js`, `8-main.js`, `9-stock.js`. Aucun fichier supprimé ; le script Scriptable ne change pas. Ferme complètement l'app sur l'iPhone puis rouvre-la deux fois : la nouvelle version s'installe au 1er lancement et s'active au 2e. Tes données sont conservées ; tes 7 rappels d'eau sont remplacés par les rappels de bouteille. Dans Moi, la version affichée doit être **V5.8** ; au premier lancement, une bannière « Mise à jour V5.8 installée » s'affiche. Ensuite : 🔔 → **Envoyer vers l'iPhone** (pour remplacer les anciens rappels d'eau), et fais les tests en haut de ce fichier.
 
 ## Sauvegarde
 

@@ -3,8 +3,8 @@
  * Les fonctions sont déclarées dans les modules ; tout ce qui s'exécute au chargement est dans 8-main.js. */
 'use strict';
   const STORE_KEY = 'seche.v1';
-  const APP_VERSION = '5.7.0';
-  const APP_LABEL = 'V5.7';
+  const APP_VERSION = '5.8.0';
+  const APP_LABEL = 'V5.8';
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r0 = v => Math.round(v);
@@ -428,10 +428,10 @@
   function versionBanner() {
     if (state.ui.seenVersion === APP_VERSION) return '';
     return '<div class="new-banner"><b>✓ Mise à jour ' + APP_LABEL + ' installée · tes données et réglages sont conservés</b><ul>' +
-      '<li><b>Nouveau : le stock intelligent</b> (Plan → Courses → Stock). Ajoute ce que tu as acheté en une phrase (« 6 œufs, 4 pommes, 2 skyr »), en scannant les codes-barres à la suite, ou avec « Ranger mes courses ».</li>' +
-      '<li>Chaque produit a sa date : imprimée si tu la donnes, sinon estimée. L\'app te montre quoi manger en premier, en 4 couleurs, et te prévient vers 18 h s\'il y a quelque chose à finir le lendemain.</li>' +
-      '<li>Le dimanche : « Qu\'est-ce qu\'il te reste ? », un toucher par ligne. Un souper fait en double laisse un reste, valable 3 jours.</li>' +
-      '<li>Onglets plus courts (« Produits », « Séance »), quantités sur une ligne dans les fiches repas, « Lipides 39 g » ne se coupe plus.</li></ul>' +
+      '<li><b>Budget des courses</b> par tranches de 5 € (Plan → Courses, Moi) : la semaine proposée est construite pour le tenir, sans toucher à la sèche (protéines, énergie, lipides, règles). Trop bas ? L\'app te dit le minimum.</li>' +
+      '<li><b>L\'eau par bouteille</b> : un rappel par bouteille (1,5 L par défaut) au lieu de 7 par jour ; « Bouteille vidée ✓ » dans Aujourd\'hui.</li>' +
+      '<li><b>Scan refait</b> : code inconnu → recherche dans ta liste de courses et tous les articles ; nombre, poids par unité, date au toucher (+3 j, +7 j, +1 mois…), plusieurs lots sans rescanner.</li>' +
+      '<li>Les restes cuits restent dans le stock jusqu\'au dîner du lendemain ; « Ne pas ajouter » pour une alerte de régime ; lignes du stock plus compactes.</li></ul>' +
       '<button class="btn sm mt" data-a="seenversion">OK</button></div>';
   }
   /* ---------------------------------------------------------------------
@@ -648,6 +648,12 @@
     },
     mealsheet: el => openMealSheet(el.dataset.date, el.dataset.slot),
     water: el => { const r = dayRec(today()); r.water = Math.max(0, (r.water || 0) + (+el.dataset.ml)); save(); render(); },
+    // V5.8 (EA-01, EA-04, EA-05) : eau par bouteille
+    'water-other': () => openWaterOther(),
+    'water-add': el => { const r = dayRec(today()); r.water = Math.max(0, (r.water || 0) + (+el.dataset.ml)); save(); closeSheet(); render(); toast('💧 ' + (+el.dataset.ml > 0 ? '+' : '') + el.dataset.ml + ' ml'); },
+    'water-add-in': () => { const v = Math.round(+(($('#water-ml') || {}).value || 0)); if (!(v > 0 && v <= 3000)) { toast('Entre une quantité en ml'); return; } const r = dayRec(today()); r.water = (r.water || 0) + v; save(); closeSheet(); render(); toast('💧 +' + v + ' ml'); },
+    'water-mode': el => { waterCfg().mode = el.dataset.v === 'aucun' ? 'aucun' : 'bouteille'; save(); openRem(); },
+    'water-bottle': el => { const w = waterCfg(); w.bottle = Math.max(500, Math.min(2000, w.bottle + (+el.dataset.d))); save(); openRem(); render(); },
     wmark: el => { const r = dayRec(today()); const i = el.dataset.i; if (r.wdone[i]) { r.wdone[i] = false; r.water = Math.max(0, r.water - (+el.dataset.ml)); } else { r.wdone[i] = true; r.water += +el.dataset.ml; } save(); render(); },
     vacuum: () => { const r = dayRec(today()); r.vacuumDone = !r.vacuumDone; save(); render(); },
     wakenow: () => { const r = dayRec(today()); r.wake = hm(nowMin()).replace('h', ':'); save(); render(); toast('Journée recalée sur ' + hm(nowMin())); },
@@ -704,6 +710,7 @@
     check: el => { const id = el.dataset.id; state.week.checked[id] = !state.week.checked[id]; save(); render(); },
     have: el => { const id = el.dataset.id; if (state.stockHave[id]) delete state.stockHave[id]; else state.stockHave[id] = true; save(); render(); },
     'shop-done': () => {
+      budEnsureEst(); // V5.8 (BU-08) : l'estimation d'avant les courses, pour la comparer au ticket
       const sl = shoppingList(state, plan); let n = 0;
       sl.lines.filter(l => l.checked && !l.have).forEach(l => { Stock.addLot(state, { id: l.id, g: l.packs * l.pr.pk, src: 'courses' }, today()); state.bought[l.id] = today(); n++; }); Stock.sync(state); // V5.7 (ST-12) : chaque ligne reçoit sa date estimée et son lieu
       state.week.checked = {}; save(); render(); toast(n + ' produit' + (n > 1 ? 's' : '') + ' rangé' + (n > 1 ? 's' : '') + ' dans ton stock ✓');
@@ -836,9 +843,11 @@
     newweek: () => {
       let next = upcomingSunday(today()); if (daysBetween(state.week.start, next) < 7) next = addDays(state.week.start, 7);
       state.weekHist = rotHist().concat([state.week.dinners.slice()]).slice(-8); // V5.3 : mémoire de la rotation
+      budRecordWeek(state.week); // V5.8 (BU-08)
       state.week = newWeekObj(next, (state.week.seed + 104729) % 1e9, state.week.dayTypes, state.week.walkKm, state.weekHist);
       state.week.dinners = rotGen(state.week.seed, state.weekHist) || state.week.dinners; // avec la 2e course du jeudi si elle est active
       state.week.dinners = favBoost(state.week.dinners); // V4.4 : tes plats ❤️ favoris sont privilégiés
+      if (budVal() > 0) budgetApplyWeek(); budEnsureEst(); // V5.8 (BU-03) : la semaine proposée tient le budget
       if (state.shop) { state.shop.checked = {}; state.shop.sent = {}; state.shop.course = 1; state.shop.move = {}; }
       state.ui.day = null; save(); render(); toast('Semaine du ' + fmtDayDate(next) + ' prête');
     },
@@ -904,6 +913,7 @@
     'shop-course': el => { shopCfg().course = +el.dataset.v; state.ui._exp = null; save(true); render(); },
     'shop-uncheck': () => { const cfg = shopCfg(); if (cfg.split) Object.keys(cfg.checked).filter(k => k.indexOf('c' + cfg.course + ':') === 0).forEach(k => delete cfg.checked[k]); else state.week.checked = {}; save(true); render(); },
     'shop-done2': () => {
+      budEnsureEst();
       const cfg = shopCfg(); const SP = shopPlan(); const k = cfg.split ? cfg.course : 1; let n = 0;
       SP.rows.forEach(r => {
         const id = r.l.id; const q = cfg.split ? (k === 1 ? r.p1 : r.p2) : r.l.packs; const on = cfg.split ? cfg.checked['c' + k + ':' + id] : state.week.checked[id];

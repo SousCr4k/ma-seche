@@ -4,7 +4,7 @@
  *    plus de 3 s) : après une mise en ligne, l'iPhone ne mélange plus jamais d'anciens et de nouveaux fichiers,
  *    même si le numéro de version ci-dessous n'a pas été changé ;
  *  • le cache des photos Open Food Facts est limité aux 300 dernières images (comme les tuiles de carte). */
-const VERSION = 'ma-seche-v5.7.0';
+const VERSION = 'ma-seche-v5.8.0';
 const LIB_CACHE = 'ma-seche-lib';
 const TILE_CACHE = 'ma-seche-tiles-osm-v42'; // V4.2 : nouveau cache → l'ancien (tuiles grises « API key required ») est supprimé
 const IMG_CACHE = 'ma-seche-img';
@@ -12,7 +12,7 @@ const IMG_MAX = 300;
 async function trim(cache, max) { const k = await cache.keys(); if (k.length > max) await Promise.all(k.slice(0, k.length - max).map(r => cache.delete(r))); }
 const ASSETS = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/shelf.js', './js/engine.js', './js/stock.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/activity.js', './js/foodsdb.js', './js/coach.js', './js/foods5.js', './js/app/1-core.js', './js/app/2-aujourdhui.js', './js/app/3-journal.js', './js/app/4-plan.js', './js/app/5-sport.js', './js/app/6-marche.js', './js/app/7-moi.js', './js/app/9-stock.js', './js/app/8-main.js',
+  './js/catalogue.js', './js/catalogue-extra.js', './js/recipes.js', './js/shelf.js', './js/engine.js', './js/stock.js', './js/sport.js', './js/schedule.js', './js/progress.js', './js/exercises.js', './js/scanner.js', './js/scan-worker.js', './js/device.js', './js/activity.js', './js/foodsdb.js', './js/coach.js', './js/foods5.js', './js/app/1-core.js', './js/app/2-aujourdhui.js', './js/app/3-journal.js', './js/app/4-plan.js', './js/app/5-sport.js', './js/app/6-marche.js', './js/app/7-moi.js', './js/app/9-stock.js', './js/app/10-budget.js', './js/app/8-main.js',
   './assets/keepawake.mp4', './scriptable/ma-seche-widget.js',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];

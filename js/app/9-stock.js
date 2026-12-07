@@ -6,7 +6,7 @@
  * ===================================================================== */
   const ST_LV = { vite: { dot: '🔴', cls: 'lv-vite' }, semaine: { dot: '🟠', cls: 'lv-sem' }, tient: { dot: '🟢', cls: 'lv-tient' }, stock: { dot: '⚪', cls: 'lv-stock' } };
   const ST_CAT_BTN = [['frais', 'Frais'], ['sec', 'Sec'], ['surgele', 'Surgelé'], ['conserve', 'Conserve'], ['reste', 'Reste cuit']];
-  const ST_KIND = { limite: 'imprimée (limite)', pref: 'imprimée (de préférence)', est: 'estimée', def: 'estimée (défaut prudent)', base: '' };
+  const ST_KIND = { limite: 'imprimée (limite)', pref: 'imprimée (de préférence)', est: 'estimée', def: 'estimée (défaut prudent)', base: '', none: 'sans date' };
 
   /* ---------- préparation à chaque affichage ---------- */
   function stockPrep() {
@@ -22,7 +22,7 @@
     return out;
   }
   /* ST-23, ST-32, ST-33 : un repas coché consomme les lots ; un souper en double laisse un reste ; annuler remet tout en place */
-  function stockOnMeal(date, slot, sign, meal, pd) {
+  function stockOnMeal(date, slot, sign, meal, pd, mode) {
     const t = todayISO(); Stock.ensure(state, t);
     const r = dayRec(date); r.stockTaken = r.stockTaken || {}; r.stockLeft = r.stockLeft || {};
     if (sign < 0) {
@@ -43,11 +43,16 @@
         return;
       }
     }
-    const tot = slot === 'din' && meal.cookTotals ? meal.cookTotals : null;
+    if (mode === 'reheat') { r.stockTaken[slot] = taken; Stock.sync(state); return; } // réchauffé sans lot « Reste » (ancien reste) : rien à retirer
+    // V5.8 (V57-01) : souper « en double » (choisi dans la fiche, ou « Cuisiner en double » sur la carte) → les 2 portions et un lot « Reste » ;
+    // « 1 portion » → seulement ce soir, pas de reste.
+    const double = slot === 'din' && !!meal.cookTotals && !!(meal.nextLunch && meal.nextLunch.items && meal.nextLunch.items.length) &&
+      (mode === 'batch' || (mode == null && !!(r.batch && r.batch.din)));
+    const tot = double ? meal.cookTotals : null;
     meal.items.forEach(it => { if (it.role === 'S' || !it.g) return; const g = (tot ? tot[it.id] || it.g : it.g) / ((it.pr && it.pr.ed) || 1); taken.push.apply(taken, Stock.consume(state, it.id, g, t)); });
     if (tot) Object.keys(tot).forEach(id => { if (!meal.items.some(it => it.id === id) && tot[id] > 0) taken.push.apply(taken, Stock.consume(state, id, tot[id], t)); });
     r.stockTaken[slot] = taken;
-    if (slot === 'din' && meal.nextLunch && meal.nextLunch.items && meal.nextLunch.items.length) {
+    if (double) {
       const g = meal.nextLunch.items.reduce((a, it) => a + (it.g || 0), 0);
       const lot = Stock.addLeftover(state, { tpl: meal.tpl && meal.tpl.id, name: mealTitle(meal), g: Math.round(g) }, t);
       r.stockLeft[slot] = lot.k;
@@ -56,15 +61,25 @@
   }
   /* ---------- petits outils d'affichage ---------- */
   function stDate(d) { return fmtDayDate ? fmtDayDate(d) : d; }
-  function stShort(d) { const x = parseDate(d); return x.getDate() + ' ' + ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][x.getMonth()]; }
+  const ST_MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  function stShort(d) { const x = parseDate(d); if (Stock.diff(todayISO(), d) > 365) return ST_MOIS[x.getMonth()] + ' ' + x.getFullYear(); return x.getDate() + ' ' + ST_MOIS[x.getMonth()]; } // V5.8 (V57-05) : « déc. 2028 » au-delà d'un an
+  // V5.8 (V57-04) : « Banane rangée », « Œufs rangés », « Skyr rangé » (accord avec le premier mot du nom)
+  const ST_FEM = /^(aubergine|banane|cannelle|carotte|courgette|dinde|graine|huile|lentille|mandarine|moutarde|orange|patate|polenta|pomme|pate|pâte|sardine|sauce|tomate|crevette|framboise|cacahuete|cacahuète|amande|herbe|noix|soupe|compote|confiture|salade|purée|puree|crème|creme|viande|farine|semoule|clementine|clémentine|poire|prune|cerise|fraise|olive|courge|betterave|endive|laitue|pizza|quiche|tarte|galette|boisson|bière|biere|eau|gaufre|brioche|baguette|biscotte|chips|barre|figue|datte|lasagne|omelette|escalope|cuisse|aiguillette|saucisse|tranche|boîte|boite|portion|reste)/i;
+  const ST_SING_S = /^(maïs|mais|pangasius|couscous|jus|riz|bouillon|tofu|houmous|hummus|ananas|cassis|radis|anis|pois)$/i;
+  function stAgree(name, word) {
+    const w = String(name || '').replace(/^reste\s*:\s*/i, 'reste ').trim().split(/[\s(,:'’-]+/)[0] || '';
+    const fem = ST_FEM.test(w), plur = /[sx]$/i.test(w) && !ST_SING_S.test(w) && w.toLowerCase() !== 'noix' ? true : /^noix$/i.test(w);
+    return word + (fem ? 'e' : '') + (plur ? 's' : '');
+  }
   function stName(id) { const p = Stock.prod(state, id); return p ? pn(p.s || p.n) : id; }
-  function stQty(l) { return Stock.qtyText(Stock.prod(state, l.id), l.g); }
+  function stQty(l) { return Stock.qtyText(Stock.prod(state, l.id), l.g, l.ut); }
   function stPill(l) {
     const u = Stock.urgency(l, todayISO()); const L = ST_LV[u.lvl];
     return '<span class="lv ' + L.cls + '"><span aria-hidden="true">' + L.dot + '</span> ' + u.word + (u.days != null ? ' · ' + Stock.daysText(u.days) : '') + '</span>';
   }
   function stDateLine(l) {
     if (l.kind === 'base') return 'stock de base, sans date';
+    if (l.kind === 'none') return 'sans date · longue conservation';
     const bits = [stShort(l.end) + ' · ' + (ST_KIND[l.kind] || 'estimée')];
     if (l.opened) bits.push((l.cooked ? 'cuit' : l.place === 'frigo' && l.frozen ? 'décongelé' : 'ouvert') + ' le ' + stShort(l.opened));
     else if (l.place === 'congel') bits.push('au congélateur');
@@ -72,10 +87,10 @@
     return bits.join(' · ');
   }
   /* repas du plan qui utilise ce produit, à partir d'aujourd'hui */
-  function stPlannedUse(id) {
-    if (!plan) return null; const t = todayISO();
-    const now = nowMin(); const HOUR = { pdj: 10, dej: 14, col: 17, din: 21 };
-    for (const d of plan.days) { if (d.date < t) continue; for (const m of d.meals) { if (m.items.some(it => it.id === id)) { const r = state.days[d.date]; if (r && r.eaten && r.eaten[m.slot]) continue; if (d.date === t && now > HOUR[m.slot] * 60) continue; return SLOT_NAMES[m.slot] + (d.date === t ? ' d\'aujourd\'hui' : ' de ' + DAY_NAMES[d.key].toLowerCase()); } } }
+  function stPlannedUse(id, from) { // V5.8 (V57-03) : « from » = chercher à partir de ce jour (le rappel du soir regarde à partir de demain)
+    if (!plan) return null; const t = from || todayISO();
+    const now = from && from > todayISO() ? 0 : nowMin(); const HOUR = { pdj: 10, dej: 14, col: 17, din: 21 };
+    for (const d of plan.days) { if (d.date < t) continue; for (const m of d.meals) { if (m.items.some(it => it.id === id)) { const r = state.days[d.date]; if (r && r.eaten && r.eaten[m.slot]) continue; if (d.date === t && now > HOUR[m.slot] * 60) continue; return SLOT_NAMES[m.slot] + (d.date === todayISO() ? ' d\'aujourd\'hui' : ' de ' + DAY_NAMES[d.key].toLowerCase()); } } }
     return null;
   }
   function stLots(filter) {
@@ -133,12 +148,16 @@
     const p = Stock.prod(state, l.id) || {}; const row = shelfRow(p);
     const openLbl = l.place === 'congel' ? 'Décongelé' : (row.cooked != null && row.open == null) ? 'Cuisiné' : 'Ouvert';
     const canOpen = !l.opened || l.place === 'congel';
-    return '<div class="cell st-lot" data-k="' + l.k + '"><div class="grow"><div class="t">' + esc(stName(l.id)) + ' <span class="muted small nw">' + esc(stQty(l)) + '</span></div>' +
-      '<div class="small">' + stPill(l) + '</div><div class="xs muted">' + esc(stDateLine(l)) + ' · ' + SHELF_PLACES[l.place] + '</div>' +
-      '<div class="st-gest"><button class="btn sm" data-a="st-eat" data-k="' + l.k + '">' + ic('check') + ' Mangé</button>' +
-      (canOpen ? '<button class="btn sm gray" data-a="' + (l.place === 'congel' ? 'st-thaw' : 'st-open') + '" data-k="' + l.k + '">' + openLbl + '</button>' : '') +
-      (l.place !== 'congel' ? '<button class="btn sm gray" data-a="st-freeze" data-k="' + l.k + '">Congeler</button>' : '') +
-      '<button class="btn sm gray" data-a="st-lose" data-k="' + l.k + '">Perdu</button></div></div></div>';
+    // V5.8 (V57-06) : ligne fermée d'environ 64 px (nom, quantité, pastille et « Mangé ») ; un toucher sur la ligne ouvre la date et les 3 autres gestes, sur une rangée
+    const open = state.ui._stOpen === l.k;
+    const more = [canOpen ? '<button class="btn sm gray" data-a="' + (l.place === 'congel' ? 'st-thaw' : 'st-open') + '" data-k="' + l.k + '">' + openLbl + '</button>' : '',
+      l.place !== 'congel' ? '<button class="btn sm gray" data-a="st-freeze" data-k="' + l.k + '">Congeler</button>' : '',
+      '<button class="btn sm gray" data-a="st-lose" data-k="' + l.k + '">Perdu</button>'].filter(Boolean);
+    return '<div class="cell st-lot' + (open ? ' open' : '') + '" data-k="' + l.k + '">' +
+      '<button class="st-main" data-a="st-row" data-k="' + l.k + '" aria-expanded="' + open + '"><span class="t">' + esc(stName(l.id)) + ' <span class="muted small nw">' + esc(stQty(l)) + '</span></span>' +
+      '<span class="st-sub small">' + stPill(l) + '<span class="st-chev" aria-hidden="true">' + (open ? '▴' : '▾') + '</span></span></button>' +
+      '<button class="btn sm st-eat" data-a="st-eat" data-k="' + l.k + '">' + ic('check') + ' Mangé</button>' +
+      (open ? '<div class="st-more"><div class="xs muted">' + esc(stDateLine(l)) + ' · ' + SHELF_PLACES[l.place] + '</div><div class="st-gest" style="grid-template-columns:repeat(' + more.length + ',minmax(0,1fr))">' + more.join('') + '</div></div>' : '') + '</div>';
   }
   /* ---------- ST-11, ST-14, ST-15 : ajouter (une phrase, une recherche, un produit libre) ---------- */
   function openStockAdd() {
@@ -148,8 +167,8 @@
       '<div class="xs muted">Tape ou dicte (micro du clavier). Sépare par des virgules.</div><button class="btn block mt" data-a="st-parse">Comprendre</button>';
     if (S.lines) {
       h += '<div class="sec-title"><b>Ce que j\'ai compris</b><span>' + S.lines.length + '</span></div><div class="group">' + S.lines.map((x, i) => {
-        if (x.id) return '<div class="cell"><div class="grow"><div class="t">' + esc(stName(x.id)) + '</div><div class="xs muted">« ' + esc(x.raw) + ' » · ' + esc(Stock.qtyText(Stock.prod(state, x.id), x.g)) + ' · ' + esc(SHELF_PLACES[shelfRow(Stock.prod(state, x.id)).place]) + '</div></div><button class="icon-btn" data-a="st-line-del" data-i="' + i + '" aria-label="Retirer cette ligne">' + ic('x') + '</button></div>';
-        return '<div class="cell st-unknown"><div class="grow"><div class="t">' + esc(x.name) + ' <span class="xs muted">(hors catalogue)</span></div><div class="xs muted">C\'est du…</div><div class="chips">' + ST_CAT_BTN.map(c => '<button class="chip ' + ((x.cat || 'frais') === c[0] ? 'on' : '') + '" data-a="st-line-cat" data-i="' + i + '" data-v="' + c[0] + '">' + c[1] + '</button>').join('') + '</div></div><button class="icon-btn" data-a="st-line-del" data-i="' + i + '" aria-label="Retirer cette ligne">' + ic('x') + '</button></div>';
+        if (x.id) return '<div class="cell"><div class="grow"><div class="t">' + esc(stName(x.id)) + '</div><div class="xs muted">« ' + esc(x.raw) + ' » · ' + esc(Stock.qtyText(Stock.prod(state, x.id), x.g, x.ut)) + ' · ' + esc(SHELF_PLACES[shelfRow(Stock.prod(state, x.id)).place]) + '</div></div><button class="icon-btn" data-a="st-line-del" data-i="' + i + '" aria-label="Retirer cette ligne">' + ic('x') + '</button></div>';
+        return '<div class="cell st-unknown"><div class="grow"><div class="t">' + esc(x.name) + ' <span class="xs muted">(hors catalogue)</span></div><div class="xs muted">« ' + esc(x.raw) + ' » · ' + esc(Stock.qtyText(null, x.g, x.ut)) + ' · c\'est du…</div><div class="chips">' + ST_CAT_BTN.map(c => '<button class="chip ' + ((x.cat || 'frais') === c[0] ? 'on' : '') + '" data-a="st-line-cat" data-i="' + i + '" data-v="' + c[0] + '">' + c[1] + '</button>').join('') + '</div></div><button class="icon-btn" data-a="st-line-del" data-i="' + i + '" aria-label="Retirer cette ligne">' + ic('x') + '</button></div>';
       }).join('') + '</div>' + (S.lines.length ? '<button class="btn block mt" data-a="st-lines-ok">' + ic('check') + ' Ajouter ' + (S.lines.length > 1 ? 'ces ' + S.lines.length + ' produits' : 'ce produit') + '</button>' : '');
     }
     h += '<div class="sec-title"><b>Ou un produit à la fois</b></div><label class="f"><span class="sr-only">Chercher un produit</span><input type="search" id="st-search" data-c="st-search" value="' + esc(S.q) + '" placeholder="Chercher (ex. pom)" enterkeyhint="search"></label><div id="st-results">' + stResults(S.q) + '</div>';
@@ -171,8 +190,9 @@
     return '<div class="card mt st-pick"><div class="b600">' + esc(pn(p.s || p.n)) + '</div>' + (p.free ? '' : dietBlockCat(p)) +
       '<div class="row mt" style="gap:8px;align-items:center"><button class="icon-btn" data-a="st-pick-n" data-d="-1" aria-label="Un de moins">−</button><b class="tab">' + esc(Stock.qtyText(p, g)) + '</b><button class="icon-btn" data-a="st-pick-n" data-d="1" aria-label="Un de plus">＋</button></div>' +
       '<div class="chips mt">' + Object.keys(SHELF_PLACES).map(k => '<button class="chip ' + (place === k ? 'on' : '') + '" data-a="st-pick-place" data-v="' + k + '">' + SHELF_PLACES[k] + '</button>').join('') + '</div>' +
-      stPrintedField(P, row, est) +
-      '<button class="btn block mt" data-a="st-pick-ok">' + ic('check') + ' Ajouter au stock</button></div>';
+      stDateWidget(P, est, 'st-pick') + // V5.8 : la même date au toucher que dans le scan
+      (/alert-red/.test(p.free ? '' : dietBlockCat(p)) ? '<button class="btn block mt" data-a="st-pick-no">' + ic('x') + ' Ne pas ajouter</button><button class="link-btn st-anyway" data-a="st-pick-ok">Ajouter quand même</button>'
+        : '<button class="btn block mt" data-a="st-pick-ok">' + ic('check') + ' Ajouter au stock</button>') + '</div>';
   }
   /* ST-04 : « Date imprimée », avec l'astuce « Scanner le texte » d'iOS */
   function stPrintedField(P, row, est) {
@@ -193,10 +213,10 @@
     const t = todayISO(); let n = 0;
     lines.forEach(x => {
       let id = x.id;
-      if (!id) { id = Stock.addFree(state, { n: x.name, cat: x.cat || 'frais' }); x.g = x.g || 0; }
+      if (!id) { id = Stock.addFree(state, { n: x.name, cat: x.cat || 'frais' }); }
       const p = Stock.prod(state, id);
-      const g = x.g || (p && (p.unit || p.pk)) || 100;
-      Stock.addLot(state, { id, g, src: src || 'texte' }, t); if (CAT_INDEX[id]) state.bought[id] = t; n++;
+      const g = x.g || (p && (p.unit || p.pk)) || 250;
+      Stock.addLot(state, { id, g, src: src || 'texte', ut: x.ut || undefined }, t); if (CAT_INDEX[id]) state.bought[id] = t; n++;
     });
     Stock.sync(state); return n;
   }
@@ -223,22 +243,38 @@
   }
   /* ST-40 : une seule notification, vers 18 h, seulement s'il y a quelque chose à utiliser d'ici demain */
   function stockEveningNote(date) {
-    if (!state.stock) return null; 
-    const L = state.stock.lots.filter(l => l.g > 0 && l.kind !== 'base' && l.end >= date && Stock.urgency(l, date).lvl === 'vite') // ST-40 : seulement s'il y a du 🔴
+    if (!state.stock) return null;
+    const red = state.stock.lots.filter(l => l.g > 0 && l.kind !== 'base' && l.end >= date && Stock.urgency(l, date).lvl === 'vite') // ST-40 : seulement s'il y a du 🔴
       .sort((x, y) => x.end < y.end ? -1 : x.end > y.end ? 1 : 0);
-    if (!L.length) return null;
+    if (!red.length) return null;
+    // V5.8 (V57-03) : « d'ici demain » seulement pour ce qui finit aujourd'hui ou demain ; sinon « à manger vite ». « Prévu » regarde à partir de demain.
+    const soon = red.filter(l => Stock.daysLeft(l, date) <= 1); const L = soon.length ? soon : red;
     const names = Array.from(new Set(L.map(l => lowerName(stName(l.id))))).slice(0, 4);
-    const uses = Array.from(new Set(L.map(l => stPlannedUse(l.id)).filter(Boolean))).slice(0, 2);
-    return { id: 'stock', t: 18 * 60, title: '🧺 Demain à utiliser : ' + names.join(', '), body: uses.length ? 'Prévu : ' + uses.join(', ').toLowerCase() + '.' : 'Rien de prévu avec : « Trouver un souper » dans Stock.' };
+    const from = Stock.addDays(date, 1);
+    const uses = Array.from(new Set(L.map(l => stPlannedUse(l.id, from)).filter(Boolean))).slice(0, 2);
+    return { id: 'stock', t: 18 * 60, title: '🧺 ' + (soon.length ? 'À utiliser d\'ici demain : ' : 'À manger vite : ') + names.join(', '), body: uses.length ? 'Prévu : ' + uses.join(', ').toLowerCase() + '.' : 'Pas de repas prévu : touche « Trouver un souper » dans Stock.' };
   }
   /* ---------- ST-10, ST-16 : le scan continu et ses 9 cas ---------- */
   function stScanState() { return state.ui._ss || (state.ui._ss = { mode: 'scan', card: null, added: [], seen: {}, msg: 'Vise un code-barres : la caméra reste ouverte.', done: {}, typing: false }); }
+  // V5.8 (V57-04) : seulement la course du jour (lundi : course 1, jeudi : course 2 ; un autre jour : celle choisie dans Courses),
+  // une ligne par produit (même nom = même ligne), et la liste est figée au début : une ligne rangée reste visible avec ✓.
   function stRangerList() {
-    const sl = shoppingList(state, plan); return sl.lines.filter(l => !l.have && l.packs > 0).map(l => ({ id: l.id, packs: l.packs, pk: l.pr.pk }));
+    const S = stScanState(); if (S.rlist) return S.rlist;
+    const cfg = shopCfg(); const SP = shopPlan(); const wd = parseDate(todayISO()).getDay();
+    const k = !cfg.split ? 0 : wd === 1 ? 1 : wd === 4 ? 2 : cfg.course;
+    const by = {}; const out = [];
+    SP.rows.forEach(r => {
+      if (r.l.have || r.l.covered) return; const packs = k === 0 ? r.l.packs : k === 1 ? r.p1 : r.p2; if (!(packs > 0)) return;
+      const name = stName(r.l.id), key = Stock.norm(name);
+      if (by[key]) { if (by[key].ids.indexOf(r.l.id) < 0) by[key].ids.push(r.l.id); by[key].packs += packs; return; }
+      out.push(by[key] = { key, name, ids: [r.l.id], id: r.l.id, packs });
+    });
+    S.rlist = out; S.course = k; return out;
   }
+  function stRangerLineOf(id) { return stRangerList().find(x => x.ids.indexOf(id) >= 0) || null; }
   function sscanHTML() {
     const S = stScanState();
-    return '<div class="full st-scan" style="background:#000"><div class="full-top" style="background:rgba(0,0,0,.6);border:0;color:#fff"><button class="icon-btn" style="background:rgba(255,255,255,.2);color:#fff" data-a="st-scan-end" aria-label="Terminer">' + ic('x') + '</button><div class="ttl"><b>' + (S.mode === 'ranger' ? 'Ranger mes courses' : 'Scanner mes courses') + '</b><span style="color:#ccc">EAN-13 ou UPC-A · la caméra reste ouverte</span></div></div>' +
+    return '<div class="full st-scan" style="background:#000"><div class="full-top" style="background:rgba(0,0,0,.6);border:0;color:#fff"><button class="icon-btn" style="background:rgba(255,255,255,.2);color:#fff" data-a="st-scan-end" aria-label="Terminer">' + ic('x') + '</button><div class="ttl"><b>' + (S.mode === 'ranger' ? 'Ranger mes courses' : 'Scanner') + '</b><span style="color:#ccc">EAN-13 ou UPC-A · la caméra reste ouverte</span></div></div>' +
       '<div class="scan-wrap st-cam"><video id="scan-video" playsinline muted autoplay></video><div class="scan-frame" id="scan-frame"></div><div class="scan-msg" id="scan-msg">' + esc(S.msg) + '</div><div class="scan-tools" id="scan-tools"></div></div>' +
       '<div id="sscan-panel" class="st-panel">' + sscanPanelHTML() + '</div></div>';
   }
@@ -248,31 +284,100 @@
     else if (S.typing) h += '<div class="st-card"><label class="f"><span>Code-barres</span><input id="st-ean" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="13 chiffres"></label><div class="row mt" style="gap:8px"><button class="btn grow" data-a="st-ean-go">Valider</button><button class="btn gray" data-a="st-ean-cancel">Annuler</button></div></div>';
     else h += '<div class="row st-help" style="gap:8px"><button class="btn gray grow" data-a="st-ean">Taper le code</button><button class="btn gray grow" data-a="st-byname">Chercher par nom</button></div>';
     if (S.mode === 'ranger') {
-      const L = stRangerList();
-      h += '<div class="st-ranger"><div class="small b600">Tes courses · ' + L.filter(x => S.done[x.id]).length + '/' + L.length + ' rangées</div>' + L.map(x => '<div class="st-rl ' + (S.done[x.id] ? 'on' : '') + '"><span aria-hidden="true">' + (S.done[x.id] ? '✓' : '○') + '</span> ' + esc(stName(x.id)) + '</div>').join('') + '</div>';
+      const L = stRangerList(); const nd = L.filter(x => S.done[x.key]).length;
+      h += '<div class="st-ranger"><div class="small b600">' + (S.course === 2 ? 'Course du jeudi' : S.course === 1 ? 'Course du lundi' : 'Tes courses') + ' · ' + nd + '/' + L.length + ' rangée' + (nd > 1 ? 's' : '') + '</div>' +
+        (L.length ? L.map(x => '<div class="st-rl ' + (S.done[x.key] ? 'on' : '') + '"><span aria-hidden="true">' + (S.done[x.key] ? '✓' : '○') + '</span> ' + esc(x.name) + (x.packs > 1 ? ' <span class="xs">×' + x.packs + '</span>' : '') + '</div>').join('') : '<div class="xs muted">Rien à ranger pour cette course : scanne quand même, chaque produit entre dans le stock.</div>') + '</div>';
     }
     if (S.added.length) h += '<div class="st-added small"><b>Dans cette séance : ' + S.added.reduce((a, x) => a + x.n, 0) + '</b> · ' + S.added.slice(-3).reverse().map(x => esc(stName(x.id)) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ') + '</div>';
     if (state.stock.queue.length) h += '<div class="xs muted">📶 ' + state.stock.queue.length + ' code' + (state.stock.queue.length > 1 ? 's' : '') + ' à identifier (sans réseau)</div>';
     return h;
   }
+  /* =====================================================================
+   * V5.8 — FICHE DU SCAN REFAITE
+   *  · code inconnu (ni appris, ni sur Open Food Facts) → recherche instantanée : d'abord ta liste de courses,
+   *    puis tous les articles de l'app (catalogue, recettes, produits à toi), ou « Créer » ;
+   *  · le code est mémorisé avec le poids (ou volume) par unité : la prochaine fois, reconnu tout de suite ;
+   *  · nombre d'unités −/＋ (saisie directe possible), poids par unité modifiable, total calculé ;
+   *  · date au toucher : raccourcis (+3 j … +6 mois, sans date), date native, −1 j / +1 j ; plus le texte imprimé en option ;
+   *  · « Ajouter un autre lot (autre date) » sans rescanner.
+   * ===================================================================== */
+  const ST_DSHORT = [['est', 'Estimée'], ['3', '+3 j'], ['7', '+7 j'], ['14', '+14 j'], ['1m', '+1 mois'], ['6m', '+6 mois'], ['none', 'Sans date']];
+  function stAddMonths(d, n) { const x = parseDate(d); const day = x.getDate(); const y = new Date(x.getFullYear(), x.getMonth() + n, 1); const last = new Date(y.getFullYear(), y.getMonth() + 1, 0).getDate(); y.setDate(Math.min(day, last)); return Stock.iso(y); }
+  function stDateApply(D, v, est) { // D = fiche (scan) ou produit choisi (Ajouter) : { dmode, date, dshort, kind }
+    const t = todayISO();
+    if (v === 'est') { D.dmode = 'est'; D.date = null; }
+    else if (v === 'none') { D.dmode = 'none'; D.date = null; }
+    else { D.dmode = 'set'; D.date = /m$/.test(v) ? stAddMonths(t, parseInt(v, 10)) : Stock.addDays(t, +v); }
+    D.dshort = v;
+  }
+  function stDateLabel(D, est) {
+    if (D.dmode === 'none') return 'sans date · longue conservation';
+    if (D.dmode === 'set' && D.date) return stShort(D.date) + ' · ' + (D.kind === 'limite' ? 'à consommer jusqu\'au (DLC)' : 'de préférence avant (DDM)');
+    return '≈ ' + stShort(est) + ' · estimée';
+  }
+  function stDateWidget(D, est, pre) {
+    const cur = D.dmode === 'set' && D.date ? D.date : est; const on = v => (D.dshort || (D.dmode === 'none' ? 'none' : D.dmode === 'est' || !D.dmode ? 'est' : '')) === v;
+    return '<div class="st-dw mt"><div class="small" id="' + pre + '-dl" aria-live="polite">Date : <b>' + esc(stDateLabel(D, est)) + '</b></div>' +
+      '<div class="chips st-wrap mt" role="group" aria-label="Raccourcis de date">' + ST_DSHORT.map(x => '<button class="chip ' + (on(x[0]) ? 'on' : '') + '" data-a="' + pre + '-ds" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+      (D.dmode === 'none' ? '' : '<div class="st-dstep mt"><button class="btn sm gray" data-a="' + pre + '-dj" data-d="-1" aria-label="Un jour plus tôt">−1 j</button><input type="date" id="' + pre + '-d" data-c="' + pre + '-d" value="' + esc(cur) + '" aria-label="Date de péremption"><button class="btn sm gray" data-a="' + pre + '-dj" data-d="1" aria-label="Un jour plus tard">+1 j</button></div>') +
+      (D.dmode === 'set' ? '<div class="chips st-wrap mt"><button class="chip ' + (D.kind === 'limite' ? 'on' : '') + '" data-a="' + pre + '-dk" data-v="limite">À consommer jusqu\'au</button><button class="chip ' + (D.kind !== 'limite' ? 'on' : '') + '" data-a="' + pre + '-dk" data-v="pref">De préférence avant</button></div>' : '') +
+      '<details class="st-dtxt mt"><summary class="xs">Taper ou scanner le texte de la date imprimée</summary><input type="text" id="' + pre + '-dt" data-c="' + pre + '-dt" class="mt" inputmode="text" autocomplete="off" placeholder="15.12.2026"><div class="xs muted">Touche le champ, puis « Scanner le texte » : l\'iPhone recopie la date. Je comprends 15.12.2026, 15/12/26, 12.2026, fin 12.2026.</div></details></div>';
+  }
+  function stIsLiquid(p, off) { return /\b(ml|cl|l)\b/i.test((off && off.quantity) || '') || /^(lait|boisson|jus|eau|huile)/i.test(Stock.norm((p && (p.s || p.n)) || '')); }
+  function stUnitFor(p, code, off) { // poids (ou volume) par unité : mémorisé > Open Food Facts > catalogue > à vérifier
+    const mem = code ? Stock.codeUnit(state, code) : null; if (mem) return { u: mem, guess: false };
+    const og = off ? Stock.offPackG(off) : 0; if (og > 0) return { u: og, guess: false };
+    if (p.free) return p.packG ? { u: p.packG, guess: false } : { u: 250, guess: true };
+    const u = p.unit && p.unitLabel && !(p.pk > p.unit * 2) ? p.unit : (p.pk || p.unit || 0);
+    return u ? { u, guess: false } : { u: 100, guess: true };
+  }
+  const stKgTxt = (g, U) => g >= 1000 ? String(Math.round(g / 100) / 10).replace('.', ',') + (U === 'ml' ? ' l' : ' kg') : fmtInt(g) + ' ' + U;
+  function stTotHTML(c, U) { return 'Total ajouté : <b>' + c.n + ' × ' + fmtInt(c.u) + ' ' + U + ' = ' + stKgTxt(Math.round(c.n * c.u), U) + '</b>'; }
+  function stShopIds() { // articles de la liste de courses en cours (pas encore achetés), dans l'ordre de la liste
+    const S = stScanState(); const out = [];
+    try { if (S.mode === 'ranger') stRangerList().filter(x => !S.done[x.key]).forEach(x => x.ids.forEach(id => { if (out.indexOf(id) < 0) out.push(id); })); } catch (e) {}
+    try { shopPlan().rows.forEach(r => { if (!r.l.have && !r.l.covered && r.l.packs > 0 && out.indexOf(r.l.id) < 0) out.push(r.l.id); }); } catch (e) {}
+    return out;
+  }
+  function stFindHTML(c) {
+    const q = String(c.q || '').trim(); const n = Stock.norm(q); const words = n.split(/[^a-z0-9]+/).filter(Boolean);
+    const hit = id => { if (!words.length) return true; const nm = Stock.norm(stName(id) + ' ' + ((CAT_INDEX[id] || {}).n || '')); return words.every(w => nm.split(/[^a-z0-9]+/).some(x => x.indexOf(w) === 0 || (w.length >= 4 && x.indexOf(w.replace(/s$/, '')) === 0))); };
+    const shop = stShopIds().filter(hit).slice(0, q ? 6 : 8);
+    const near = !q && c.off ? stAlts(c.off, stBestMatch(c.off) || null).filter(id => id && shop.indexOf(id) < 0).slice(0, 3) : [];
+    const rest = q ? Stock.search(state, q, 12).map(p => p.id).concat(Object.keys(CAT_INDEX).filter(id => hit(id))).filter((id, k, a) => a.indexOf(id) === k && shop.indexOf(id) < 0).slice(0, 8) : [];
+    const row = (id, tag) => '<button class="cell tap" data-a="st-find-pick" data-id="' + esc(id) + '">' + (CAT_INDEX[id] ? thumb(id) : '') + '<span class="grow">' + esc(stName(id)) + (tag ? '<span class="why">' + tag + '</span>' : '') + '</span></button>';
+    let h = '';
+    if (shop.length) h += '<div class="xs muted b600">🛒 Sur ta liste de courses</div><div class="group">' + shop.map(id => row(id, '')).join('') + '</div>';
+    if (near.length) h += '<div class="xs muted b600 mt">Proches de « ' + esc(c.off.name || '') + ' »</div><div class="group">' + near.map(id => row(id, '')).join('') + '</div>';
+    if (rest.length) h += '<div class="xs muted b600 mt">Tous les articles de l\'app</div><div class="group">' + rest.map(id => row(id, (Stock.prod(state, id) || {}).free ? 'produit à toi' : '')).join('') + '</div>';
+    if (q && !shop.length && !rest.length) h += '<div class="xs muted">Rien de proche dans l\'app.</div>';
+    h += '<button class="btn gray block mt" data-a="st-find-new">' + ic('plus') + ' Créer ' + (q ? '« ' + esc(q) + ' »' : (c.off && c.off.name ? '« ' + esc(c.off.name) + ' »' : 'un nouvel article')) + '</button>';
+    return h;
+  }
   function sscanCardHTML(c) {
     if (c.ask === 'match') return '<div class="st-card"><div class="small muted">' + esc(c.off.name || 'Produit') + (c.off.brand ? ' · ' + esc(c.off.brand) : '') + (c.off.quantity ? ' · ' + esc(c.off.quantity) : '') + '</div>' +
       '<div class="b600 mt">C\'est « ' + esc(stName(c.match)) + ' » ?</div><div class="row mt" style="gap:8px"><button class="btn grow" data-a="st-match-yes">Oui</button><button class="btn gray grow" data-a="st-match-no">Autre</button></div></div>';
-    if (c.ask === 'other') return '<div class="st-card"><div class="b600">Lequel ?</div><div class="group mt">' + (c.alts || []).map(id => '<button class="cell tap" data-a="st-match-pick" data-id="' + esc(id) + '"><span class="grow">' + esc(stName(id)) + '</span></button>').join('') +
-      '<button class="cell tap" data-a="st-match-free"><span class="grow">Aucun : « ' + esc(c.off ? c.off.name || 'ce produit' : 'ce produit') + ' » comme produit à toi</span></button></div></div>';
-    if (c.ask === 'name') return '<div class="st-card"><label class="f"><span>Comment ça s\'appelle ?</span><input id="st-newname" type="text" autocomplete="off" placeholder="ex. sauce tomate"></label><div class="xs muted mt">C\'est du…</div><div class="chips">' + ST_CAT_BTN.map(x => '<button class="chip" data-a="st-new-cat" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>';
+    if (c.ask === 'find' || c.ask === 'other') return '<div class="st-card"><div class="b600">' + (c.off ? 'C\'est quel article de l\'app ?' : 'Code inconnu : c\'est quoi ?') + '</div>' +
+      '<div class="xs muted">' + esc(c.code || '') + (c.off && c.off.name ? ' · ' + esc(c.off.name) : '') + ' · je retiens ce code pour la prochaine fois.</div>' +
+      '<input type="search" id="st-find" data-c="st-find-q" class="mt" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Cherche : tomates pelées, skyr…" value="' + esc(c.q || '') + '" aria-label="Chercher un article">' +
+      '<div id="st-find-res" class="mt" aria-live="polite">' + stFindHTML(c) + '</div></div>';
+    if (c.ask === 'name') return '<div class="st-card"><label class="f"><span>Nouvel article : son nom</span><input id="st-newname" type="text" autocomplete="off" placeholder="ex. sauce tomate" value="' + esc(c.q || (c.off && c.off.name) || '') + '"></label><div class="xs muted mt">C\'est du…</div><div class="chips st-wrap">' + ST_CAT_BTN.map(x => '<button class="chip" data-a="st-new-cat" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>';
     const p = Stock.prod(state, c.id); if (!p) return '';
-    const place = c.place || shelfRow(p).place; const unit = p.unit && p.unitLabel && !(p.pk > p.unit * 2) ? p.unit : (p.pk || p.unit || 100);
+    const place = c.place || shelfRow(p).place;
     const est = Stock.estimateEnd(p, place, todayISO());
     const alert = c.off ? offDietAlert(c.off) : (p.free ? '' : dietBlockCat(p));
-    const red = /alert-red/.test(alert);
-    return '<div class="st-card"><div class="row" style="gap:8px;align-items:center">' + (p.free ? '' : thumb(p.id)) + '<div class="grow"><div class="b600">' + esc(pn(p.s || p.n)) + '</div><div class="xs muted">' + (c.learned ? 'code appris · ' : '') + esc(c.code || '') + '</div></div>' +
+    const red = /alert-red/.test(alert); const U = stIsLiquid(p, c.off) ? 'ml' : 'g';
+    return '<div class="st-card"><div class="row" style="gap:8px;align-items:center">' + (p.free ? '' : thumb(p.id)) + '<div class="grow"><div class="b600">' + esc(pn(p.s || p.n)) + '</div><div class="xs muted">' + (c.learned ? 'code reconnu · ' : c.code ? 'code mémorisé à l\'ajout · ' : '') + esc(c.code || '') + '</div></div>' +
       (c.plus ? '<span class="st-plus" aria-live="polite">+1</span>' : '') + '</div>' + alert +
-      '<div class="row mt" style="gap:8px;align-items:center"><button class="icon-btn" data-a="st-card-n" data-d="-1" aria-label="Un de moins">−</button><b class="tab">' + esc(Stock.qtyText(p, c.n * unit)) + '</b><button class="icon-btn" data-a="st-card-n" data-d="1" aria-label="Un de plus">＋</button><button class="btn sm gray" data-a="st-card-x3">×3</button></div>' +
-      '<div class="chips mt">' + Object.keys(SHELF_PLACES).map(k => '<button class="chip ' + (place === k ? 'on' : '') + '" data-a="st-card-place" data-v="' + k + '">' + SHELF_PLACES[k] + '</button>').join('') + '</div>' +
-      '<div class="xs muted mt">' + (c.printed ? 'Date imprimée : ' + esc(stShort(c.printed)) : 'Date estimée : ' + esc(stShort(est))) + ' · <button class="link-btn" data-a="st-card-date">date imprimée</button></div>' +
-      (c.dateOpen ? '<input type="text" id="st-card-date" data-c="st-card-date" class="mt" placeholder="15.12.2026" autocomplete="off">' : '') +
-      '<button class="btn block mt ' + (red ? 'orange' : '') + '" data-a="st-card-ok">' + (red ? 'Ajouter quand même' : ic('check') + ' OK') + '</button></div>';
+      (c.lots ? '<div class="xs ok-t mt">✓ ' + c.lots + ' lot' + (c.lots > 1 ? 's' : '') + ' déjà ajouté' + (c.lots > 1 ? 's' : '') + (c.lastTxt ? ' (' + esc(c.lastTxt) + ')' : '') + '. Lot suivant :</div>' : '') +
+      '<div class="st-qrow mt"><span class="small grow">Nombre</span><button class="icon-btn" data-a="st-card-n" data-d="-1" aria-label="Un de moins">−</button><input type="number" inputmode="numeric" class="st-num" id="st-card-q" data-c="st-card-q" min="1" max="99" value="' + c.n + '" aria-label="Nombre d\'unités"><button class="icon-btn" data-a="st-card-n" data-d="1" aria-label="Un de plus">＋</button><button class="btn sm gray" data-a="st-card-x3">×3</button></div>' +
+      '<div class="st-qrow mt"><span class="small grow">' + (U === 'ml' ? 'Volume' : 'Poids') + ' par unité' + (c.uGuess ? ' <span class="warn-t">· à vérifier</span>' : '') + '</span><input type="number" inputmode="decimal" class="st-num wide" id="st-card-u" data-c="st-card-u" min="1" max="5000" step="1" value="' + Math.round(c.u) + '" aria-label="' + (U === 'ml' ? 'Volume' : 'Poids') + ' par unité en ' + U + '"><span class="small">' + U + '</span></div>' +
+      '<div class="small mt" id="st-card-tot">' + stTotHTML(c, U) + '</div>' +
+      '<div class="chips st-wrap mt">' + Object.keys(SHELF_PLACES).map(k => '<button class="chip ' + (place === k ? 'on' : '') + '" data-a="st-card-place" data-v="' + k + '">' + SHELF_PLACES[k] + '</button>').join('') + '</div>' +
+      stDateWidget(c, est, 'st-card') +
+      (red ? '<button class="btn block mt" data-a="st-card-no">' + ic('x') + ' Ne pas ajouter</button><button class="link-btn st-anyway" data-a="st-card-ok">Ajouter quand même</button>' // V5.8 (V57-02) : refuser est le gros bouton
+        : '<button class="btn block mt" data-a="st-card-ok">' + ic('check') + ' Ajouter au stock</button><button class="btn gray block mt" data-a="st-card-more">' + ic('plus') + ' Ajouter un autre lot (autre date)</button>') +
+      '<button class="link-btn st-anyway" data-a="st-card-change">Pas le bon article ? Changer</button></div>';
   }
   function sscanPanel() { const el = $('#sscan-panel'); if (el) el.innerHTML = sscanPanelHTML(); const m = $('#scan-msg'); if (m) m.textContent = stScanState().msg; }
   function sscanStart() {
@@ -290,9 +395,9 @@
     // cas 7 : le même code deux fois de suite → +1, pas de doublon
     if (S.card && S.card.code === code && S.card.id) { S.card.n += 1; S.card.plus = true; S.msg = '+1'; sscanPanel(); return; }
     const prev = S.added.slice().reverse().find(x => x.code === code);
-    if (!S.card && prev && S.mode !== 'ranger') { const l = Stock.lotByKey(state, prev.k); const p = Stock.prod(state, prev.id); if (l) { l.g += Stock.unitG(p, l.g / Math.max(1, prev.n)); prev.n += 1; Stock.sync(state); save(true); } S.msg = '+1 ' + stName(prev.id) + ' (touche −1 pour annuler)'; S.undo = prev; sscanPanel(); stUndoChip(); return; }
+    if (!S.card && prev && S.mode !== 'ranger') { const l = Stock.lotByKey(state, prev.k); const p = Stock.prod(state, prev.id); if (l) { l.g += prev.u || Stock.unitG(p, l.g / Math.max(1, prev.n)); prev.n += 1; Stock.sync(state); save(true); } S.msg = '+1 ' + stName(prev.id) + ' (touche −1 pour annuler)'; S.undo = prev; sscanPanel(); stUndoChip(); return; }
     if (S.card && S.card.id && !S.card.ask) { // un autre code alors qu'une fiche attend : on la valide d'abord, sauf alerte de régime
-      if (stRed(S.card.id, S.card.off)) { S.msg = 'Réponds d\'abord à l\'alerte : « Ajouter quand même » ou −.'; sscanPanel(); return; }
+      if (stRed(S.card.id, S.card.off)) { S.msg = 'Réponds d\'abord à l\'alerte : « Ne pas ajouter » ou « Ajouter quand même ».'; sscanPanel(); return; }
       stCardCommit();
     }
     // cas 1 : code déjà connu → la fiche s'ouvre, sans réseau (en mode « Ranger », il est rangé tout de suite)
@@ -303,11 +408,12 @@
     S.msg = 'Je cherche ' + code + '…'; sscanPanel();
     let off = null;
     try { off = await stFetchOFF(code); } catch (e) { return stQueue(code); }
-    if (!off) { // cas 4 : inconnu d'Open Food Facts
-      S.card = { code, ask: 'name' }; S.msg = 'Produit inconnu : donne-lui un nom.'; sscanPanel(); return;
+    if (!off) { // cas 4 : inconnu d'Open Food Facts → V5.8 : recherche instantanée (ta liste de courses d'abord), ou « Créer »
+      S.card = { code, ask: 'find', q: '' }; S.msg = 'Code inconnu : choisis l\'article, je le retiens.'; sscanPanel(); return;
     }
     if (S.mode === 'ranger') { // cas 9 : on coche la ligne la plus proche de ta liste, sans question
-      const L = stRangerList().map(x => x.id); const id = stBestMatch(off, L);
+      const RL = stRangerList(); const todo = [].concat.apply([], RL.filter(x => !S.done[x.key]).map(x => x.ids)); const all = [].concat.apply([], RL.map(x => x.ids));
+      const id = stBestMatch(off, todo) || stBestMatch(off, all);
       if (id) { Stock.learnCode(state, code, id); return stCardFor(code, id, { off, commit: !stRed(id, off) }); }
     }
     const match = stBestMatch(off);
@@ -352,20 +458,26 @@
     S.card = null; S.msg = 'Pas de réseau : ' + code + ' mis de côté dans « À identifier ». Continue.'; save(true); sscanPanel();
   }
   function stCardFor(code, id, o) {
-    const S = stScanState(); o = o || {};
-    S.card = { code, id, n: 1, place: null, printed: null, learned: !!o.learned, off: o.off || null };
-    if (o.commit) { stCardCommit(); return; }
-    S.msg = stName(id) + ' : touche OK (ou vise le produit suivant)'; sscanPanel();
+    const S = stScanState(); o = o || {}; const p = Stock.prod(state, id); const U = stUnitFor(p || {}, code, o.off);
+    S.card = { code, id, n: 1, u: U.u, uGuess: U.guess, place: null, dmode: 'est', date: null, dshort: 'est', kind: (p && shelfRow(p).printed) || 'pref', learned: !!o.learned, off: o.off || null, lots: 0 };
+    if (o.commit && !U.guess) { stCardCommit(); return; }
+    S.msg = stName(id) + ' : touche « Ajouter au stock » (ou vise le produit suivant)'; sscanPanel();
   }
-  function stCardCommit() {
+  function stCardCommit(keep) {
     const S = stScanState(); const c = S.card; if (!c || !c.id) return;
-    const p = Stock.prod(state, c.id); const unit = p.unit && p.unitLabel && !(p.pk > p.unit * 2) ? p.unit : (p.pk || p.unit || 100);
-    const lot = Stock.addLot(state, { id: c.id, g: c.n * unit, place: c.place || undefined, printed: c.printed || undefined, printedKind: c.printedKind, src: 'scan' }, todayISO());
-    Stock.learnCode(state, c.code, c.id);
+    const p = Stock.prod(state, c.id) || {}; const liq = stIsLiquid(p, c.off);
+    const g = Math.max(1, Math.round((c.n || 1) * (c.u || 100)));
+    const lot = Stock.addLot(state, { id: c.id, g, place: c.place || undefined, printed: c.dmode === 'set' ? c.date : undefined, printedKind: c.kind, nodate: c.dmode === 'none', src: 'scan', ut: p.free && liq ? 'ml' : undefined }, todayISO());
+    Stock.learnCode(state, c.code, c.id, c.u); // V5.8 : EAN → article + poids par unité, reconnu au prochain scan
     if (CAT_INDEX[c.id]) { state.bought[c.id] = todayISO(); if (state.week.checked) delete state.week.checked[c.id]; }
-    if (S.mode === 'ranger') S.done[c.id] = true;
-    S.added.push({ code: c.code, k: lot.k, id: c.id, n: c.n });
-    S.card = null; S.msg = '✓ ' + stName(c.id) + ' ajouté. Produit suivant.';
+    if (S.mode === 'ranger') { const line = stRangerLineOf(c.id); if (line) S.done[line.key] = true; }
+    S.added.push({ code: c.code, k: lot.k, id: c.id, n: c.n, u: c.u });
+    const nm = stName(c.id); const U = liq ? 'ml' : 'g';
+    const txt = c.n + ' × ' + fmtInt(c.u) + ' ' + U + ', ' + (c.dmode === 'none' ? 'sans date' : stShort(lot.end));
+    if (keep) { // « Ajouter un autre lot (autre date) » : la fiche reste ouverte, même article, nouvelle date
+      c.lots = (c.lots || 0) + 1; c.lastTxt = txt; c.n = 1; c.dmode = 'est'; c.date = null; c.dshort = 'est'; c.plus = false; c.learned = true;
+      S.msg = '✓ Lot ' + c.lots + ' ajouté (' + txt + '). Choisis la date du lot suivant.';
+    } else { S.card = null; S.msg = '✓ ' + nm + ' ' + stAgree(nm, S.mode === 'ranger' ? 'rangé' : 'ajouté') + ' (' + txt + '). Produit suivant.'; }
     Stock.sync(state); save(true); sscanPanel();
   }
   function stUndoChip() { const el = $('#sscan-panel'); if (!el || !stScanState().undo) return; el.insertAdjacentHTML('afterbegin', '<button class="btn sm gray st-undo" data-a="st-undo">−1</button>'); }
@@ -398,18 +510,23 @@
       'st-line-del': el => { const S = state.ui._sa; S.lines.splice(+el.dataset.i, 1); openStockAdd(); },
       'st-line-cat': el => { const S = state.ui._sa; S.lines[+el.dataset.i].cat = el.dataset.v; openStockAdd(); },
       'st-lines-ok': () => { const S = state.ui._sa; const n = stAddLines(S.lines || [], 'texte'); state.ui._sa = null; closeSheet(); after(n + ' produit' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' au stock'); },
-      'st-pick': el => { const S = state.ui._sa; S.pick = { id: el.dataset.id, n: 1 }; openStockAdd(); },
+      'st-pick': el => { const S = state.ui._sa; const p = Stock.prod(state, el.dataset.id); S.pick = { id: el.dataset.id, n: 1, dmode: 'est', dshort: 'est', kind: (p && shelfRow(p).printed) || 'pref' }; openStockAdd(); },
+      'st-pick-ds': el => { const P = state.ui._sa && state.ui._sa.pick; if (!P) return; stDateApply(P, el.dataset.v); openStockAdd(); },
+      'st-pick-dj': el => { const P = state.ui._sa && state.ui._sa.pick; if (!P) return; const p = Stock.prod(state, P.id); const cur = P.dmode === 'set' && P.date ? P.date : Stock.estimateEnd(p, P.place || shelfRow(p).place, todayISO()); P.date = Stock.addDays(cur, +el.dataset.d); if (P.date < todayISO()) P.date = todayISO(); P.dmode = 'set'; P.dshort = null; openStockAdd(); },
+      'st-pick-dk': el => { const P = state.ui._sa && state.ui._sa.pick; if (P) { P.kind = el.dataset.v; openStockAdd(); } },
       'st-pick-n': el => { const P = state.ui._sa.pick; P.n = Math.max(1, (P.n || 1) + (+el.dataset.d)); openStockAdd(); },
       'st-pick-place': el => { state.ui._sa.pick.place = el.dataset.v; openStockAdd(); },
       'st-kind': el => { const P = state.ui._sa && state.ui._sa.pick; if (P) { P.kind = el.dataset.v; openStockAdd(); } },
       'st-pick-ok': () => {
         const P = state.ui._sa.pick; const p = Stock.prod(state, P.id); const unit = p.unit && p.unitLabel ? p.unit : (p.pk || 100);
-        const dt = $('#st-date') && $('#st-date').value.trim(); const printed = dt ? Stock.parseDate(dt, t()) : null;
-        if (dt && !printed) { toast('Date non comprise : écris 15.12.2026, 15/12/26 ou 12.2026'); return; }
-        Stock.addLot(state, { id: P.id, g: (P.n || 1) * unit, place: P.place, printed, printedKind: P.kind, src: 'manuel' }, t()); if (CAT_INDEX[P.id]) state.bought[P.id] = t();
+        const printed = P.dmode === 'set' && P.date ? P.date : null;
+        Stock.addLot(state, { id: P.id, g: (P.n || 1) * unit, place: P.place, printed, printedKind: P.kind, nodate: P.dmode === 'none', src: 'manuel' }, t()); if (CAT_INDEX[P.id]) state.bought[P.id] = t();
         state.ui._sa.pick = null; state.ui._sa.q = ''; closeSheet(); after('✓ ' + stName(P.id) + ' ajouté au stock');
       },
       'st-free': el => { const S = state.ui._sa; const q = ($('#st-search') && $('#st-search').value.trim()) || S.q; if (!q) return; const id = Stock.addFree(state, { n: q.charAt(0).toUpperCase() + q.slice(1), cat: el.dataset.v }); S.pick = { id, n: 1 }; S.q = ''; openStockAdd(); },
+      'st-row': el => { const k = el.dataset.k; state.ui._stOpen = state.ui._stOpen === k ? null : k; render(); }, // V5.8 (V57-06)
+      'st-card-no': () => { const S = stScanState(); const nm = S.card && S.card.id ? stName(S.card.id) : ''; S.card = null; S.msg = (nm ? nm + ' : pas ajouté' : 'Pas ajouté') + '. Vise le produit suivant.'; sscanPanel(); }, // V5.8 (V57-02)
+      'st-pick-no': () => { if (state.ui._sa) state.ui._sa.pick = null; openStockAdd(); toast('Pas ajouté'); },
       'st-eat': el => { const l = Stock.lotByKey(state, el.dataset.k); if (!l) return; const nm = stName(l.id); Stock.eatLot(state, el.dataset.k); after('✓ ' + nm + ' : retiré du stock'); },
       'st-open': el => { const l = Stock.lotByKey(state, el.dataset.k); if (!l) return; const row = shelfRow(Stock.prod(state, l.id) || {}); Stock.openLot(state, l.k, t(), row.cooked != null && row.open == null); after('Date recalculée : ' + stShort(l.end)); },
       'st-freeze': el => { const l = Stock.freezeLot(state, el.dataset.k, t()); if (l) after('Au congélateur jusqu\'au ' + stShort(l.end)); },
@@ -432,17 +549,23 @@
       'st-ean-cancel': () => { stScanState().typing = false; sscanPanel(); },
       'st-ean-go': () => { const i = $('#st-ean'); const v = i ? i.value : ''; stScanState().typing = false; sscanGot(v); },
       'st-byname': () => { const S = stScanState(); S.byName = true; state.ui._sa = { txt: '', lines: null, q: '', pick: null }; Scanner.stop(); state.ui._overlay = null; renderOverlay0(); openStockAdd(); },
-      'st-card-n': el => { const c = stScanState().card; if (!c) return; c.n = Math.max(1, c.n + (+el.dataset.d)); c.plus = false; sscanPanel(); },
+      'st-card-n': el => { const c = stScanState().card; if (!c) return; c.n = Math.max(1, Math.min(99, c.n + (+el.dataset.d))); c.plus = false; sscanPanel(); },
       'st-card-x3': () => { const c = stScanState().card; if (!c) return; c.n = 3; sscanPanel(); },
       'st-card-place': el => { const c = stScanState().card; if (!c) return; c.place = el.dataset.v; sscanPanel(); },
-      'st-card-date': () => { const c = stScanState().card; if (!c) return; c.dateOpen = true; sscanPanel(); const i = $('#st-card-date'); if (i) i.focus(); },
-      'st-card-ok': () => { const c = stScanState().card; if (!c) return; const i = $('#st-card-date'); if (i && i.value.trim()) { const d = Stock.parseDate(i.value, t()); if (!d) { toast('Date non comprise : écris 15.12.2026, 15/12/26 ou 12.2026'); return; } c.printed = d; } stCardCommit(); },
+      'st-card-ok': () => { const c = stScanState().card; if (!c) return; stCardCommit(); },
       'st-match-yes': () => { const S = stScanState(); const c = S.card; Stock.learnCode(state, c.code, c.match); stCardFor(c.code, c.match, { off: c.off }); },
-      'st-match-no': () => { const c = stScanState().card; c.ask = 'other'; sscanPanel(); },
+      'st-match-no': () => { const c = stScanState().card; c.ask = 'find'; c.q = ''; sscanPanel(); },
+      'st-find-pick': el => { const S = stScanState(); const c = S.card; if (!c) return; stCardFor(c.code, el.dataset.id, { off: c.off }); },
+      'st-find-new': () => { const c = stScanState().card; if (!c) return; const i = $('#st-find'); c.q = (i && i.value.trim()) || c.q || ''; c.ask = 'name'; sscanPanel(); const n = $('#st-newname'); if (n) n.focus(); },
+      'st-card-change': () => { const S = stScanState(); const c = S.card; if (!c) return; S.card = { code: c.code, ask: 'find', q: '', off: c.off }; sscanPanel(); const i = $('#st-find'); if (i) i.focus(); },
+      'st-card-more': () => { const c = stScanState().card; if (!c) return; if (stRed(c.id, c.off)) return; stCardCommit(true); },
+      'st-card-ds': el => { const c = stScanState().card; if (!c) return; stDateApply(c, el.dataset.v); sscanPanel(); },
+      'st-card-dj': el => { const c = stScanState().card; if (!c) return; const p = Stock.prod(state, c.id); const cur = c.dmode === 'set' && c.date ? c.date : Stock.estimateEnd(p, c.place || shelfRow(p).place, todayISO()); c.date = Stock.addDays(cur, +el.dataset.d); if (c.date < todayISO()) c.date = todayISO(); c.dmode = 'set'; c.dshort = null; sscanPanel(); },
+      'st-card-dk': el => { const c = stScanState().card; if (!c) return; c.kind = el.dataset.v; sscanPanel(); },
       'st-match-pick': el => { const S = stScanState(); const c = S.card; Stock.learnCode(state, c.code, el.dataset.id); stCardFor(c.code, el.dataset.id, { off: c.off }); },
       'st-match-free': () => { const S = stScanState(); const c = S.card; const id = Stock.addFree(state, { n: (c.off && c.off.name) || ('Produit ' + c.code), cat: c.off ? Stock.offCat(c.off) : 'frais', packG: c.off ? Stock.offPackG(c.off) : 0, brand: c.off && c.off.brand, code: c.code }); Stock.learnCode(state, c.code, id); stCardFor(c.code, id, { off: c.off }); },
       'st-new-cat': el => { const S = stScanState(); const c = S.card; const i = $('#st-newname'); const nm = (i && i.value.trim()) || ('Produit ' + c.code); const id = Stock.addFree(state, { n: nm.charAt(0).toUpperCase() + nm.slice(1), cat: el.dataset.v, code: c.code }); Stock.learnCode(state, c.code, id); stCardFor(c.code, id, {}); },
-      'st-undo': () => { const S = stScanState(); const u = S.undo; if (!u) return; const l = Stock.lotByKey(state, u.k); const p = Stock.prod(state, u.id); if (l && u.n > 1) { l.g -= Stock.unitG(p, l.g / u.n); u.n -= 1; } S.undo = null; Stock.sync(state); save(true); S.msg = '−1 ' + stName(u.id); sscanPanel(); }
+      'st-undo': () => { const S = stScanState(); const u = S.undo; if (!u) return; const l = Stock.lotByKey(state, u.k); const p = Stock.prod(state, u.id); if (l && u.n > 1) { l.g -= u.u || Stock.unitG(p, l.g / u.n); u.n -= 1; } S.undo = null; Stock.sync(state); save(true); S.msg = '−1 ' + stName(u.id); sscanPanel(); }
     };
   }
   function stockListeners() {
@@ -450,6 +573,14 @@
       const c = e.target.dataset && e.target.dataset.c;
       if (c === 'st-q') { state.ui._sf = Object.assign(state.ui._sf || {}, { q: e.target.value }); const pos = e.target.selectionStart; render(); const i = $('#st-q'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (x) {} } }
       else if (c === 'st-search') { const S = state.ui._sa || (state.ui._sa = {}); S.q = e.target.value; const r = $('#st-results'); if (r) r.innerHTML = stResults(S.q); }
+      else if (c === 'st-find-q') { const C = stScanState().card; if (C) { C.q = e.target.value; const r = $('#st-find-res'); if (r) r.innerHTML = stFindHTML(C); } }
+      else if (c === 'st-card-q' || c === 'st-card-u') { // V5.8 : saisie directe, total recalculé sans fermer le clavier
+        const C = stScanState().card; if (!C) return; const v = parseFloat(String(e.target.value).replace(',', '.'));
+        if (c === 'st-card-q' && v >= 1) C.n = Math.min(99, Math.round(v)); if (c === 'st-card-u' && v > 0) { C.u = Math.min(5000, v); C.uGuess = false; }
+        const p = Stock.prod(state, C.id); const el = $('#st-card-tot'); if (el) el.innerHTML = stTotHTML(C, stIsLiquid(p, C.off) ? 'ml' : 'g');
+      }
+      else if (c === 'st-card-d' || c === 'st-pick-d') { const D = c === 'st-card-d' ? stScanState().card : state.ui._sa && state.ui._sa.pick; if (D && e.target.value) { D.date = e.target.value; D.dmode = 'set'; D.dshort = null; const p = Stock.prod(state, D.id); const el = $('#' + c + 'l'); if (el) el.innerHTML = 'Date : <b>' + esc(stDateLabel(D, null)) + '</b>'; document.querySelectorAll('[data-a="' + c + 's"]').forEach(b => b.classList.remove('on')); } }
+      else if (c === 'st-card-dt' || c === 'st-pick-dt') { const D = c === 'st-card-dt' ? stScanState().card : state.ui._sa && state.ui._sa.pick; const d = Stock.parseDate(e.target.value, todayISO()); if (D && d) { D.date = d; D.dmode = 'set'; D.dshort = null; const el = $('#' + c.replace(/t$/, '') + 'l'); if (el) el.innerHTML = 'Date : <b>' + esc(stDateLabel(D, null)) + '</b>'; const di = $('#' + c.replace(/t$/, '')); if (di) di.value = d; } }
       else if (c === 'st-date') { const S = state.ui._sa; if (S && S.pick) { S.pick.dateTxt = e.target.value; const el = $('#st-date-line'); if (el) el.innerHTML = stDateLineHTML(S.pick); } }
     });
     window.addEventListener('online', () => { stockQueueResolve(); });

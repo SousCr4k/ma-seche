@@ -73,13 +73,15 @@ const Stock = (() => {
     const place = o.place || row.place;
     const buy = o.buy || today;
     let end, kind;
-    if (o.printed) { end = o.printed; kind = o.printedKind || row.printed || 'pref'; }
+    if (o.nodate) { end = addDays(buy, 730); kind = 'none'; } // V5.8 : « Sans date / longue conservation »
+    else if (o.printed) { end = o.printed; kind = o.printedKind || row.printed || 'pref'; }
     else if (p.free && !p.cat) { end = addDays(buy, 5); kind = 'def'; }
     else { end = estimateEnd(p, place, buy, o.cooked ? 'cooked' : null); kind = (p.free && ['frais', 'sec'].indexOf(p.cat) >= 0) ? 'def' : 'est'; }
     if (shelfIsBase(p) && !o.printed) kind = 'base';
     const same = s.stock.lots.find(l => l.id === o.id && l.buy === buy && l.end === end && l.place === place && !l.opened && !!l.cooked === !!o.cooked && l.kind === kind);
-    if (same) { same.g += o.g; same.g0 = (same.g0 || 0) + o.g; return same; }
+    if (same && (same.ut || null) === (o.ut || null)) { same.g += o.g; same.g0 = (same.g0 || 0) + o.g; return same; }
     const lot = { k: key(), id: o.id, g: o.g, g0: o.g, buy, end, kind, place, opened: null, cooked: !!o.cooked, frozen: place === 'congel' ? buy : null, src: o.src || 'manuel' };
+    if (o.ut) lot.ut = o.ut; // V5.8 (V57-07) : l'unité que tu as tapée (g, kg, l…) ou « portion » pour un produit à toi sans quantité
     s.stock.lots.push(lot);
     if (s.stock.base[o.id]) delete s.stock.base[o.id];
     return lot;
@@ -101,7 +103,7 @@ const Stock = (() => {
     sync(s);
   }
   /* ST-24 : les quatre gestes d'une ligne */
-  function eatLot(s, k, g) { const l = lotByKey(s, k); if (!l) return 0; const t = Math.min(l.g, g == null ? unitG(prod(s, l.id), l.g) : g); l.g -= t; clean(s); sync(s); return t; }
+  function eatLot(s, k, g) { const l = lotByKey(s, k); if (!l) return 0; const t = Math.min(l.g, g == null ? (l.ut === 'portion' ? PORTION : unitG(prod(s, l.id), l.g)) : g); l.g -= t; clean(s); sync(s); return t; }
   function openLot(s, k, today, cooked) {
     const l = lotByKey(s, k); if (!l) return null; const p = prod(s, l.id) || { id: l.id };
     l.opened = today; if (cooked) l.cooked = true;
@@ -129,7 +131,7 @@ const Stock = (() => {
     const lvl = d <= 3 ? 'vite' : d <= 7 ? 'semaine' : d <= 28 ? 'tient' : 'stock';
     return { lvl, word: { vite: 'Vite', semaine: 'Cette semaine', tient: 'Tient', stock: 'Stock' }[lvl], days: d };
   }
-  function daysText(d) { return d == null ? '' : d < 0 ? 'date passée de ' + (-d) + ' j' : d === 0 ? 'aujourd\'hui' : d === 1 ? 'demain' : d + ' jours'; }
+  function daysText(d) { return d == null ? '' : d < 0 ? 'date passée de ' + (-d) + ' j' : d === 0 ? 'aujourd\'hui' : d === 1 ? 'demain' : d > 365 ? 'plus d\'un an' : d + ' jours'; } // V5.8 (V57-05)
   /* ---------- ST-04 : la date imprimée, écrite à la belge ---------- */
   function parseDate(str, today) {
     let t = norm(str).replace(/\s+/g, ' ').trim(); if (!t) return null;
@@ -153,8 +155,15 @@ const Stock = (() => {
   function unitG(p, g) { if (!p) return g; if (p.unit) return p.unit; if (p.pk) return Math.min(g, p.pk); return g; }
   function plural(w, n) { return n > 1.25 && !/[sx]$/.test(w) ? w.replace(/^(\S+)/, x => x + 's') : w; }
   function frac(n) { const r = Math.round(n * 2) / 2; return (r % 1 ? (r < 1 ? '½' : Math.floor(r) + ' ½') : String(r)); }
-  function qtyText(p, g) {
-    g = Math.round(g || 0); if (!p) return g + ' g';
+  const PORTION = 250; // V5.8 (V57-07) : « une sauce maison » = 1 portion, pas une quantité inventée
+  const kgTxt = g => (g >= 1000 ? String(Math.round(g / 100) / 10).replace('.', ',') + ' kg' : g + ' g');
+  const lTxt = g => (g >= 1000 ? String(Math.round(g / 100) / 10).replace('.', ',') + ' l' : g + ' ml');
+  function qtyText(p, g, ut) {
+    g = Math.round(g || 0);
+    if (ut === 'portion') { const n = Math.max(1, Math.round(g / PORTION * 2) / 2); return frac(n) + ' portion' + (n >= 2 ? 's' : ''); }
+    if (ut === 'g' || ut === 'kg') return kgTxt(g); // tu as dit des grammes : on répond en grammes
+    if (ut === 'l' || ut === 'cl' || ut === 'ml') return lTxt(g);
+    if (!p) return g + ' g';
     if (p.unit && p.unitLabel) { const n = g / p.unit; return frac(n) + ' ' + plural(p.unitLabel, n); }
     if (p.pk && !p.free) { const n = g / p.pk; if (Math.abs(n - Math.round(n * 2) / 2) < 0.08 && n >= 0.5) return frac(n) + ' ' + plural(PACKW(p), n); }
     if (p.g === 'lait' || p.g === 'huile') return (g >= 1000 ? String(Math.round(g / 100) / 10).replace('.', ',') + ' l' : g + ' ml');
@@ -214,14 +223,18 @@ const Stock = (() => {
       if (m && UNITS[sing(m[1])] && t.slice(m[0].length).trim()) { unit = unit || UNITS[sing(m[1])]; t = t.slice(m[0].length); }
       t = t.replace(/^(de |d |des |du )/, '').trim();
       const found = search(s, t, 3, true); const p = found[0] || null;
-      let g = null; if (n == null) n = 1;
+      let g = null; const given = n != null; if (n == null) n = 1;
+      const ut = unit === 'kg' || unit === 'g' || unit === 'l' || unit === 'cl' || unit === 'ml' ? unit : (!p && unit !== 'pack' && unit !== 'piece' ? 'portion' : null);
+      if (!p) { // V5.8 (V57-07) : produit à toi — des grammes si tu en as donné, sinon des portions (« une sauce maison » = 1 portion)
+        if (unit === 'kg' || unit === 'l') g = n * 1000; else if (unit === 'g' || unit === 'ml') g = n; else if (unit === 'cl') g = n * 10; else g = n * PORTION;
+      }
       if (p) {
         if (unit === 'kg') g = n * 1000; else if (unit === 'g') g = n; else if (unit === 'l') g = n * 1000; else if (unit === 'cl') g = n * 10; else if (unit === 'ml') g = n;
         else if (unit === 'pack') g = n * (p.pk || p.unit || 100);
         else if (unit === 'piece') g = n * (p.unit || (p.pk && p.pk < 500 ? p.pk : 100));
         else g = n * (p.unit || p.pk || 100); // « 4 pommes » : des pièces ; « 2 skyr » : des pots
       }
-      return { raw, id: p ? p.id : null, name: p ? (p.s || p.n) : raw.replace(/^\s*([\d.,]+\s*(kg|g|l|cl|ml)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|quelques|plusieurs)\s+/i, '').trim(), n, unit, g: g != null ? Math.round(g) : null, alts: found.slice(1).map(x => x.id) };
+      return { raw, ut, given, id: p ? p.id : null, name: p ? (p.s || p.n) : raw.replace(/^\s*([\d.,]+\s*(kg|g|l|cl|ml)?|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|quelques|plusieurs)\s+/i, '').trim(), n, unit, g: g != null ? Math.round(g) : null, alts: found.slice(1).map(x => x.id) };
     });
   }
   /* ---------- liens avec le plan ---------- */
@@ -241,8 +254,15 @@ const Stock = (() => {
   }
   function lostMonth(s, today) { const ym = String(today).slice(0, 7); const l = (s.stock ? s.stock.lost : []).filter(x => String(x.at).slice(0, 7) === ym); return { n: l.length, eur: Math.round(l.reduce((a, x) => a + (x.eur || 0), 0) * 100) / 100 }; }
   /* ---------- ST-16 : les codes-barres appris ---------- */
-  function knownCode(s, code) { const c = String(code || '').replace(/\D/g, ''); if (!c) return null; const st = s.stock || {}; const id = (st.codes || {})[c] || (c.length === 13 && c[0] === '0' ? (st.codes || {})[c.slice(1)] : null); return id && prod(s, id) ? id : null; }
-  function learnCode(s, code, id) { const c = String(code || '').replace(/\D/g, ''); if (c && id) s.stock.codes[c] = id; }
+  // V5.8 : un code appris garde aussi le poids (ou volume) par unité : codes[code] = { id, u } (ou l'id seul, format V5.7)
+  const codeEntry = (s, c) => { const st = s.stock || {}; const C = st.codes || {}; return C[c] || (c.length === 13 && c[0] === '0' ? C[c.slice(1)] : null) || null; };
+  function knownCode(s, code) { const c = String(code || '').replace(/\D/g, ''); if (!c) return null; const e = codeEntry(s, c); const id = e && typeof e === 'object' ? e.id : e; return id && prod(s, id) ? id : null; }
+  function codeUnit(s, code) { const c = String(code || '').replace(/\D/g, ''); const e = c ? codeEntry(s, c) : null; return e && typeof e === 'object' && e.u > 0 ? e.u : null; }
+  function learnCode(s, code, id, u) {
+    const c = String(code || '').replace(/\D/g, ''); if (!c || !id) return;
+    const old = s.stock.codes[c]; const ou = old && typeof old === 'object' && old.id === id ? old.u : null;
+    const uu = u > 0 ? Math.round(u) : ou; s.stock.codes[c] = uu ? { id, u: uu } : id;
+  }
   function freeId(nameTxt) { return 'x:' + norm(nameTxt).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40); }
   function addFree(s, o) { const id = o.id || freeId(o.n); s.stock.free[id] = Object.assign(s.stock.free[id] || {}, { n: o.n, cat: o.cat || 'frais', packG: o.packG || 0, brand: o.brand || '', code: o.code || '' }); return id; }
   /* catégorie d'un produit Open Food Facts → frais / sec / surgelé / conserve (ST-15, cas 3) */
@@ -256,6 +276,6 @@ const Stock = (() => {
   }
   function offPackG(off) { const m = /(\d+(?:[.,]\d+)?)\s*(kg|g|l|cl|ml)\b/i.exec(off.quantity || ''); if (!m) return off.prodQ || 0; const v = parseFloat(m[1].replace(',', '.')); return Math.round(v * ({ kg: 1000, g: 1, l: 1000, cl: 10, ml: 1 })[m[2].toLowerCase()]); }
   return { DAY, iso, addDays, diff, norm, ensure, prod, name, sync, estimateEnd, addLot, lotByKey, consume, restore, eatLot, openLot, freezeLot, thawLot, loseLot,
-    daysLeft, urgency, daysText, parseDate, qtyText, unitG, packWord: PACKW, search, parsePhrase, availOn, urgentMap, addLeftover, lostMonth, knownCode, learnCode, freeId, addFree, offCat, offPackG };
+    daysLeft, urgency, daysText, parseDate, qtyText, unitG, packWord: PACKW, search, parsePhrase, availOn, urgentMap, addLeftover, lostMonth, knownCode, codeUnit, learnCode, freeId, addFree, offCat, offPackG };
 })();
 if (typeof module !== 'undefined') module.exports = { Stock };

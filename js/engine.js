@@ -662,6 +662,8 @@ function templateFor(state, key, slot, dinners, wk) {
   if (ov && (slot === 'pdj' || slot === 'col')) { const t = (slot === 'pdj' ? BREAKFASTS : SNACKS).find(b => b.id === ov); if (t) return t; }
   const up = URG_PICK[key + '-' + slot]; // V5.7 (ST-30) : produit à finir
   if (up && (slot === 'pdj' || slot === 'col')) { const t = (slot === 'pdj' ? BREAKFASTS : SNACKS).find(b => b.id === up); if (t) return t; }
+  const bp = state.week && state.week.budPick && state.week.budPick[key + '-' + slot]; // V5.8 (BU-05) : déjeuner / collation moins chers pour tenir le budget
+  if (bp && (slot === 'pdj' || slot === 'col')) { const t = (slot === 'pdj' ? BREAKFASTS : SNACKS).find(b => b.id === bp); if (t && dishActive(t)) return t; }
   if (slot === 'din') return DINNERS.find(d => d.id === dinners[idx]);
   if (slot === 'dej') return DINNERS.find(d => d.id === dinners[idx - 1]);
   if (slot === 'pdj') {
@@ -1372,6 +1374,126 @@ function swapEveningsWarns(state, i, j) {
   const cur = state.week.dinners.slice(); const seq = cur.slice(); [seq[i], seq[j]] = [seq[j], seq[i]];
   return newIssues(cur, seq, rotOpts(state)).filter(x => softRule(x.code)).map(x => x.text);
 }
+/* =====================================================================
+ * V5.8 — LE BUDGET PILOTE LA SEMAINE (BU-02 à BU-05)
+ * Le budget compte ce que tu paies à la caisse pour la semaine (course du lundi + course du jeudi), stock de base compris,
+ * en paquets entiers, moins ton stock encore bon. Le moteur tire de nombreuses semaines qui respectent TOUTES les règles
+ * (rotation, riz, couscous perlé, 2 poissons, aliments décochés…) et garde, parmi celles dont le ticket tient dans le budget,
+ * d'abord ta semaine proposée si elle tient, sinon la plus variée (favoris d'abord). Les quantités (protéines 125 à 130 g,
+ * énergie de la phase, lipides ≤ 20 g par repas et ≤ 51 g par jour) sont calculées après coup par le moteur, comme toujours :
+ * le prix ne les assouplit jamais. Leviers, dans l'ordre : 1) les soupers (crevettes, cabillaud → moins chers),
+ * 2) déjeuners et collations les moins chers de tes plats actifs (2 qui alternent : les paquets se partagent).
+ * ===================================================================== */
+const BUDGET_MIN = 30, BUDGET_MAX = 120, BUDGET_STEP = 5;
+function tplServeCost(t) { return (t && t.items || []).reduce((a, i) => { const p = CAT_INDEX[i.id]; return a + (p && p.pr && p.pk && i.g ? p.pr / p.pk * i.g : 0); }, 0); }
+function budgetPickSets(state) { // paires de déjeuners et de collations parmi les moins chers de tes plats actifs
+  const pdj = BREAKFASTS.filter(x => !x.stockOnly && dishActive(x)).sort((a, b) => tplServeCost(a) - tplServeCost(b)).slice(0, 4);
+  const col = SNACKS.filter(x => x.for === 'repos' && dishActive(x)).sort((a, b) => tplServeCost(a) - tplServeCost(b)).slice(0, 3);
+  const pairs = L => { const out = []; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) out.push([L[i], L[j]]); return out.length ? out : [L]; };
+  const out = []; pairs(pdj).forEach(P => pairs(col).forEach(C => out.push(budgetCheapPicks(state, P, C)))); return out;
+}
+function budgetCheapPicks(state, pdjL, colL) {
+  const pdj = pdjL || BREAKFASTS.filter(b => !b.stockOnly && dishActive(b)).sort((a, b) => tplServeCost(a) - tplServeCost(b)).slice(0, 2);
+  const col = colL || SNACKS.filter(x => x.for === 'repos' && dishActive(x)).sort((a, b) => tplServeCost(a) - tplServeCost(b)).slice(0, 2);
+  const picks = {}; let k1 = 0, k2 = 0;
+  DAY_KEYS.forEach(key => {
+    const sl = slotsFor(key);
+    if (sl.indexOf('pdj') >= 0 && key !== 'lun' && pdj.length) picks[key + '-pdj'] = pdj[k1++ % pdj.length].id; // lundi : déjeuner du placard (pas encore fait les courses)
+    if (sl.indexOf('col') >= 0 && dayConfig(state, key).type === 'repos' && col.length) picks[key + '-col'] = col[k2++ % col.length].id; // jour de séance : la banane d'avant séance reste
+  });
+  return picks;
+}
+/* Ticket de la semaine : ce qui reste à acheter, en paquets entiers, remises SuperPlus déduites */
+function weekTicket(state, plan) {
+  const sl = shoppingList(state, plan || buildWeek(state));
+  const buy = sl.lines.filter(l => !l.have && l.packs > 0);
+  const sum = L => L.reduce((s, l) => s + l.cost - l.discount, 0);
+  return { net: sum(buy), est: sum(buy.filter(l => l.pr.st === 'e' || (l.pr.chk && l.pr.st !== 'u'))), pantry: sum(buy.filter(l => l.stock)), lines: buy };
+}
+/* BU-08 : l'écart moyen entre l'estimation et tes vrais tickets (les 6 derniers), borné entre −15 % et +25 % */
+function ticketFactor(state) {
+  const T = ((state && state.tickets) || []).filter(t => t.real > 0 && t.est > 0).slice(-6);
+  if (!T.length) return 1;
+  const f = T.reduce((a, t) => a + t.real / t.est, 0) / T.length;
+  return Math.max(0.85, Math.min(1.25, f));
+}
+function budgetVariety(seq, favs, hist) {
+  const T = seq.map(id => DINNERS.find(d => d.id === id)).filter(Boolean);
+  const last = {}; (hist || []).forEach((w, k) => (w || []).forEach(id => { last[id] = k + 1; }));
+  return new Set(T.map(t => t.prot)).size * 2 + new Set(T.map(t => t.carb)).size + (favs || []).filter(f => seq.indexOf(f) >= 0).length * 3 - T.reduce((a, t) => a + (last[t.id] || 0), 0) * 0.1;
+}
+/* o : { gen (options de generateDinners), draws, first (semaine proposée), favs, lastRestock } */
+function budgetSearch(state, budget, o) {
+  o = o || {}; const draws = o.draws || 120; const gen = o.gen || {}; const seed0 = (state.week && state.week.seed) || 1;
+  const F = ticketFactor(state); const favs = o.favs || [];
+  const tick = (dinners, picks) => {
+    const st = Object.assign({}, state, { week: Object.assign({}, state.week, { dinners, budPick: picks }) });
+    const T = weekTicket(st, buildWeek(st)); return { total: T.net * F, net: T.net, est: T.est * F, pantry: T.pantry * F };
+  };
+  const seqs = []; if (o.first && o.first.length === 5) seqs.push(o.first.slice());
+  for (let k = 0; k < draws; k++) { const sq = generateDinners(seed0 + 1 + k * 7919, gen); if (sq) seqs.push(sq); }
+  const seen = new Set(); const cands = []; let okN = 0;
+  for (const seq of seqs) {
+    const key = seq.join(','); if (seen.has(key)) continue; seen.add(key);
+    const v = budgetVariety(seq, favs, gen.hist);
+    const T = tick(seq, {});
+    cands.push(Object.assign({ dinners: seq, picks: {}, lv: 0, variety: v, first: !!(o.first && key === o.first.join(',')) }, T));
+    if (T.total <= budget + 0.005) okN++;
+    if (okN >= 12) break;
+  }
+  // 1er levier (suite) : si ça ne suffit pas, les plats peuvent revenir plus tôt (seule la semaine d'avant reste interdite) :
+  // « moins de variété, les mêmes plats reviennent », c'est le prix d'un petit budget (les règles de la sèche ne bougent pas)
+  if (okN < 3 && gen.hist && gen.hist.length > 1) {
+    const g2 = Object.assign({}, gen, { hist: gen.hist.slice(-1) });
+    for (let k = 0; k < Math.ceil(draws / 2); k++) {
+      const sq = generateDinners(seed0 + 3 + k * 7919, g2); if (!sq) continue; const key = sq.join(','); if (seen.has(key)) continue; seen.add(key);
+      const T = tick(sq, {}); cands.push(Object.assign({ dinners: sq, picks: {}, lv: 1, relax: true, variety: budgetVariety(sq, favs, gen.hist), first: false }, T));
+      if (T.total <= budget + 0.005) okN++;
+      if (okN >= 6) break;
+    }
+  }
+  // 2e levier : si les soupers seuls ne suffisent pas, les 6 semaines les moins chères essaient des paires de déjeuners / collations économiques
+  if (okN < 3) {
+    const sets = budgetPickSets(state); const best = cands.filter(c => !Object.keys(c.picks).length).sort((a, b) => a.total - b.total).slice(0, 6);
+    best.forEach(c0 => sets.forEach(picks => { const T = tick(c0.dinners, picks); cands.push(Object.assign({ dinners: c0.dinners, picks, lv: c0.relax ? 3 : 2, relax: c0.relax, variety: c0.variety, first: c0.first }, T)); }));
+  }
+  const minC = cands.slice().sort((a, b) => a.total - b.total)[0] || null;
+  const ok = cands.filter(c => c.total <= budget + 0.005);
+  const big = (o.lastRestock || 0) > 6; // BU-02 : pas deux gros réassorts de suite
+  ok.sort((a, b) => (b.first && b.lv === 0 ? 1 : 0) - (a.first && a.lv === 0 ? 1 : 0) || a.lv - b.lv || (big ? (a.pantry > 6) - (b.pantry > 6) : 0) || b.variety - a.variety || a.total - b.total);
+  const min = minC ? minC.total : null;
+  return { ok: ok.length > 0, budget, pick: ok[0] || minC, min, minTranche: min != null ? Math.max(BUDGET_MIN, Math.ceil((min - 0.005) / BUDGET_STEP) * BUDGET_STEP) : null, factor: F, tried: seen.size };
+}
+/* BU-05 : ce qui a changé pour tenir le budget (« crevettes surgelées → pangasius (−4,60 €) ») */
+function budgetChanges(state, fromW, toW) {
+  const cost = W => { const st = Object.assign({}, state, { week: Object.assign({}, state.week, { dinners: W.dinners, budPick: W.picks || {} }) }); const m = {}; weekTicket(st, buildWeek(st)).lines.forEach(l => { m[l.id] = (m[l.id] || 0) + l.cost - l.discount; }); return m; };
+  const A = cost(fromW), B = cost(toW);
+  const gone = Object.keys(A).filter(id => !B[id] && A[id] > 0.5).sort((x, y) => A[y] - A[x]);
+  const added = Object.keys(B).filter(id => !A[id]).sort((x, y) => B[y] - B[x]);
+  const nm = id => { const p = CAT_INDEX[id]; return p ? (p.s || p.n) : id; };
+  const used = new Set(); const out = [];
+  gone.forEach(id => { // remplacé par un produit de la même famille (poisson blanc → poisson blanc…), sinon « en moins »
+    const g = (CAT_INDEX[id] || {}).g; const same = added.find(x => !used.has(x) && nm(x) === nm(id));
+    const to = same || (g ? added.find(x => !used.has(x) && (CAT_INDEX[x] || {}).g === g) : null) || null; if (to) used.add(to);
+    out.push({ from: nm(id), to: to ? nm(to) : null, fmt: !!same, d: A[id] - (to ? B[to] : 0) });
+  });
+  return out.filter(x => x.d > 0.3).sort((a, b) => b.d - a.d).slice(0, 5);
+}
+/* BU-04 : budget trop bas → on le dit, avec le minimum et la tranche la plus proche qui marche */
+function budgetMsg(r) {
+  if (!r || r.ok || r.min == null) return '';
+  return 'À ' + r.budget + ' €, je ne peux pas tenir tes protéines. Minimum : ' + Math.ceil(r.min - 0.005) + ' €. Je te propose ' + r.minTranche + ' €.';
+}
+/* BU-01, BU-06 : changer le budget ne touche jamais la semaine en cours (même règle que V55-02) ; il sert à la prochaine semaine générée */
+function budgetSet(state, b) {
+  b = Math.round((+b || 0) / BUDGET_STEP) * BUDGET_STEP;
+  if (b) b = Math.max(BUDGET_MIN, Math.min(BUDGET_MAX, b));
+  state.profile.budgetWeek = b || '';
+  return b;
+}
+/* BU-05 : liste de courses de « Courses terminées » : exactement les paquets du ticket */
+function ticketPacks(state, plan) { return weekTicket(state, plan).lines.map(l => ({ id: l.id, g: l.packs * l.pr.pk, packs: l.packs })); }
+
 /* Mesures de la semaine pour le bandeau (jours complets lundi → jeudi) */
 function weekMetrics(state, plan) {
   plan = plan || buildWeek(state);
@@ -1436,6 +1558,6 @@ function trialDish(k) {
 setFoodPrefs({}, {}, null); // V5.4 : état de départ (thon, charcuterie, champignons… décochés ; amandes et lactose verrouillés)
 
 if (typeof module !== 'undefined') {
-  module.exports = { USER_EXCL, FOOD_OFF, DISH_OFF, DISH_FAV, foodBank, foodState, foodSlug, foodKeyOf, setFoodPrefs, setDishPrefs, dishActive, dishFoodStatus, itemPrefStatus, activeCounts, MIN_ACTIVE, recipeFoods, prefAlt, prefsHealth, trialDish, swapCandidates, slotCandidates, swapEveningsIssue, swapEveningsWarns, softRule, MEAL_FAT_MAX, DAY_FAT_TOL, capMealFat, weekRuleIssues, weekMetrics, weekCompare, withinTol, SWAP_TOL, RED_MEAT_MAX, tplMin, tplPots, shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, dinnersPractical, dinnersComposition, rotCat, rotOpts, ROT_SLOTS, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
+  module.exports = { BUDGET_MIN, BUDGET_MAX, BUDGET_STEP, tplServeCost, budgetCheapPicks, budgetPickSets, weekTicket, ticketFactor, budgetVariety, budgetSearch, budgetChanges, ticketPacks, budgetMsg, budgetSet, USER_EXCL, FOOD_OFF, DISH_OFF, DISH_FAV, foodBank, foodState, foodSlug, foodKeyOf, setFoodPrefs, setDishPrefs, dishActive, dishFoodStatus, itemPrefStatus, activeCounts, MIN_ACTIVE, recipeFoods, prefAlt, prefsHealth, trialDish, swapCandidates, slotCandidates, swapEveningsIssue, swapEveningsWarns, softRule, MEAL_FAT_MAX, DAY_FAT_TOL, capMealFat, weekRuleIssues, weekMetrics, weekCompare, withinTol, SWAP_TOL, RED_MEAT_MAX, tplMin, tplPots, shelfDays, stockDinner, registerProduct, unregisterProduct, withAddons, isAllowed, isAllowedId, MONTH_CYCLE, monthPlan, monthWeeks, monthKind, heatText, recommendations, usefulCost, PHASE_KCAL, DAY_KEYS, buildWeek, shoppingList, alternativesFor, dayTargets, generateDinners, dinnersValid, dinnersPractical, dinnersComposition, rotCat, rotOpts, ROT_SLOTS, solveMeal, getProduct, fmtQty, fillSteps, upcomingSunday, addDays, superPlusRate };
 }
 if (typeof module !== 'undefined') module.exports.__v43 = { preparedSubs, adaptSteps, COOK_PROFILES, PREP_SUBS, lockFactor };

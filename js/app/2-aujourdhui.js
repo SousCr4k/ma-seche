@@ -437,12 +437,24 @@
     if (pend) h += '<div class="card wcard coach"><div class="kicker">Bilan de la semaine</div><div class="small">' + esc(pend.text) + '</div><div class="row mt wrap">' + (pend.delta || pend.status === 'goal' || pend.status === 'fast' ? '<button class="btn sm" data-a="rv-accept">Accepter</button><button class="btn sm tint" data-a="rv-modify">Modifier</button><button class="btn sm gray" data-a="rv-refuse">Refuser</button>' : '<button class="btn sm gray" data-a="rv-refuse">OK, noté</button>') + '</div>' + (pend.status === 'floor' ? floorLevers() : '') + '</div>';
     return h + recoCards(todayISO(), 1);
   }
+  /* V5.8 (EA-04) : l'hydratation se compte en bouteilles. « Bouteille vidée ✓ » ajoute exactement la taille de ta bouteille. */
   function wEau(date, rec) {
-    const goal = waterGoalFor(date);
-    return '<div class="card wcard"><div class="wlab"><span>💧 Hydratation (hors repas)</span><span><b>' + r0(rec.water) + '</b> / ' + r0(goal) + ' ml</span></div>' +
-      '<div class="wbar"><i style="width:' + Math.min(100, rec.water / (goal || 1) * 100) + '%"></i></div>' +
-      '<div class="row"><button class="btn lime sm grow" data-a="water" data-ml="250">' + ic('plus') + '1 verre</button><button class="btn lime sm grow" data-a="water" data-ml="500">+500 ml</button><button class="btn sm" data-a="water" data-ml="-250" aria-label="Retirer 250 ml">' + ic('minus') + '</button></div>' +
-      '<div class="xs muted mt">Cible ' + (state.profile.waterAuto === false ? 'fixe' : 'selon ton poids, plus haute les jours de séance et de grosse marche') + '.</div></div>';
+    const goal = waterGoalFor(date); const W = waterCfg(); const B = W.bottle; const P = waterBottlePlan(date);
+    const done = (rec.water || 0) / B, of = goal / B; const n1 = x => String(Math.round(x * 10) / 10).replace('.', ',');
+    const now = nowMin(); const due = date === todayISO() ? P.list.filter(x => x.t <= now && (rec.water || 0) < P.list.slice(0, x.i).reduce((a, y) => a + y.ml, 0) - 100) : [];
+    const next = P.list.find(x => (rec.water || 0) < P.list.slice(0, x.i).reduce((a, y) => a + y.ml, 0) - 100);
+    return '<div class="card wcard water-card' + (due.length ? ' due' : '') + '" id="eau"><div class="wlab"><span>💧 Hydratation (hors repas)</span><span><b>' + n1(done) + ' bouteille' + (done >= 2 ? 's' : '') + '</b> sur ' + n1(of) + '</span></div>' +
+      '<div class="wbar"><i style="width:' + Math.min(100, (rec.water || 0) / (goal || 1) * 100) + '%"></i></div>' +
+      (due.length ? '<div class="small b600 mt">💧 Bouteille ' + due[due.length - 1].i + ' vidée ?</div>' : '') +
+      '<div class="row water-btns"><button class="btn lime sm grow" data-a="water" data-ml="' + B + '">' + ic('check') + ' Bouteille vidée</button><button class="btn lime sm" data-a="water" data-ml="' + Math.round(B / 2) + '">½ bouteille</button><button class="btn sm gray" data-a="water-other">Autre quantité</button></div>' +
+      '<div class="xs muted mt">' + fmtInt(rec.water || 0) + ' / ' + fmtInt(goal) + ' ml · bouteille de ' + litres(B) + (next ? ' · bouteille ' + next.i + ' vide vers ' + hm(next.t) + (next.ml < B ? ' (remplie à ' + litres(next.ml) + ')' : '') : ' · objectif atteint') + '. Cible ' + (state.profile.waterAuto === false ? 'fixe' : 'selon ton poids, plus haute les jours de séance et de grosse marche') + '.</div></div>';
+  }
+  function openWaterOther() { // V5.8 (EA-04) : « Autre quantité »
+    const r = dayRec(today()); const B = waterCfg().bottle;
+    openSheet('<button class="icon-btn sheet-close" data-a="close">' + ic('x') + '</button><h2>💧 Autre quantité</h2><div class="small muted">Aujourd\'hui : ' + fmtInt(r.water || 0) + ' ml. Un verre ≈ 250 ml, une canette 330 ml.</div>' +
+      '<div class="chips st-wrap mt">' + [250, 330, 500, 750].map(ml => '<button class="chip" data-a="water-add" data-ml="' + ml + '">+ ' + ml + ' ml</button>').join('') + '</div>' +
+      '<div class="row mt"><input type="number" inputmode="numeric" id="water-ml" min="0" max="3000" step="50" placeholder="ml" style="max-width:120px"><button class="btn sm" data-a="water-add-in">Ajouter</button><button class="btn sm gray" data-a="water-add" data-ml="-250">− 250 ml</button></div>' +
+      '<div class="xs muted mt">Bouteille de ' + litres(B) + ' : change sa taille dans 🔔 Rappels.</div>', 'water');
   }
   function waterGoalFor(date) {
     const pf = state.profile;

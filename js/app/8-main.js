@@ -638,7 +638,7 @@
       reg.addEventListener('updatefound', () => { const nw = reg.installing; if (!nw) return; nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Nouvelle version téléchargée : ferme et rouvre l\'app pour l\'activer.'); }); });
     }).catch(() => {});
   }
-  Object.assign(A, stockActions()); stockListeners(); // V5.7 : le stock intelligent
+  Object.assign(A, stockActions(), budgetActions()); stockListeners(); // V5.7 : le stock intelligent
   window.__app = { get state() { return state; }, render, Stock, sscanGot, stSetFetch, stockOnMeal, stockEveningNote, stockQueueResolve, expiringSoon, invExp, coachData, reviewInput, dayComplete, foodIndex, remNotifList, scriptableURL, icsText, widgetPayload, get plan() { return plan; }, shoppingList: () => shoppingList(state, plan), get REC() { return REC; }, recPos, recStart, recFinish, pocketOn, pocketOff, exportGPX, saveTrack, walkSet, fitNav, wasteRisk, shopPlan, OutParse,
     fitNav, v54: { prefsObj, foodSet, foodOk, dishSet, validateWeek, openSemaine, swapOpts, weekCmp, rateCard, applyPrefs, prepareNextWeek, weekStatus, replaceMasked, changeFeasibleIssue } };
 

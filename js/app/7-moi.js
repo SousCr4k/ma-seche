@@ -101,7 +101,7 @@
       else if (it.kind === 'meal') out.push({ id: it.slot, on: true, mode: 'rel', off, at: hm(it.t), title: it.icon + ' ' + it.title, body: it.sub || MEAL_BODY[it.slot] || '' });
       else if (it.kind === 'sport') out.push({ id: 'sport', on: true, mode: 'rel', off: off - 10, at: hm(it.t - 10), title: '🏋️ Séance dans 10 min', body: 'Tenue, gourde, haltères. Échauffement d\'abord.' });
       else if (it.kind === 'walk') out.push({ id: 'walk', on: true, mode: 'rel', off: off - 15, at: hm(it.t - 15), title: '🚶 Grosse marche dans 15 min', body: 'Gourde pleine, chaussures, 6–7 km/h.' });
-      else if (it.kind === 'water') out.push({ id: 'water' + it.wi, on: true, mode: 'rel', off, at: hm(it.t), title: '💧 Eau : ' + it.ml + ' ml', body: it.sub + ' — en dehors des repas.' });
+      else if (it.kind === 'water') { /* V5.8 (EA-05) : plus de série de 7 rappels d'eau ; un rappel par bouteille, calculé chaque jour (waterBottlePlan) */ }
       else if (it.kind === 'reminder' && /caf/i.test(it.title)) out.push({ id: 'cafe', on: true, mode: 'abs', off, at: '14h00', title: '☕ Stop caféine', body: 'Plus de café, thé noir ni cola après 14h (sommeil).' });
       else if (it.kind === 'reminder') out.push({ id: 'ecrans', on: true, mode: 'rel', off, at: hm(it.t), title: '📵 Réduis les écrans', body: it.sub || '' });
       else if (it.kind === 'bed') out.push({ id: 'bed', on: true, mode: 'rel', off, at: hm(it.t), title: '🌙 Au lit', body: '8 h de sommeil avant le réveil.' });
@@ -119,7 +119,66 @@
     REM_KEYS.forEach(k => { if (!r.presets[k] || !Array.isArray(r.presets[k].items)) r.presets[k] = remGenerate(k); });
     if (!r.week) r.week = remDefaultWeek();
     if (!r.edit || !REM_PRESETS[r.edit]) r.edit = 'type';
+    if (!r.water58) { // V5.8 (EA-05) : les 7 anciens rappels d'eau disparaissent ; ceux modifiés à la main sont gardés et signalés
+      let gone = 0, kept = 0;
+      REM_KEYS.forEach(k => { const P = r.presets[k]; P.items = P.items.filter(it => {
+        if (!/^water\d/.test(it.id)) return true;
+        const auto = it.mode !== 'abs' && /^💧 Eau : \d+ ml$/.test(it.title || '') && /en dehors des repas\.$/.test(it.body || '');
+        if (auto || it.on === false) { gone++; return false; }
+        it.kept58 = true; kept++; return true;
+      }); });
+      r.water58 = { gone, kept, at: todayISO() };
+    }
     return r;
+  }
+  /* =====================================================================
+   * V5.8 — L'EAU PAR BOUTEILLE (EA-01 à EA-06)
+   * Tu bois dans une bouteille (1,5 L par défaut) : un seul rappel par bouteille, à l'heure où elle devrait être vide.
+   * On boit entre réveil + 30 min et coucher − 1 h 30, 60 % du volume dans la première moitié de cette plage.
+   * Pas de relance : une bouteille non marquée vidée ne déclenche pas de 2e rappel.
+   * ===================================================================== */
+  function waterCfg() {
+    const w = state.water = state.water || {};
+    if (!(w.bottle >= 500 && w.bottle <= 2000)) w.bottle = 1500;
+    w.bottle = Math.round(w.bottle / 250) * 250;
+    if (w.mode !== 'aucun') w.mode = 'bouteille';
+    return w;
+  }
+  function litres(ml) { return String(Math.round(ml / 50) * 50 / 1000).replace('.', ',') + ' L'; }
+  function fillWords(f) { return f >= 0.9 ? 'presque pleine' : f >= 0.7 ? 'aux trois quarts' : f >= 0.55 ? 'un peu plus de la moitié' : f >= 0.45 ? 'à moitié' : f >= 0.3 ? 'au tiers' : 'un fond'; }
+  function waterBottlePlan(date, wake) {
+    const W = waterCfg(); const B = W.bottle; const goal = waterGoalFor(date);
+    const n = Math.max(1, Math.ceil((goal - 200) / B)); // un reste de moins de 200 ml ne fait pas une bouteille de plus
+    const fills = []; for (let i = 0; i < n; i++) fills.push(i < n - 1 ? B : Math.min(B, Math.max(250, Math.round((goal - (n - 1) * B) / 50) * 50)));
+    const tw = parseHM(state.sched.targetWake) || 450; wake = wake != null ? wake : tw;
+    const bedStart = ((tw - Math.round((state.sched.sleepH || 8) * 60) - 30) % 1440 + 1440) % 1440;
+    const start = wake + 30; let end = bedStart - 90; while (end <= start) end += 1440;
+    const half = (end - start) / 2, total = fills.reduce((a, b) => a + b, 0);
+    let cum = 0;
+    const list = fills.map((ml, i) => {
+      cum += ml; const V = cum;
+      const t = V <= 0.6 * total ? start + V / (0.6 * total) * half : start + half + (V - 0.6 * total) / (0.4 * total) * half;
+      return { i: i + 1, ml, t: (Math.round(t / 15) * 15) % 1440 };
+    });
+    // au plus 4 rappels par jour (petite bouteille) : alors un rappel toutes les 2 bouteilles
+    const rem = list.length > 4 ? list.filter((x, k) => k % 2 === 1 || k === list.length - 1) : list;
+    return { goal, bottle: B, n, fills, list, rem, total, type: dayTypeFor(date) };
+  }
+  function waterBottleReminders(date, wake, key) {
+    if (waterCfg().mode === 'aucun') return [];
+    const P = waterBottlePlan(date, wake); const sport = P.type === 'muscu' || P.type === 'marche' || P.type === 'marche2';
+    return P.rem.map(x => {
+      const next = P.list[x.i]; // bouteille suivante (index i = numéro + 1 − 1)
+      let body;
+      if (!next) body = 'C\'était la dernière de la journée (' + litres(P.total) + ' au total). Coche « Bouteille vidée ✓ » dans Aujourd\'hui.';
+      else if (next.ml < P.bottle) body = 'Remplis la ' + next.i + 'e à ' + litres(next.ml) + ' (' + fillWords(next.ml / P.bottle) + ')' + (sport && next.i === P.n ? ', et emmène-la à la séance' : '') + '. Coche « Bouteille vidée ✓ » dans Aujourd\'hui.';
+      else body = 'Remplis la ' + next.i + 'e' + (sport && next.i === P.n ? ' et emmène-la à la séance' : '') + '. Coche « Bouteille vidée ✓ » dans Aujourd\'hui.';
+      return { id: 'bottle' + x.i, t: x.t, title: '💧 Bouteille ' + x.i + ' vidée ? (' + litres(P.bottle) + ')', body, preset: key, bottle: true };
+    });
+  }
+  function nextDateForWd(wd) {
+    const day = plan && plan.days.find(d => parseDate(d.date).getDay() === wd); if (day) return day.date;
+    const t = todayISO(); const d0 = parseDate(t).getDay(); return addDays(t, (wd - d0 + 7) % 7);
   }
   function remTime(preset, it) {
     if (it.mode === 'abs') return parseHM(it.at) != null ? parseHM(it.at) : 0;
@@ -141,7 +200,7 @@
         }
       }
       return o;
-    }).sort((a, b) => a.t - b.t)).concat(wd === 0 && r.weekReady !== false ? [{ id: 'semaine', t: 14 * 60, title: '🗓 Ta semaine est prête', body: 'Change un plat, échange deux soirs ou valide-la avant lundi 8 h (sinon validation automatique)', preset: key }] : []); // V5.4
+    }).concat(waterBottleReminders(nextDateForWd(wd), parseHM(P.wake), key)).sort((a, b) => a.t - b.t)).concat(wd === 0 && r.weekReady !== false ? [{ id: 'semaine', t: 14 * 60, title: '🗓 Ta semaine est prête', body: 'Change un plat, échange deux soirs ou valide-la avant lundi 8 h (sinon validation automatique)', preset: key }] : []); // V5.4
   }
   /* V5.5 (UX-07) : la cloche ne compte que ce qui demande une action maintenant (rappel passé depuis moins de 2 h, pas encore fait) */
   function remAction(date, now) {
@@ -259,12 +318,13 @@
     h += '<div class="sec-title"><b>Ma semaine</b><button class="link-btn" data-a="rem-auto">Auto (planning sport)</button></div><div class="wd-pick">' + [1, 2, 3, 4, 5, 6, 0].map(d => '<button class="' + (r.week[d] === key ? 'on' : '') + '" data-a="rem-day" data-d="' + d + '" title="' + esc(REM_PRESETS[r.week[d]].label) + '">' + WD_SHORT[d] + '<br>' + REM_PRESETS[r.week[d]].icon + '</button>').join('') + '</div><div class="xs muted mt">Touche un jour pour lui appliquer « ' + esc(remLabel(key)) + ' ». Aujourd\'hui : ' + WD_SHORT[today] + '.</div>';
     h += '<div class="sec-title"><b>' + REM_PRESETS[key].icon + ' ' + esc(remLabel(key)) + '</b><button class="link-btn" data-a="rem-reset">Réinitialiser</button></div>' +
       '<div class="group"><div class="cell"><span class="grow">Réveil de ce préréglage</span><input type="time" style="max-width:120px" value="' + esc(P.wake) + '" data-c="rem-wake"></div><div class="cell"><span class="grow small muted">Les rappels « réveil + … » se décalent avec lui. Le stop caféine reste à 14h (heure fixe).</span></div></div>';
-    h += '<div class="group mt">' + P.items.map((it, i) => '<div class="rem-row ' + (it.on ? '' : 'off') + '"><label class="toggle"><input type="checkbox" ' + (it.on ? 'checked' : '') + ' data-c="rem-on" data-i="' + i + '"><span></span></label><button class="rt" style="text-align:left" data-a="rem-edit" data-i="' + i + '"><b>' + esc(it.title) + '</b><span>' + (it.mode === 'abs' ? 'heure fixe' : 'réveil + ' + offTxt(it.off)) + ' · ' + esc(it.body).slice(0, 60) + '</span></button><span class="tm">' + hm(remTime(P, it)) + '</span></div>').join('') + '</div>' +
+    h += '<div class="group mt">' + P.items.map((it, i) => (it.kept58 ? '<div class="xs muted">Ancien rappel d\'eau gardé : tu l\'avais modifié à la main (les autres sont remplacés par les bouteilles).</div>' : '') + '<div class="rem-row ' + (it.on ? '' : 'off') + '"><label class="toggle"><input type="checkbox" ' + (it.on ? 'checked' : '') + ' data-c="rem-on" data-i="' + i + '"><span></span></label><button class="rt" style="text-align:left" data-a="rem-edit" data-i="' + i + '"><b>' + esc(it.title) + '</b><span>' + (it.mode === 'abs' ? 'heure fixe' : 'réveil + ' + offTxt(it.off)) + ' · ' + esc(it.body).slice(0, 60) + '</span></button><span class="tm">' + hm(remTime(P, it)) + '</span></div>').join('') + '</div>' +
       '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="rem-prep" ' + (r.prepAlerts !== false ? 'checked' : '') + '><span></span></span><span class="grow">Dîner et souper : sonner au <b>début de la préparation</b> (avec le nom du plat de la semaine et ta marge de ' + prepMargin() + ' min). Renvoie vers l\'iPhone chaque dimanche.</span></label>' +
+      waterRemHTML() +
       '<label class="row mt small"><span class="toggle"><input type="checkbox" data-c="rem-stock" ' + (r.stockEvening !== false ? 'checked' : '') + '><span></span></span><span class="grow">🧺 <b>Stock, vers 18 h</b> : « Demain à utiliser : … », une seule fois par soir et <b>seulement s\'il y a quelque chose en 🔴</b>. Jamais une notification par produit. Se met à jour à chaque « Envoyer vers l\'iPhone » ou « ↻ Widget ».</span></label>' +
       '<div class="xs muted mt">Activer / couper un rappel s\'applique à tous les préréglages qui l\'ont.</div><button class="btn gray block" data-a="rem-add">' + ic('plus') + ' Ajouter un rappel</button>';
     h += '<div class="sec-title"><b>📲 Sur l\'iPhone</b><span>' + nl.list.length + ' rappels · ' + nl.daily + ' quotidiens</span></div>' +
-      (nl.dropped ? '<div class="alert-or"><span>⚠️</span><div><b>Limite iOS : 64 rappels programmés</b>' + nl.dropped + ' rappels d\'eau retirés (d\'abord sur les jours au préréglage le plus rare). Un jour en « Réveil décalé » double presque le nombre de rappels : garde-le pour un seul jour, ou désactive quelques rappels d\'eau.</div></div>' : '') +
+      (nl.dropped ? '<div class="alert-or"><span>⚠️</span><div><b>Limite iOS : 64 rappels programmés</b>' + nl.dropped + ' rappels retirés (d\'abord ceux d\'eau, sur les jours au préréglage le plus rare). Coupe quelques rappels, ou passe les rappels d\'eau sur « Aucun ».</div></div>' : '') +
       '<button class="btn orange block" data-a="rem-send">Envoyer vers l\'iPhone (Scriptable) ↗</button>' +
       '<div class="xs muted mt">' + (r.lastSync ? 'Dernier envoi : ' + esc(new Date(r.lastSync).toLocaleString('fr-BE', { dateStyle: 'short', timeStyle: 'short' })) + '. ' : '') + 'À refaire après chaque changement de rappels ou nouvelle semaine.</div>' +
       '<button class="btn gray block" data-a="ics">' + ic('calendar') + ' Exporter en calendrier (.ics) — secours</button>';
@@ -284,6 +344,15 @@
       '<li>Chaque rappel est un événement répété avec une alarme à l\'heure pile.</li>' +
       '<li>Pour modifier : supprime le calendrier « Ma sèche » puis réimporte, sinon les événements se doublent.</li></ol></details>';
     openSheet(h, 'rem');
+  }
+  function waterRemHTML() { // V5.8 (EA-01, EA-05) : réglage « Rappels d'eau » et aperçu du jour
+    const W = waterCfg(); const t = todayISO(); const P = waterBottlePlan(t); const r = remState();
+    return '<div class="sec-title"><b>💧 Rappels d\'eau</b><span>' + (W.mode === 'aucun' ? 'coupés' : P.rem.length + ' aujourd\'hui') + '</span></div>' +
+      '<div class="group"><div class="cell"><span class="grow">Rappels d\'eau</span><div class="seg sm" role="tablist">' + [['bouteille', 'Par bouteille'], ['aucun', 'Aucun']].map(x => '<button class="' + (W.mode === x[0] ? 'on' : '') + '" data-a="water-mode" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
+      '<div class="cell"><span class="grow">Ma bouteille<div class="xs muted">de 0,5 à 2 L</div></span><button class="btn sm gray" data-a="water-bottle" data-d="-250" aria-label="Bouteille plus petite">' + ic('minus') + '</button><b class="tab" style="min-width:56px;text-align:center">' + litres(W.bottle) + '</b><button class="btn sm gray" data-a="water-bottle" data-d="250" aria-label="Bouteille plus grande">' + ic('plus') + '</button></div>' +
+      (W.mode === 'aucun' ? '' : '<div class="cell"><span class="grow small">Aujourd\'hui : ' + fmtInt(P.goal) + ' ml = ' + (P.n === 1 ? '1 bouteille' : (P.n - 1) + ' bouteille' + (P.n > 2 ? 's' : '') + ' + ' + litres(P.fills[P.n - 1])) + '. ' +
+        P.list.map(x => 'Bouteille ' + x.i + ' vide vers ' + hm(x.t)).join(', ') + '.<div class="xs muted">Un seul rappel par bouteille, pas de relance. Tu doses comme tu veux entre deux.</div></span></div>') + '</div>' +
+      (r.water58 && r.water58.gone ? '<div class="xs muted mt">Les ' + r.water58.gone + ' anciens rappels d\'eau (250 à 500 ml) ont été remplacés' + (r.water58.kept ? ' ; ' + r.water58.kept + ' modifié' + (r.water58.kept > 1 ? 's' : '') + ' à la main, gardé' + (r.water58.kept > 1 ? 's' : '') + ' (signalé' + (r.water58.kept > 1 ? 's' : '') + ' plus bas)' : '') + '.</div>' : '');
   }
   function offTxt(off) { off = +off || 0; const s = off < 0 ? '−' : ''; off = Math.abs(off); return s + Math.floor(off / 60) + ' h ' + String(off % 60).padStart(2, '0'); }
   function openRemEdit(i, keep) {
@@ -318,7 +387,7 @@
     const v = state.ui.progView || 'poids';
     let h = header('Progrès', 'Est-ce que je perds du gras sans perdre de muscle ?');
     h += '<main><div class="seg plan-seg">' + [['poids', 'Poids'], ['corps', 'Corps'], ['force', 'Force'], ['ressenti', 'Ressenti'], ['bilans', 'Bilans']].map(x => '<button class="' + (v === x[0] ? 'on' : '') + '" data-a="prog-view" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
-    h += v === 'corps' ? progCorps() : v === 'force' ? progForce() : v === 'ressenti' ? progRessenti() : v === 'bilans' ? progBilans() : progPoids();
+    h += v === 'corps' ? progCorps() : v === 'force' ? progForce() : v === 'ressenti' ? progRessenti() : v === 'bilans' ? budProgHTML() + progBilans() : progPoids(); // V5.8 (BU-08)
     return h + '</main>';
   }
   /* ---------- Poids ---------- */
@@ -823,11 +892,11 @@
     h += '<div class="sec-title"><b>🔕 Rappels sobres</b></div><div class="group">' + tog('rem-max3', !!r.max3, 'Maximum 3 rappels par jour', 'garde les plus utiles : préparation des repas, puis pesée') +
       '<label class="cell"><span class="grow">Fenêtre de silence</span><span class="toggle"><input type="checkbox" data-c="rem-quiet" ' + (q.on ? 'checked' : '') + '><span></span></span></label>' +
       (q.on ? '<div class="cell"><span class="grow small">de</span><input type="time" style="max-width:110px" value="' + esc(q.from || '22:00') + '" data-c="rem-qfrom"><span class="small">à</span><input type="time" style="max-width:110px" value="' + esc(q.to || '07:00') + '" data-c="rem-qto"></div>' : '') +
-      '<div class="cell xs muted">Les rappels d\'eau s\'arrêtent d\'eux-mêmes 2 h avant ton coucher. Réimporte tes rappels (🔔) après un changement.</div></div>';
+      '<div class="cell xs muted">Rappels d\'eau : un par bouteille, le dernier 1 h 30 avant ton coucher (🔔 → Rappels d\'eau). Réimporte tes rappels (🔔) après un changement.</div></div>';
     const P3 = h;
     return part === 'profil' ? P1 : part === 'donnees' ? P2 : part === 'rappels' ? P3 : P1 + P2 + P3;
   }
-  const MOI_PAGES = [['profil', '👤', 'Mon profil et mes objectifs', 'assistant, cibles, mode, rythme, pause, hydratation, apparence'], ['cuisine', '🍳', 'Ma cuisine et mes courses', 'taques, temps de préparation, SuperPlus, semaine de repas, rayons'], ['rappels', '🔔', 'Rappels et widgets', 'rappels sobres, widget Scriptable, synchro des pas'], ['aliments', '🥕', 'Mes goûts', 'ce que tu aimes, en pause, pas pour toi (nom simple, produit exact dans la liste)'], ['donnees', '💾', 'Données et sauvegarde', 'sauvegarde, CSV, import, vie privée, clé IA'], ['apropos', 'ℹ️', 'À propos', 'version, plein écran, catalogue, tout réinitialiser']];
+  const MOI_PAGES = [['profil', '👤', 'Mon profil et mes objectifs', 'assistant, cibles, mode, rythme, pause, hydratation, apparence'], ['cuisine', '🍳', 'Ma cuisine et mes courses', 'budget des courses, taques, temps de préparation, SuperPlus, semaine de repas, rayons'], ['rappels', '🔔', 'Rappels et widgets', 'rappels sobres, widget Scriptable, synchro des pas'], ['aliments', '🥕', 'Mes goûts', 'ce que tu aimes, en pause, pas pour toi (nom simple, produit exact dans la liste)'], ['donnees', '💾', 'Données et sauvegarde', 'sauvegarde, CSV, import, vie privée, clé IA'], ['apropos', 'ℹ️', 'À propos', 'version, plein écran, catalogue, tout réinitialiser']];
   function moiPages(h, M) {
     const segs = {}; let top = h.slice(0, M[0][1]);
     for (let i = 0; i < M.length - 1; i++) { const p = M[i][0]; (segs[p] = segs[p] || []).push(h.slice(M[i][1], M[i + 1][1])); }
@@ -844,7 +913,7 @@
     const r = state.rem || {}; const bed = ((parseHM(state.sched.targetWake) || 450) - Math.round((state.sched.sleepH || 8) * 60) + 1440) % 1440;
     const q = r.quiet; const qa = q && q.on ? parseHM(q.from || '22:00') : null, qb = q && q.on ? parseHM(q.to || '07:00') : null;
     const quiet = t => qa == null || qb == null ? false : qa <= qb ? (t >= qa && t < qb) : (t >= qa || t < qb);
-    let out = list.filter(o => !(/^💧/.test(o.title || '') && (bed - o.t + 1440) % 1440 < 120) && !quiet(o.t));
+    let out = list.filter(o => !(!o.bottle && /^💧/.test(o.title || '') && (bed - o.t + 1440) % 1440 < 120) && !quiet(o.t)); // V5.8 : les rappels de bouteille sont déjà placés avant coucher − 1 h 30
     if (r.max3) { const pri = o => o.prep ? 0 : /^(pdj|dej|col|din)$/.test(o.id) ? 1 : /pes|poids|⚖/i.test(o.title || '') ? 2 : 3; out = out.slice().sort((a, b) => pri(a) - pri(b) || a.t - b.t).slice(0, 3).sort((a, b) => a.t - b.t); }
     return out;
   }
@@ -935,7 +1004,7 @@
       '<div class="xs muted mt">Pause maintien : 4 à 5 jours à ton maintien (' + fmtInt(maintienKcal(pf, 'repos', state.week.dayTypes)) + ' kcal les jours de repos, ' + (pf.tdeeLive ? 'ta dépense mesurée' : 'ta maintenance estimée, remplacée par ta dépense mesurée dès que le coach est calibré') + '). Sortie de sèche : +100 kcal par semaine jusqu\'à ce même maintien.</div>' +
       '<div class="grid2 mt">' + (pf.weightFromTrend ? '<div class="f"><span>Poids actuel</span><div class="b600" style="padding:8px 0">' + fmtN(pf.weightKg, 1) + ' kg</div><div class="xs muted">suit ton poids tendance</div></div>' : numField('Poids de référence (kg)', 'weightKg', pf.weightKg, 0.1, 40, 120)) + numField('Poids objectif (kg)', 'goalWeight', pf.goalWeight || 55, 0.5, 40, 120) + '</div>' +
       '<div class="grid2">' + numField('Âge (ans)', 'age', pf.age || '', 1, 14, 99) + '<div class="xs muted" style="align-self:center">' + (pf.age ? 'Sert à la dépense de départ du coach.' : '⚠️ Âge manquant : la dépense de départ est moins précise.') + '</div></div></div>';
-    mark('cuisine');
+    mark('cuisine'); h += budSelHTML('moi'); // V5.8 (BU-01) : le budget, aussi dans Moi → Ma cuisine et mes courses
     h += verifyCardHTML();
     const sc = state.sched;
     const dial = +pf.dial || 6;

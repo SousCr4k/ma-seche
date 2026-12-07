@@ -240,6 +240,7 @@
     let h = header('Courses', 'Delhaize · SuperPlus ' + spName(), '<button class="icon-btn" data-a="scan-open" aria-label="Scanner">' + ic('scan') + '</button>');
     h += '<main><div class="seg" data-swipe style="margin:4px 0 4px">' + [['liste', 'Semaine'], ['mois', 'Mois'], ['stock', 'Stock'], ['catalogue', 'Produits']].map(x => '<button class="' + (v === x[0] ? 'on' : '') + '" data-a="cview" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
     if (v === 'liste' || !v) h += weekStatus() === 'proposal' ? '<div class="banner info"><span style="font-size:var(--t-20)">📝</span><div class="grow small"><b>Liste provisoire</b>Elle suit ta semaine proposée. Valide ta semaine (au plus tard lundi 8 h) pour figer ta liste de lundi.</div><button class="btn sm" data-a="wk-open">Ma semaine</button></div>' : ''; // V5.4
+    if (v === 'liste' || v === 'mois' || !v) { budEnsureEst(); h += budSelHTML('courses'); } // V5.8 (BU-01) : en haut de Plan → Courses
     h += v === 'catalogue' ? viewCatalogue() : v === 'stock' ? stockView() : v === 'mois' ? viewMois() : viewListe();
     return h + '</main>';
   }
@@ -537,7 +538,8 @@
     const man = state.week.manual = state.week.manual || [];
     let h = '';
     if (store) h += '<div class="card live-spend"><div class="row"><span class="grow small">🧺 Déjà dans le panier</span><b class="tab">' + euro(inCart) + '</b><span class="small muted">&nbsp;/ ' + euro(tot) + '</span></div><div class="xs muted">Vue magasin : case, nom, quantité. Appui long sur un article : pas en rayon, déjà en stock, lien Delhaize, fiche.</div></div>';
-    if (pf.budgetWeek > 0) {
+    h += budTicketHTML(); // V5.8 (BU-02, BU-07, BU-08)
+    if (false) {
       const pct = Math.min(100, tot / pf.budgetWeek * 100);
       h += '<div class="card"><div class="row"><span class="grow small">Budget de la semaine</span><b class="tab">' + euro(tot) + '</b><span class="small muted">&nbsp;/ ' + euro(pf.budgetWeek) + '</span></div><div class="pbar5"><i style="width:' + pct + '%"></i></div><div class="xs muted mt">' + (tot <= pf.budgetWeek ? 'Il reste ' + euro(pf.budgetWeek - tot) + '.' : 'Au-dessus de ' + euro(tot - pf.budgetWeek) + ' : le comparateur protéines montre les sources les moins chères.') + '</div></div>';
     }
@@ -1061,6 +1063,7 @@
   function prepareNextWeek() {
     let next = upcomingSunday(today()); if (daysBetween(state.week.start, next) < 7) next = addDays(state.week.start, 7);
     state.weekHist = rotHist().concat([state.week.dinners.slice()]).slice(-8);
+    budRecordWeek(state.week); // V5.8 (BU-08) : estimation et ticket de la semaine qui se termine
     const nextTypes = state.flags.week55next ? Object.assign({}, OPTIMAL_WEEK) : state.week.dayTypes; // V5.6 (V55-02) : nouveau calendrier à partir de la semaine suivante
     if (state.flags.week55next) { state.flags.week55next = false; state.flags.week55 = true; }
     state.week = newWeekObj(next, (state.week.seed + 104729) % 1e9, nextTypes, state.week.walkKm, state.weekHist);
@@ -1068,6 +1071,8 @@
     state.week.dinners = rotGen(state.week.seed, state.weekHist, null, prio) || state.week.dinners;
     state.week.dinners = favBoost(state.week.dinners);
     state.week.proposal = { dinners: state.week.dinners.slice(), m: null };
+    if (budVal() > 0) budgetApplyWeek(); // V5.8 (BU-03) : le budget pilote la semaine proposée (règles et sèche intactes)
+    budEnsureEst();
     if (state.shop) { state.shop.checked = {}; state.shop.sent = {}; state.shop.course = 1; state.shop.move = {}; }
     state.ui.day = null;
     return next;
@@ -1076,7 +1081,7 @@
     if (weekStatus() !== 'proposal') return '';
     // V5.7 (ST-13, ST-34) : avant de valider, ce qu'il te reste ; et ce qu'il faudra finir cette semaine
     const sun = parseDate(todayISO()).getDay() === 0;
-    return '<div class="banner info week-ready"><span style="font-size:var(--t-20)">🗓</span><div class="grow small"><b>Ta semaine est prête</b>Change, échange ou valide-la avant lundi 8 h (sinon validée automatiquement).' + stockWeekLine() +
+    return '<div class="banner info week-ready"><span style="font-size:var(--t-20)">🗓</span><div class="grow small"><b>Ta semaine est prête</b>Change, échange ou valide-la avant lundi 8 h (sinon validée automatiquement).' + budWeekReadyHTML() + stockWeekLine() +
       (sun ? '<div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm gray" data-a="st-sunday">Qu\'est-ce qu\'il te reste ?</button></div>' : '') + '</div><button class="btn sm" data-a="wk-open">Voir</button></div>';
   }
   function openXchg(k) {
@@ -1103,16 +1108,21 @@
   }
   /* Stock réel : déduit quand on coche un repas mangé. V5.7 (ST-23, ST-32, ST-33) : par lots, le plus ancien d'abord ;
      un souper fait en double laisse un reste cuit valable 3 jours ; annuler remet les quantités dans le bon lot. */
-  function applyInventory(date, slot, sign) {
+  function applyInventory(date, slot, sign, mode) {
     const pd = planDayFor(date); if (!pd) return;
     const meal = pd.meals.find(m => m.slot === slot); if (!meal) return;
+    markConsumed(meal, sign);
+    stockOnMeal(date, slot, sign, meal, pd, mode);
+  }
+  // V4.4 : cuisiné → plus d'alerte de péremption. V5.8 (V57-01) : à part, pour le dîner de demain cuisiné ce soir (le stock, lui, n'y touche pas).
+  function markConsumed(meal, sign) {
     meal.items.forEach(it => {
       if (it.role === 'S' || !it.g) return;
-      if (sign > 0 && shelfDays(it.pr) <= 7) state.consumed[it.id] = todayISO(); // V4.4 : cuisiné → plus d'alerte de péremption
+      if (sign > 0 && shelfDays(it.pr) <= 7) state.consumed[it.id] = todayISO();
       else if (sign < 0 && state.consumed[it.id] === todayISO()) delete state.consumed[it.id];
     });
-    stockOnMeal(date, slot, sign, meal, pd);
   }
+  function markConsumedFor(date, slot, sign) { const pd = planDayFor(date); const meal = pd && pd.meals.find(m => m.slot === slot); if (meal) markConsumed(meal, sign); }
   /* V5.7 (V56-02) : à droite seulement la quantité courte (« 75 g », « 150 g », « 5 g ») sur une ligne ;
      les précisions (« 3 tranches », « sans peau », « ≈ 1 c. à café », « sec · ≈ 180 g cuit ») en petit gris sous le nom. */
   function splitQty(txt) {
